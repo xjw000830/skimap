@@ -135,6 +135,10 @@ Notes:
   resorts, mtnpowder.com for Winter Park, A-Basin and Steamboat. Eldora's and Copper's servers refuse requests from other
   web pages (code 403), so their lift status is as old as the file. direct.js repeats rules of sources.py; check both with
   `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`.
+- GitHub's timer did not start once on the first day (2026-12-15). Backup: `tools/mac_update.sh install` lets a Mac start
+  the update every 15 minutes from 5 AM to 6 PM Denver time, when the online data are older than 12 minutes. It needs the
+  GitHub program `gh`, signed in, and works only while the Mac is awake. Log: ~/Library/Logs/skimap-update.log.
+  `tools/mac_update.sh remove` takes it away again. After a change of the script, install it again.
 - Night lift status: after the lifts stop, the word in the feed changes. Winter Park writes "Closed" for every lift;
   A-Basin and Steamboat write "Scheduled" for lifts that run the next day. The number StatusId is the dot on the
   resorts' own pages: 0 = green (stopped for the night), 1 = red (closed all day). Green lifts count as open, with a
