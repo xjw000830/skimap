@@ -1102,18 +1102,27 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       holdGround(g.ground, e);
       return;
     }
-    const p = pair(), o = g.p, ya = p.a.clientY - o.a.clientY, yb = p.b.clientY - o.b.clientY;
-    const zoom = Math.abs(p.d / o.d - 1), twist = (p.turn - o.turn + 540) % 360 - 180;
-    if (!g.mode) {                                       // both fingers up or down together = tilt; anything else = zoom and turn
-      if (Math.max(Math.abs(ya), Math.abs(yb)) < 8 && zoom < 0.06 && Math.abs(twist) < 6) return;
-      g.mode = ya * yb > 0 && Math.min(Math.abs(ya), Math.abs(yb)) > 3 && zoom < 0.1 && Math.abs(twist) < 8 &&
-        Math.abs(p.clientY - o.clientY) > 1.5 * Math.abs(p.clientX - o.clientX) ? "tilt" : "zoom";
-      for (const id of fingers.keys()) root.setPointerCapture(id);
+    const turned = (p, o) => (p.turn - o.turn + 540) % 360 - 180;
+    const p = pair();
+    if (g.mode !== "tilt") {
+      /* What do the fingers do? Split their way since the start (g.p) into the part they share and half the part in
+         which they differ. Shared, and more up-down than sideways = tilt. The phone reports the fingers one after the
+         other, so "only one moves" is not clear yet: wait. A "zoom" that did not zoom or turn so far may still become a tilt. */
+      const o = g.p, ax = p.a.clientX - o.a.clientX, ay = p.a.clientY - o.a.clientY, bx = p.b.clientX - o.b.clientX, by = p.b.clientY - o.b.clientY;
+      const cx = (ax + bx) / 2, cy = (ay + by) / 2, both = Math.hypot(cx, cy), differ = Math.hypot(bx - ax, by - ay) / 2;
+      const way = Math.hypot(ax, ay) + Math.hypot(bx, by), twist = turned(p, o);
+      let mode = g.mode;
+      if (both > (mode ? 20 : 8) && differ < both / 2 && Math.abs(cy) > Math.abs(cx) && Math.abs(p.d / o.d - 1) < 0.15 && Math.abs(twist) < 12) mode = "tilt";
+      else if (!mode && (way > 26 || (way > 14 && differ > 1.2 * both) || (way > 20 && differ < both / 2))) mode = "zoom";
+      if (!mode) return;
+      if (mode !== g.mode) for (const id of fingers.keys()) root.setPointerCapture(id);
+      if (mode === "tilt") startTouch();                 // from here on, so the map does not jump
+      g.mode = mode;
+      if (!g.off && Math.abs(twist) > 10) g.off = Math.sign(twist) * 10;   // a small twist while zooming does not turn the map
     }
-    if (g.mode === "tilt") { setTilt(g.v.tilt + (p.clientY - o.clientY) * 0.25); return; }
-    if (!g.off && Math.abs(twist) > 10) g.off = Math.sign(twist) * 10;   // a small twist while zooming does not turn the map
-    V.mpp = limitZoom(g.v.mpp * o.d / p.d);
-    if (g.off) V.bearing = g.v.bearing - (twist - g.off);
+    if (g.mode === "tilt") { setTilt(g.v.tilt + (p.clientY - g.p.clientY) * 0.3); return; }
+    V.mpp = limitZoom(g.v.mpp * g.p.d / p.d);
+    if (g.off) V.bearing = g.v.bearing - (turned(p, g.p) - g.off);
     holdGround(g.ground, p);
   });
   for (const t of ["pointerup", "pointercancel"]) addEventListener(t, (e) => {
