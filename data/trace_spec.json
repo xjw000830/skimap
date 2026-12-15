@@ -20,5 +20,14 @@
   {"name": "Sidewinder", "between": ["Upper Diamond Back", "Ambush"], "f": 0.3, "frac": [0.6, 1.0], "to": "Four O'Clock Trail"},
   {"name": "Mary's Way", "along": "Alpenglow", "side": "left", "offset": 35, "frac": [0.05, 0.45]},
   {"name": "Reel It In", "along": "Indian Peaks", "side": "right", "offset": 45, "frac": [0.02, "Corona Road"]}
+  ],
+ "abasin": [
+  {"name": "Willy's Wide", "along": "Snorkel Nose", "side": "right", "offset": 65},
+  {"name": "Steep Gullies Hike Back Trail", "osm": "way/778414396"},
+  {"name": "Upper Chisholm Trail", "osm": "way/403553568"}
+ ],
+ "steamboat": [
+  {"name": "Crowtrack", "between": ["The Ridge", "Over Easy"], "f": 0.45, "frac": [0.05, 1], "to": "Buddy's Run Upper"},
+  {"name": "Kit", "along": "Tomahawk Face", "side": "left", "offset": 40, "frac": [0.05, 0.5]}
  ]
 }

@@ -10,8 +10,11 @@
 <link rel="manifest" href="manifest.json">
 <title>Ski Prep · Colorado</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛷</text></svg>">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.min.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
 </head>
 <body>
 <header class="top">
@@ -30,9 +33,11 @@
   <section id="resort">
     <div class="mapwrap">
       <div id="m3d" class="map"></div>
-      <div id="topo" class="map"></div>
       <div class="info" id="info" hidden></div>
-      <div class="key" id="key"></div>
+      <div class="key"><span><i class="ln green"></i>Easier</span><span><i class="ln blue"></i>More difficult</span><span><i class="ln black"></i>Most difficult</span>
+        <span><i class="ln lift"></i>Lift</span><span><i class="ln closed"></i>Closed</span>
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
+        <a href="https://esa-worldcover.org" target="_blank" rel="noopener">© ESA WorldCover</a></div>
       <button id="me" hidden title="Show my location" aria-label="Show my location"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M21 3 3 10.5l7.6 2.9L13.5 21z"/></svg></button>
       <div id="here" hidden></div>
       <button id="side" aria-controls="panel"></button>
@@ -48,17 +53,11 @@
         </div>
         <div id="list"></div>
       </div>
-      <button class="card" id="save" hidden></button>
+      <div id="offline" class="muted" hidden>✓ Saved on this device: opens without signal</div>
     </aside>
   </section>
 </main>
 
-<script type="importmap">
-{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
-</script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

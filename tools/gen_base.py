@@ -1,50 +1,43 @@
-"""Base-area shapes for the 3D map: ski area boundary, parking lots, buildings and roads, on the ground.
+"""Base-area shapes for the 3D map: ski area boundary, parking lots, buildings and roads (used by tools/gen_3d.py).
 
-Input: data/base_<resort>.json (tools/fetch_base.py) and the terrain of web/gen/<resort>_3d (tools/gen_3d.py).
-Output: web/gen/<resort>_3d/base.json, positions in metres (x = east, y = north, h = height above sea):
-    boundary:  [[x, y, h, x, y, h, ...], ...]   a point every 5 m, on the ground
-    roads:     same
-    parking:   [{"p": [x, y, h, ...], "rows": [[x, y, h, ...], ...], "name", "area": m2, "at": [x, y, h]}, ...]
-               outline (closed, h = ground at each point), rows of cars (lines along the lot's long side every 16 m),
-               OSM name (or null), area and a label point inside the lot
-    buildings: [[base_h, height, x, y, x, y, ...], ...]   base_h = lowest ground under the outline
-Service roads are kept only within 150 m of a building or parking lot (the others are mostly cat tracks
-on the ski runs, which the run lines already show).
-
-Usage: python3 tools/gen_base.py <resort> [...]
+Input: data/base_<resort>.json (tools/fetch_base.py). shapes() returns, in metres (x = east, y = north):
+    boundary, roads:  [line, ...]   a point every 5 m
+    parking:   [{"p": outline, "rows": [line, ...], "name", "area": m2, "at": [x, y]}, ...]
+               rows of cars (lines along the lot's long side every 16 m), OSM name (or null), area, label point
+    buildings: [[base_h, height, outline], ...]   base_h = lowest ground under the outline
+Left out: service roads over 150 m from a building or parking lot (mostly cat tracks on the ski runs, which the
+run lines already show); and, where a town is near (Steamboat), small roads and buildings over NEAR m from every
+run and lift.
 """
-import json, sys
-from pathlib import Path
+import json
 
 import numpy as np
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tools"))
-from terrain import Ground
-from gen_3d import resample, LINE_STEP
+from terrain import ROOT, resample
+
+NEAR = 350
+MAIN = ("motorway", "trunk", "primary", "secondary")
 
 
-def main(key):
-    b = json.loads((ROOT / "data" / f"base_{key}.json").read_text())
-    g = Ground(key); m = g.m
-    inbox = lambda xy: (xy[:, 0] > m["x0"]) & (xy[:, 0] < m["x1"]) & (xy[:, 1] > m["y0"]) & (xy[:, 1] < m["y1"])
+def shapes(key, g, ski):
+    """ski = the runs and lifts, as lines in metres."""
+    f = ROOT / "data" / f"base_{key}.json"
+    if not f.exists():
+        return None
+    b = json.loads(f.read_text())
+    zone = unary_union([LineString(p).buffer(NEAR) for p in ski])
 
-    def on_ground(ll):
-        xy = resample(g.xy(ll), LINE_STEP)
-        xy = xy[inbox(xy)]
-        return np.round(np.column_stack([xy, g.h(xy)]), 1).ravel().tolist() if len(xy) > 1 else None
+    def line(ll):
+        xy = resample(g.xy(ll)); xy = xy[g.inside(xy)]
+        return xy if len(xy) > 1 else None
 
-    out = {"boundary": [], "roads": [], "parking": [], "buildings": []}
-    for r in b["boundary"]:
-        p = on_ground(r)
-        if p: out["boundary"].append(p)
+    out = {"boundary": [p for p in map(line, b["boundary"]) if p is not None], "roads": [], "parking": [], "buildings": []}
     built = []
     for pk in b["parking"]:
-        r, name = (pk["ring"], pk.get("name")) if isinstance(pk, dict) else (pk, None)
-        xy = g.xy(r)
-        if not inbox(xy).all() or len(xy) < 4: continue
+        xy = g.xy(pk["ring"])
+        if not g.inside(xy).all() or len(xy) < 4: continue
         P = Polygon(xy)
         if not P.is_valid: P = P.buffer(0)
         if P.geom_type != "Polygon" or P.area < 50: continue
@@ -58,29 +51,19 @@ def main(key):
         inner = P.buffer(-3)
         for d in np.arange(-W / 2 + 8, W / 2 - 4, 16):
             seg = inner.intersection(LineString([c + n * d - u * 2000, c + n * d + u * 2000]))
-            for s_ in getattr(seg, "geoms", [seg]):
-                if s_.geom_type == "LineString" and s_.length > 12:
-                    q = np.array(s_.coords); rows.append(np.round(np.column_stack([q, g.h(q) + 0.3]), 1).ravel().tolist())
-        lp = np.array(P.representative_point().coords[0]) if not P.contains(Polygon(P.exterior).centroid) else c
-        out["parking"].append({"p": np.round(np.column_stack([xy, g.h(xy) + 0.3]), 1).ravel().tolist(), "rows": rows,
-                               "name": name, "area": round(P.area), "at": [round(lp[0], 1), round(lp[1], 1), round(float(g.h(lp[None])[0]), 1)]})
+            rows += [np.array(q.coords) for q in getattr(seg, "geoms", [seg]) if q.geom_type == "LineString" and q.length > 12]
+        at = c if P.contains(P.centroid) else np.array(P.representative_point().coords[0])
+        out["parking"].append({"p": xy, "rows": rows, "name": pk.get("name"), "area": round(P.area), "at": at.round(1).tolist()})
     for bd in b["buildings"]:
         xy = g.xy(bd["ring"])
-        if not inbox(xy).all() or len(xy) < 4: continue
+        if not g.inside(xy).all() or len(xy) < 4 or not zone.intersects(Polygon(xy)): continue
         built.append(Polygon(xy))
-        out["buildings"].append([round(float(g.h(xy).min()), 1), bd["h"]] + np.round(xy[:-1], 1).ravel().tolist())
-    near = unary_union([p.buffer(150) for p in built if p.is_valid]) if built else None
+        out["buildings"].append([round(float(g.h(xy).min()), 1), bd["h"], xy[:-1]])
+    near = unary_union([p.buffer(150) for p in built if p.is_valid])
     for rd in b["roads"]:
         xy = g.xy(rd["line"])
-        if len(xy) < 2: continue
-        if rd["kind"] == "service" and (near is None or not near.intersects(LineString(xy))):
-            continue
-        p = on_ground(rd["line"])
-        if p: out["roads"].append(p)
-    (ROOT / "web" / "gen" / f"{key}_3d" / "base.json").write_text(json.dumps(out, separators=(",", ":")))
-    print(f"{key}: " + ", ".join(f"{len(v)} {k}" for k, v in out.items()))
-
-
-if __name__ == "__main__":
-    for k in sys.argv[1:]:
-        main(k)
+        if len(xy) < 2 or (rd["kind"] == "service" and not near.intersects(LineString(xy))): continue
+        if rd["kind"] not in MAIN and not zone.intersects(LineString(xy)): continue
+        p = line(rd["line"])
+        if p is not None: out["roads"].append(p)
+    return out

@@ -41,7 +41,6 @@ def main(out):
     write(out / "api" / "resorts.json", server.resorts())
     good = 0
     for key in RESORTS:
-        write(out / "api" / "geo" / f"{key}.json", server.geo(key))
         d = server.public(server.live(key, refresh=True))
         write(out / "api" / "live" / f"{key}.json", d)
         its = d.get("items", [])
@@ -49,11 +48,11 @@ def main(out):
               f"{len(d.get('weather', {}).get('hourly', []))} hours of weather, errors: {d['errors'] or 'none'}", flush=True)
         good += not d["errors"]
     # sw.js (use without signal) must know when the page or the maps change
-    files = [f for f in out.rglob("*") if f.is_file() and "live" not in f.parts]
-    maps = [f for f in files if "gen" in f.parts or "geo" in f.parts or f.name == "places.json"]
+    files = {f for f in out.rglob("*") if f.is_file() and "api" not in f.parts}
+    maps = {f for f in files if "gen" in f.parts or f.name == "places.json"}
     sw = out / "sw.js"
-    text = sw.read_text().replace("__PAGE__", version(out, set(files) - set(maps))).replace("__MAPS__", version(out, maps))
-    sw.write_text(text)
+    sw.write_text(sw.read_text().replace("__PAGE__", version(out, files - maps)).replace("__MAPS__", version(out, maps))
+                  .replace('"__RESORTS__"', ", ".join(f'"{k}"' for k in RESORTS)))
     if not good:
         sys.exit("Every feed failed: nothing is published, the old page stays.")
 

@@ -121,11 +121,11 @@ def split_ul(key, geo, items, g):
     return out, report
 
 
-def main(key):
+def main(key, g=None):
     geo = json.loads((ROOT / "data" / f"osm_{key}.json").read_text())
     items = json.loads((ROOT / "data" / f"live_{key}.json").read_text())["items"]
     ed = json.loads((ROOT / "data" / "edits.json").read_text()).get(key, {})
-    g = Ground(key)
+    g = g or Ground(key)
     drop = set(ed.get("drop", []))
     geo = [f for f in geo if f["osm"] not in drop]
     for f in geo:
@@ -141,6 +141,7 @@ def main(key):
     (ROOT / "data" / f"geo_{key}.json").write_text(json.dumps(geo, separators=(",", ":")))
     print(f"{key}: dropped {len(drop)}, zones {len(ed.get('zone', {}))}, traced {len(traced)}, split {len(report)}:")
     print("\n".join(report))
+    return geo
 
 
 if __name__ == "__main__":

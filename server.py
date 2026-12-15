@@ -5,7 +5,6 @@
 Routes:
   /                       the page (index.html)
   /api/resorts.json       resort list
-  /api/geo/<key>.json     run/lift shapes from OpenStreetMap (data/geo_<key>.json, else data/osm_<key>.json)
   /api/live/<key>.json    lift/run status + weather.gov forecast (cached 10 min)
   /api/live/<key>.json?refresh=1   skip the cache and fetch now
 build_site.py writes the same answers as files, for the public page.
@@ -29,16 +28,8 @@ _cache, _lock = {}, threading.Lock()
 _pool = ThreadPoolExecutor(8)
 
 
-def geo(key):
-    """Run/lift shapes: data/geo_<key>.json (OSM with hand edits, traced runs, Upper/Lower split; see
-    tools/edit_geo.py) when it exists, else the plain OSM shapes."""
-    f = DATA / f"geo_{key}.json"
-    return json.loads((f if f.exists() else DATA / f"osm_{key}.json").read_text())
-
-
 def resorts():
-    return {k: {"name": r["name"], "bearing": r["bearing"],
-                "has3d": (ROOT / "web" / "gen" / f"{k}_3d" / "meta.json").exists()} for k, r in RESORTS.items()}
+    return {k: {"name": r["name"]} for k, r in RESORTS.items()}
 
 
 def public(d):
@@ -82,7 +73,7 @@ def live(key, refresh=False):
                 out[part] = c[part]
                 out["errors"][part + "_stale_from"] = c["fetched"]
     if "items" in out:          # match again also for an old copy: the shapes (data/geo_<key>.json) may have changed
-        m = match(key, out["items"], geo(key))
+        m = match(key, out["items"], json.loads((DATA / f"geo_{key}.json").read_text()))
         for i, it in enumerate(out["items"]):
             it["osm"] = m.get(i, [])
     out["_t"] = time.time()
@@ -119,12 +110,12 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
-    def _json(self, obj, code=200, cache=None):
+    def _json(self, obj, code=200):
         body = json.dumps(obj).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", cache or "no-store")
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -137,8 +128,6 @@ class Handler(SimpleHTTPRequestHandler):
             if parts[1:] == ["resorts"]:
                 return self._json(resorts())
             if len(parts) == 3 and parts[2] in RESORTS:
-                if parts[1] == "geo":
-                    return self._json(geo(parts[2]), cache="max-age=3600")
                 if parts[1] == "live":
                     refresh = parse_qs(u.query).get("refresh", ["0"])[0] == "1"
                     return self._json(public(live(parts[2], refresh)))

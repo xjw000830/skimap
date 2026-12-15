@@ -46,14 +46,19 @@
   ]
  },
  "abasin": {
-  "Lower Chisholm Trail": "Chisolm Trail",
-  "Upper Chisholm Trail": "Chisolm Trail",
+  "Lower Chisholm Trail": [
+   "Lower Chisholm Trail",
+   "Chisolm Trail"
+  ],
+  "Upper Chisholm Trail": [
+   "Upper Chisholm Trail",
+   "Chisolm Trail"
+  ],
   "Scudder": "Skudder",
   "Bailey Bros.": "Bailey Brothers",
   "Gentlings-Fingers": "Gentling",
   "Gentlings-Gully": "Gentling",
   "Gentlings -Meadow": "Gentling",
-  "Gentling -Upper": "Gentling",
   "SG 1": "Steep Gully 1",
   "SG 2": "Steep Gully 2",
   "SG 3": "Steep Gully 3",
@@ -69,12 +74,14 @@
    "6th Tree Chute",
    "7th Tree Chute",
    "8th Tree Chute"
-  ]
+  ],
+  "Below the Traverse": "Lower East Wall"
  },
  "steamboat": {
   "Wild Blue Gondola Lower": "Wild Blue Gondola I",
   "Wild Blue Gondola Upper": "Wild Blue Gondola II",
   "BC Lift Line": "BC Liftline",
-  "Skidaddle": "Ski Daddle"
+  "Skidaddle": "Ski Daddle",
+  "Sunshine Lift Line Lower": "Sunshine Liftline Lower"
  }
 }

@@ -1,5 +1,5 @@
-"""Ground helpers for the map tools: elevation tiles, and the finished 3D terrain of a resort."""
-import glob, json, math, re
+"""Ground helpers for the map tools: the terrain of a resort, made from its elevation tiles (tools/fetch_dem.py)."""
+import glob, math, re, sys
 from pathlib import Path
 
 import numpy as np
@@ -7,6 +7,11 @@ from PIL import Image
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from resorts import RESORTS
+
+STEP = 8.0          # m between terrain grid points (mesh)
+LINE_STEP = 5.0     # m between line points (lines follow the ground)
 Z = 14              # zoom level of the elevation tiles
 
 
@@ -30,23 +35,41 @@ def load_dem(dem_dir):
     return dem, xs[0] * 256, ys[0] * 256
 
 
+def resample(p, step=LINE_STEP):
+    """The same line with a point every `step` metres."""
+    seg = np.hypot(*np.diff(p, axis=0).T)
+    s = np.concatenate([[0], np.cumsum(seg)])
+    n = max(2, int(math.ceil(s[-1] / step)) + 1)
+    t = np.linspace(0, s[-1], n)
+    return np.stack([np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1])], 1)
+
+
 class Ground:
-    """Height of the ground from the 3D map grid; x = east, y = north (m)."""
+    """The map area in metres (x = east, y = north, from the centre of the bbox), with heights on a grid H
+    (ny x nx, row 0 = north edge, STEP m apart)."""
     def __init__(self, key):
-        d = ROOT / "web" / "gen" / f"{key}_3d"
-        self.m = json.loads((d / "meta.json").read_text())
-        self.H = np.fromfile(d / "height.bin", np.float32).reshape(self.m["ny"], self.m["nx"])
-        lat0, lon0 = self.m["center"]
-        self.lat0, self.lon0, self.me = lat0, lon0, 111320 * math.cos(math.radians(lat0))
+        s, w, n, e = self.bbox = RESORTS[key]["bbox"]
+        self.lat0, self.lon0 = (s + n) / 2, (w + e) / 2
+        self.me, self.mn = 111320 * math.cos(math.radians(self.lat0)), 110540        # metres per degree
+        self.x0, self.x1 = (w - self.lon0) * self.me, (e - self.lon0) * self.me
+        self.y0, self.y1 = (s - self.lat0) * self.mn, (n - self.lat0) * self.mn
+        self.nx, self.ny = int((self.x1 - self.x0) / STEP) + 1, int((self.y1 - self.y0) / STEP) + 1
+        dem, ox, oy = load_dem(ROOT / "data" / "dem" / key)
+        gx, gy = np.meshgrid(self.x0 + np.arange(self.nx) * STEP, self.y1 - np.arange(self.ny) * STEP)
+        mx, my = merc(self.lat0 + gy / self.mn, self.lon0 + gx / self.me)
+        self.H = ndimage.gaussian_filter(ndimage.map_coordinates(dem, [my - oy, mx - ox], order=3, mode="nearest"), 0.8)
 
     def xy(self, ll):
         ll = np.asarray(ll, float)
-        return np.stack([(ll[:, 1] - self.lon0) * self.me, (ll[:, 0] - self.lat0) * 110540], 1)
+        return np.stack([(ll[:, 1] - self.lon0) * self.me, (ll[:, 0] - self.lat0) * self.mn], 1)
 
     def ll(self, xy):
         xy = np.asarray(xy, float)
-        return np.stack([self.lat0 + xy[:, 1] / 110540, self.lon0 + xy[:, 0] / self.me], 1)
+        return np.stack([self.lat0 + xy[:, 1] / self.mn, self.lon0 + xy[:, 0] / self.me], 1)
 
     def h(self, xy):
-        m = self.m; xy = np.asarray(xy, float)
-        return ndimage.map_coordinates(self.H, [(m["y1"] - xy[:, 1]) / m["step"], (xy[:, 0] - m["x0"]) / m["step"]], order=1, mode="nearest")
+        xy = np.asarray(xy, float)
+        return ndimage.map_coordinates(self.H, [(self.y1 - xy[:, 1]) / STEP, (xy[:, 0] - self.x0) / STEP], order=1, mode="nearest")
+
+    def inside(self, xy):
+        return (xy[:, 0] > self.x0) & (xy[:, 0] < self.x1) & (xy[:, 1] > self.y0) & (xy[:, 1] < self.y1)

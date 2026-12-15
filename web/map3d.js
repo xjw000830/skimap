@@ -1,14 +1,16 @@
 /* 3D drawn ski map (WebGL, three.js), made from data, not from the resort's painting.
  *
- *   terrain   elevation grid (web/gen/<resort>_3d/height.bin), flat snow shading, ridge ink lines, haze, contours
- *   forest    OpenStreetMap forest areas (cover.png) and instanced trees (trees.bin)
- *   runs      OpenStreetMap lines (lines.json), coloured by the resort's own difficulty and live status
- *   base      ski area boundary, roads, parking lots and buildings from OpenStreetMap (base.json)
+ * One file per resort, web/gen/<resort>.bin (its format: tools/gen_3d.py), gives:
+ *   terrain   elevation grid, flat snow shading, ridge ink lines, haze, contours
+ *   forest    cover map, and trees planted from it
+ *   runs      OpenStreetMap lines, coloured by the resort's own difficulty and live status
+ *   base      ski area boundary, roads, parking lots and buildings from OpenStreetMap
  *   names     SVG over the canvas: names in the straightest free stretch of each run, red blocks for lifts
  *
  * Use:
  *   const map = createMap(container, { onSelect(itemIdx[]), onDrag() });
- *   await map.load(resortKey, items)     -> false when the resort has no 3D data
+ *   await map.load(resortKey, file, items)   file: promise of the bytes of web/gen/<resort>.bin.
+ *                                        -> false when another load was started meanwhile; throws when the file is bad
  *   map.setItems(items)                  after a refresh
  *   map.selectItems([i, ...], zoom)      highlight (and fly to) the runs of these status items
  * Controls: drag = move, wheel = zoom to the mouse, Cmd/Ctrl + drag or right-drag = turn and tilt, Q / E = turn.
@@ -20,6 +22,7 @@ import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 
 const EXAG = 1.35;            // height exaggeration (painted maps make peaks steeper)
 const LINE_UP = 4;            // m: runs drawn just above the snow
+const TREE_STEP = 9;          // m between trees
 const R = Math.PI / 180;
 const COLOR = { novice: 0x2f9e44, easy: 0x2f9e44, intermediate: 0x1c7ed6, advanced: 0x1b1f24, expert: 0x1b1f24, freeride: 0x1b1f24 };
 const TEXT = { novice: "#2b8a3e", easy: "#2b8a3e", intermediate: "#1864ab", advanced: "#1b1f24", expert: "#1b1f24", freeride: "#1b1f24" };
@@ -113,7 +116,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
   const q = (s) => root.querySelector(s);
   const ovEl = q(".lay"), tipEl = q(".tip"), needle = q(".needle"), dirEl = q(".dir");
 
-  let M = null, Hgrid = null, F = {}, shown = [], mats = [], key = null, PLACES = null, places = [];
+  let fitted = false, M = null, Hgrid = null, F = {}, shown = [], mats = [], key = null, PLACES = null, places = [];
   const V = { tx: 0, tz: 0, ty: 0, bearing: 205, tilt: 38, mpp: 5 };   // view: target, bearing, tilt (deg), metres per pixel
   // dirty: draw again; moved: the view changed; laid: labels and screen lines fit the view; round, cost: label layouts (count, ms)
   const S = { sel: new Set(), hov: null, glow: [], items: [], dirty: true, moved: false, laid: false, round: 0, cost: 0, ids: 0, anim: 0, loading: 0,
@@ -135,22 +138,45 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
 
   /* ---------------- data ---------------- */
   const wy = (h) => (h - M.hmin) * EXAG;                    // world up from a height in metres
-  function groundY(x, z) {                                   // terrain height (world units) under world x, z
-    const gx = (x - M.x0) / M.step, gy = (M.y1 + z) / M.step;   // z = -north
-    if (gx < 0 || gy < 0 || gx >= M.nx - 1 || gy >= M.ny - 1) return -1e9;
+  function groundY(x, z, edge = false) {                     // terrain height (world units) under world x, z; edge: beside the map, take the nearest
+    let gx = (x - M.x0) / M.step, gy = (M.y1 + z) / M.step;     // z = -north
+    if (edge) { gx = Math.max(0, Math.min(M.nx - 1.001, gx)); gy = Math.max(0, Math.min(M.ny - 1.001, gy)); }
+    else if (gx < 0 || gy < 0 || gx >= M.nx - 1 || gy >= M.ny - 1) return -1e9;
     const i = Math.floor(gx), j = Math.floor(gy), fx = gx - i, fy = gy - j, n = M.nx;
     const h = Hgrid[j * n + i] * (1 - fx) * (1 - fy) + Hgrid[j * n + i + 1] * fx * (1 - fy) + Hgrid[(j + 1) * n + i] * (1 - fx) * fy + Hgrid[(j + 1) * n + i + 1] * fx * fy;
     return wy(h);
+  }
+  /* a stored line [x, y, dx, dy, ...] (0.1 m) as world points [x, height, z, ...], up metres over the ground */
+  function onGround(a, up) {
+    const p = new Array(a.length / 2 * 3);
+    for (let k = 0, x = 0, y = 0, n = 0; k < a.length; k += 2) {
+      x += a[k] / 10; y += a[k + 1] / 10;
+      p[n++] = x; p[n++] = groundY(x, -y, true) + up * EXAG; p[n++] = -y;
+    }
+    return p;
+  }
+  /* unpack web/gen/<resort>.bin (see tools/gen_3d.py) */
+  async function unpack(file) {
+    const all = await new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    const len = new DataView(all).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(all, 4, len)));
+    const n = m.nx * m.ny, lo = new Uint8Array(all, 4 + len, n), hi = new Uint8Array(all, 4 + len + n, n), q = new Int32Array(n), H = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+      const z = lo[k] | hi[k] << 8, west = k % m.nx ? q[k - 1] : 0, north = k >= m.nx ? q[k - m.nx] : 0;
+      q[k] = (z & 1 ? -(z + 1) / 2 : z / 2) + (k % m.nx && k >= m.nx ? west + north - q[k - m.nx - 1] : west + north);
+      H[k] = m.hmin + q[k] * m.hq;
+    }
+    return { m, H, cover: new Uint8Array(all, 4 + len + 2 * n, m.cw * m.ch) };
   }
 
   /* ---------------- scene ---------------- */
   function terrain(cover) {
     const { nx, ny, step, x0, y1 } = M;
-    const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2);
+    const tex = new THREE.DataTexture(cover.map((v) => v * 17), M.cw, M.ch, THREE.RedFormat);      // 0-15 -> 0-255
+    tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
+    const pos = new Float32Array(nx * ny * 3);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
       pos[k * 3] = x0 + i * step; pos[k * 3 + 1] = wy(Hgrid[k]); pos[k * 3 + 2] = -(y1 - j * step);
-      uv[k * 2] = i / (nx - 1); uv[k * 2 + 1] = 1 - j / (ny - 1);
     }
     const idx = new Uint32Array((nx - 1) * (ny - 1) * 6); let t = 0;
     for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
@@ -159,16 +185,16 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
     const mat = new THREE.ShaderMaterial({
-      uniforms: { cover: { value: cover }, L: { value: new THREE.Vector3(0, 1, 0) }, size: { value: new THREE.Vector2(M.x1 - M.x0, M.y1 - M.y0) },
+      uniforms: { cover: { value: tex }, L: { value: new THREE.Vector3(0, 1, 0) }, size: { value: new THREE.Vector2(M.x1 - M.x0, M.y1 - M.y0) },
                   ...DEPTH_U, ...EDGE_U },
       vertexShader: `
         uniform vec3 look; uniform vec2 dr;
         varying vec3 vN; varying float vH; varying vec2 vUv; varying float vD;
-        void main() { vN = normal; vH = position.y / ${EXAG.toFixed(3)} + ${M.hmin.toFixed(1)}; vUv = uv;
+        void main() { vN = normal; vH = position.y / ${EXAG.toFixed(3)} + ${M.hmin.toFixed(1)};
+                      vUv = vec2(position.x - (${x0.toFixed(1)}), ${y1.toFixed(1)} + position.z) / vec2(${(M.cw * M.cstep).toFixed(1)}, ${(M.ch * M.cstep).toFixed(1)});   // (0, 0) = north-west
                       vD = clamp((dot(position, look) - dr.x) / (dr.y - dr.x), 0.0, 1.0);   // 0 = nearest, 1 = farthest
                       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
@@ -209,13 +235,25 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
     return m;
   }
 
-  function trees(arr) {
-    const n = arr.length / 3;
+  /* a tree every TREE_STEP metres, moved a little by chance, where the cover map has forest: 9 of 10 places, in glades 4 of 10 */
+  function plant(cover) {
+    const d = TREE_STEP / M.cstep, out = new Float32Array(Math.ceil(M.cw / d) * Math.ceil(M.ch / d) * 3); let n = 0, r = 7;
+    const rnd = () => (r = (r * 48271) % 2147483647) / 2147483647;      // the same trees at every visit
+    for (let y = 0; y < M.ch; y += d) for (let x = 0; x < M.cw; x += d) {
+      const cx = x + (rnd() - 0.5) * 0.9 * d, cy = y + (rnd() - 0.5) * 0.9 * d, luck = rnd();
+      const c = cx < 0 || cy < 0 || cx >= M.cw || cy >= M.ch ? 0 : cover[Math.floor(cy) * M.cw + Math.floor(cx)];
+      if (c < 7 || luck > (c < 12 ? 0.4 : 0.9)) continue;
+      const wx = M.x0 + cx * M.cstep, wz = cy * M.cstep - M.y1;
+      out[n++] = wx; out[n++] = groundY(wx, wz, true); out[n++] = wz;
+    }
+    return out.slice(0, n);
+  }
+  function trees(off) {
+    const n = off.length / 3;
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
-    const off = new Float32Array(n * 3), rnd = new Float32Array(n);
-    for (let i = 0; i < n; i++) { off[i * 3] = arr[i * 3]; off[i * 3 + 1] = wy(arr[i * 3 + 2]); off[i * 3 + 2] = -arr[i * 3 + 1]; rnd[i] = Math.random(); }
+    const rnd = new Float32Array(n).map(Math.random);
     g.setAttribute("offset", new THREE.InstancedBufferAttribute(off, 3));
     g.setAttribute("rnd", new THREE.InstancedBufferAttribute(rnd, 1));
     g.instanceCount = n;
@@ -250,17 +288,11 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
     return m;
   }
 
-  /* run and lift features: geometry from lines.json, status and difficulty from the resort's items */
+  /* run and lift features: geometry from the map file, status and difficulty from the resort's items */
   function buildFeatures(lines) {
     F = {};
     for (const [i, f] of Object.entries(lines)) {
-      const ft = { ...f, objs: [], pts: [], scr: [] };         // f.area: a glade drawn as an area (dashed outline)
-      const lift = f.kind === "lift";
-      for (const L of f.lines) {
-        const p = [];
-        for (let k = 0; k < L.length; k += 3) p.push(L[k], wy(L[k + 2] + (lift ? 9 : LINE_UP)), -L[k + 1]);
-        ft.pts.push(p);
-      }
+      const ft = { ...f, objs: [], scr: [], pts: f.lines.map((l) => onGround(l, f.kind === "lift" ? 9 : LINE_UP)) };   // f.area: a glade drawn as an area (dashed outline)
       if (ft.area) ft.fall = fallLine(ft.pts);
       F[i] = ft;
     }
@@ -339,6 +371,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
       } else pos = at(b.lat, b.lon);
       if (pos) places.push({ kind: "base", name: b.name, sub: b.sub, style: P.baseStyle || "light", pos });
     }
+    for (const p of P.spots || []) places.push({ kind: "area", name: p.name, pos: at(p.lat, p.lon) });
     for (const p of P.peaks || []) places.push({ kind: "peak", name: p.name, ele: p.ele, pos: at(p.lat, p.lon) });
     const byArea = {};                               // run points per feed area
     for (const f of Object.values(F)) {
@@ -546,7 +579,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
   const hereEl = el("g", { class: "me", visibility: "hidden" }, ovEl);
   const accEl = el("ellipse", { class: "acc" }, hereEl), faceEl = el("path", { class: "face", d: "M0,-21 L6.5,-11 L-6.5,-11Z" }, hereEl);
   el("circle", { class: "dot", r: 7.5 }, hereEl);
-  const ground = (lat, lon) => { const x = (lon - M.center[1]) * 111320 * Math.cos(M.center[0] * R), z = -(lat - M.center[0]) * 110540; return [x, groundY(x, z), z]; };   // lat, lon -> point on the terrain
+  const flat = (lat, lon) => [(lon - M.center[1]) * 111320 * Math.cos(M.center[0] * R), -(lat - M.center[0]) * 110540];   // lat, lon -> world x, z
+  const ground = (lat, lon) => { const [x, z] = flat(lat, lon); return [x, groundY(x, z), z]; };                          // ... and the point on the terrain
   function drawHere() {
     const on = M && here && here.at[1] > -1e8;             // -1e9 = outside this map
     hereEl.setAttribute("visibility", on ? "visible" : "hidden");
@@ -565,6 +599,22 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
     here = M && p ? { at: ground(p.lat, p.lon), acc: p.acc, face: p.face } : null;
     hereEl.classList.toggle("old", !!p?.old); drawHere();
     return here && here.at[1] > -1e8 ? here.at[1] / EXAG + M.hmin : null;
+  }
+  /* the nearest run or lift with a resort status: { items (their indexes), status, d (m; 0 inside a glade) } */
+  function nearest(lat, lon) {
+    const [x, z] = flat(lat, lon); let best = null;
+    for (const f of shown) if (f.items.length) for (const p of f.pts) {
+      let d = Infinity, inside = false;
+      for (let k = 3; k < p.length; k += 3) {                // the place is (0, 0); a, b = ends of this piece
+        const ax = p[k - 3] - x, az = p[k - 1] - z, bx = p[k] - x, bz = p[k + 2] - z, dx = bx - ax, dz = bz - az;
+        const t = Math.max(0, Math.min(1, -(ax * dx + az * dz) / (dx * dx + dz * dz || 1)));
+        d = Math.min(d, Math.hypot(ax + t * dx, az + t * dz));
+        if ((az > 0) !== (bz > 0) && 0 < (bx - ax) * -az / (bz - az) + ax) inside = !inside;
+      }
+      if (f.area && inside) d = Math.min(d, 5);              // a line closer than 5 m wins from the area around it
+      if (!best || d < best.d) best = { items: f.itemIdx, status: f.status, d };
+    }
+    return best;
   }
   function goHere(near) {                                // move the map to the dot; near = also zoom in
     if (!here || here.at[1] < -1e8) return;
@@ -752,12 +802,12 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
       put(l);
     }
   }
-  /* parking lots (base.json): a blue "P" sign, with the lot's name in a white box when OpenStreetMap has one.
+  /* parking lots: a blue "P" sign, with the lot's name in a white box when OpenStreetMap has one.
      Big lots first; unnamed lots only when bigger than 2500 m2; names only when zoomed in (under 3 m a pixel). */
   function placeLots() {
     lots.forEach((lot, i) => {
       if (!lot.name && lot.area < 2500) return;
-      const [x, yN, h] = lot.at, at = [x, wy(h) + 2, -yN], key = "lot:" + i, xy = upright(key, at, 15); if (!xy) return;
+      const [x, yN] = lot.at, at = [x, groundY(x, -yN, true) + 2, -yN], key = "lot:" + i, xy = upright(key, at, 15); if (!xy) return;
       const name = lot.name && V.mpp < 3 ? lot.name : "", nw = name ? measure(name.toUpperCase(), `700 10.5px ${COND}`, 0.2) + 10 : 0;
       if (!claim(row(xy[0] + nw / 2, xy[1], 16 + nw, 9))) return;
       put({ key, kind: "place", cls: "pl lot", sig: name, at, draw(n) {
@@ -1023,7 +1073,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
   };
   loop();
 
-  /* ---------------- base areas: ski area boundary, roads, parking lots, buildings (base.json) ---------------- */
+  /* ---------------- base areas: ski area boundary, roads, parking lots, buildings ---------------- */
   let baseObjs = [], baseMats = [];
   function buildBase(b) {
     baseObjs = drop(baseObjs);
@@ -1037,8 +1087,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
       m.resolution.set(root.clientWidth || 1, root.clientHeight || 1); baseMats.push(m); return m;
     };
     const line = (p, up, m, ro, layer) => {
-      const q = []; for (let k = 0; k < p.length; k += 3) q.push(p[k], wy(p[k + 2] + up), -p[k + 1]);
-      const g = new LineGeometry(); g.setPositions(q); const o = new Line2(g, m); o.renderOrder = ro;
+      const g = new LineGeometry(); g.setPositions(onGround(p, up)); const o = new Line2(g, m); o.renderOrder = ro;
       if (m.dashed) o.computeLineDistances(); return add(o, layer);
     };
     // roads: light grey band with a darker edge, under the runs
@@ -1051,12 +1100,12 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
     const pos = [], idx = []; const pEdge = mat(0x5f6874, 1.8), pRow = mat(0xffffff, 1.3);
     lots = b.parking.sort((a, c) => c.area - a.area);
     for (const lot of lots) {
-      const p = lot.p;
-      for (const r of lot.rows) line(r, 3, pRow, 4);       // above the lot surface (it is pulled forward by polygonOffset)
+      const p = onGround(lot.p, 1.5);
+      for (const r of lot.rows) line(r, 3.3, pRow, 4);       // above the lot surface (it is pulled forward by polygonOffset)
       const n = p.length / 3, base = pos.length / 3, c = [];
-      for (let k = 0; k < n; k++) { c.push(new THREE.Vector2(p[k * 3], p[k * 3 + 1])); pos.push(p[k * 3], wy(p[k * 3 + 2] + 1.2), -p[k * 3 + 1]); }
+      for (let k = 0; k < n; k++) { c.push(new THREE.Vector2(p[k * 3], -p[k * 3 + 2])); pos.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]); }
       for (const t of THREE.ShapeUtils.triangulateShape(c, [])) idx.push(base + t[0], base + t[1], base + t[2]);
-      line(p, 3, pEdge, 4);
+      line(lot.p, 3.3, pEdge, 4);
     }
     if (pos.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
@@ -1066,8 +1115,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
     const P = [], C = [], I = [], L = new THREE.Vector2(-0.8, 0.6).normalize();
     const roof = new THREE.Color(0x8f7769), wall = new THREE.Color(0xf3ede3), shade = new THREE.Color(0xb9ae9f);
     for (const bd of b.buildings) {
-      const h0 = bd[0], H = bd[1] * 1.5, xy = [];
-      for (let k = 2; k < bd.length; k += 2) xy.push(new THREE.Vector2(bd[k], bd[k + 1]));
+      const [h0, h, p] = bd, H = h * 1.5, xy = [];
+      for (let k = 0, x = 0, y = 0; k < p.length; k += 2) xy.push(new THREE.Vector2(x += p[k] / 10, y += p[k + 1] / 10));
       if (xy.length < 3) continue;
       const ccw = THREE.ShapeUtils.area(xy) > 0, y0 = wy(h0 - 2), y1 = wy(h0) + H;
       for (let k = 0; k < xy.length; k++) {                  // walls
@@ -1091,32 +1140,30 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
   }
 
   /* ---------------- public ---------------- */
-  async function load(k, items) {
+  async function load(k, file, items) {
     const me = ++S.loading;                          // a newer load wins
-    if (k === key) { setItems(items); return true; }
-    const get = (f, as) => fetch(f).then((r) => (r.ok ? r[as]() : null)).catch(() => null), base = `gen/${k}_3d/`;
-    q(".loading").hidden = false;
-    const [meta, hb, tb, lines, baseAreas, pl, cover] = await Promise.all([get(base + "meta.json", "json"), get(base + "height.bin", "arrayBuffer"),
-      get(base + "trees.bin", "arrayBuffer"), get(base + "lines.json", "json"), get(base + "base.json", "json"),
-      PLACES || get("places.json", "json"), new THREE.TextureLoader().loadAsync(base + "cover.png").catch(() => null)]);
-    if (me !== S.loading) return false;
-    q(".loading").hidden = true;
-    if (!meta || !hb || !tb || !lines || !cover) return false;
-    // drop the old resort
-    drop([terrainMesh, treeMesh].filter(Boolean)); terrainMesh?.material.uniforms.cover.value.dispose();
-    terrainMesh?.material.dispose(); treeMesh?.material.dispose();
-    for (const f of Object.values(F)) drop(f.objs);
-    clearLabels();
-    setHere(null); key = k; M = meta; PLACES = pl; Hgrid = new Float32Array(hb);
-    cover.colorSpace = THREE.NoColorSpace; cover.anisotropy = 4;
-    terrainMesh = terrain(cover); treeMesh = trees(new Float32Array(tb)); scene.add(terrainMesh, treeMesh);
-    buildBase(baseAreas); buildFeatures(lines);
-    S.items = items || []; S.sel = new Set(); S.hov = null; applyItems();
-    S.anim++; V.bearing = M.bearing; V.tilt = 38;
-    fit(); resize(); layout();
+    if (k !== key) {
+      q(".loading").hidden = false;
+      try {
+        const [{ m, H, cover }, pl] = await Promise.all([file.then(unpack), PLACES || fetch("places.json").then((r) => r.json()).catch(() => null)]);
+        if (me !== S.loading) return false;
+        // drop the old resort
+        drop([terrainMesh, treeMesh].filter(Boolean)); terrainMesh?.material.uniforms.cover.value.dispose();
+        terrainMesh?.material.dispose(); treeMesh?.material.dispose();
+        for (const f of Object.values(F)) drop(f.objs);
+        clearLabels(); setHere(null);
+        key = k; M = m; Hgrid = H; PLACES = pl;
+        terrainMesh = terrain(cover); treeMesh = trees(plant(cover)); scene.add(terrainMesh, treeMesh);
+        buildBase(M.base); buildFeatures(M.lines);
+        S.sel = new Set(); S.hov = null; S.anim++; V.bearing = M.bearing; V.tilt = 38;
+        fitted = false;
+      } finally { if (me === S.loading) q(".loading").hidden = true; }
+    }
+    S.items = items || []; applyItems();
+    if (!fitted) { fit(); resize(); layout(); fitted = true; } else moved();
     return true;
   }
   function setItems(items) { S.items = items || []; applyItems(); moved(); }
   const itemsOnMap = (k) => (k === key ? new Set(shown.flatMap((f) => f.itemIdx)) : null);   // status items with a drawn line (null: map of k not loaded yet)
-  return { load, setItems, selectItems, itemsOnMap, setHere, goHere, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
+  return { load, setItems, selectItems, itemsOnMap, nearest, setHere, goHere, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
 }

@@ -1,21 +1,15 @@
-/* Ski Prep page. Map per resort:
- *  - 3D drawn map (web/map3d.js): terrain, forest, runs and lifts drawn from data, coloured by live status.
- *    Needs web/gen/<resort>_3d/ (tools/fetch_dem.py + tools/gen_3d.py).
- *  - Topo (fallback for a resort without 3D data): OpenStreetMap run/lift lines on a relief map.
+/* Ski Prep page: tabs, weather graphs, run list, my location. The map itself is web/map3d.js.
  * Data: api/*.json, from server.py (on this computer) or build_site.py (public page); same paths, same content. */
 "use strict";
 
 const TZ = "America/Denver";
-const COLORS = { green: "#1fa463", blue: "#1f6fe5", blueblack: "#1f6fe5", black: "#111827", double: "#111827",
-                 park: "#f2780c", lift: "#d0213a", hold: "#e5a00d", closed: "#a3acb9", hl: "#ffd400" };
 const DIFF_NAME = { green: "Easier", blue: "More difficult", blueblack: "Advanced intermediate", black: "Most difficult",
                     double: "Experts only", park: "Terrain park" };
 const DIFF_ORDER = ["green", "blue", "blueblack", "black", "double", "park", null];
-const OSM_DIFF = { novice: "green", easy: "green", intermediate: "blue", advanced: "black", expert: "double", freeride: "double", extreme: "double" };
 const RANK = { open: 3, hold: 2, expected: 2, closed: 1, unknown: 0 };
 
 const S = {
-  resorts: {}, cur: null, geo: {}, live: {},
+  resorts: {}, cur: null, live: {},
   sel: null, q: "", filter: "open",
 };
 const $ = (s) => document.querySelector(s);
@@ -34,158 +28,33 @@ async function loadLive(key, refresh = false) {
   S.live[key] = await getJSON(`api/live/${key}.json${refresh ? "?refresh=1" : ""}`);
   return S.live[key];
 }
-async function loadGeo(key) {
-  if (!S.geo[key]) S.geo[key] = await getJSON(`api/geo/${key}.json`);
-  return S.geo[key];
-}
+const MAPS = {};                                 // map files, as promises of bytes; asked for once
+const mapFile = (key) => (MAPS[key] ||= fetch(`gen/${key}.bin`).then((r) => { if (!r.ok) throw new Error(`map file: ${r.status}`); return r.arrayBuffer(); })
+  .catch((e) => { delete MAPS[key]; throw e; }));
 const items = () => S.live[S.cur]?.items || [];
-const curView = () => (S.resorts[S.cur]?.has3d ? "3d" : "topo");
-let M3 = null;                                   // the 3D map (web/map3d.js), made when first needed
-
-/* ================= topo view ================= */
-const TP = { map: null, group: null, hl: null, svg: null, key: null, info: [] };
-
-function initTopo() {                            // made when first needed
-  if (TP.map) return;
-  TP.map = L.map("topo", { preferCanvas: false, zoomSnap: 0.25, rotate: true, bearing: 0, touchRotate: true,
-                           rotateControl: { closeOnZeroBearing: false, position: "topleft" } });
-  TP.map.setView([39.7, -106.0], 9);                       // a view must exist before setBearing
-  const relief = L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSShadedReliefOnly/MapServer/tile/{z}/{y}/{x}",
-    { maxZoom: 19, maxNativeZoom: 16, opacity: 0.7, className: "relief", attribution: "Relief: USGS The National Map" });
-  const usgsTopo = L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}",
-    { maxZoom: 19, maxNativeZoom: 16, attribution: "USGS The National Map" });
-  const otm = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-    { maxZoom: 19, maxNativeZoom: 17, attribution: "© OpenTopoMap (CC-BY-SA) © OpenStreetMap contributors" });
-  const sat = L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
-    { maxZoom: 19, maxNativeZoom: 16, attribution: "Imagery: USGS The National Map" });
-  relief.addTo(TP.map);
-  L.control.layers({ "Relief": relief, "USGS topo": usgsTopo, "OpenTopoMap": otm, "Satellite": sat }, null, { position: "topright" }).addTo(TP.map);
-  // custom panes must live inside the plugin's rotating pane, so they turn with the terrain
-  // and stay below popups (popups sit in the non-rotating pane)
-  const rp = TP.map.getPane("rotatePane") || TP.map.getPanes().mapPane;
-  TP.map.createPane("feat", rp).style.zIndex = 410;
-  const hp = TP.map.createPane("hl", rp); hp.style.zIndex = 405; hp.style.pointerEvents = "none";
-  TP.svg = L.svg({ pane: "hl" });
-  TP.canvas = L.svg({ pane: "feat" });
-  TP.group = L.layerGroup().addTo(TP.map);
-  TP.hl = L.layerGroup().addTo(TP.map);
-  TP.map.on("click", () => { if (S.sel) select(null); });
-  TP.map.on("dragstart", () => { ME.follow = false; renderMe(); });
-  TP.me = L.layerGroup().addTo(TP.map);
-}
-
-function featureInfo(key) {
-  const geo = S.geo[key], its = S.live[key]?.items || [];
-  const info = geo.map((f) => ({ status: "unknown", diff: OSM_DIFF[f.difficulty] || null, items: [] }));
-  its.forEach((it, i) => it.osm.forEach((j) => {
-    const fi = info[j]; fi.items.push(i);
-    if (RANK[it.status] > RANK[fi.status]) fi.status = it.status;
-    if (it.difficulty) fi.diff = it.difficulty;
-  }));
-  return info;
-}
-
-function topoStyle(f, fi) {
-  const st = fi.status, open = st === "open", soft = st === "hold" || st === "expected";
-  if (f.kind === "lift") {
-    if (open) return [{ color: "#fff", weight: 6, opacity: 0.95 }, { color: COLORS.lift, weight: 2.8 }];
-    if (soft) return [{ color: COLORS.hold, weight: 3, dashArray: "6 5" }];
-    return [{ color: "#6b7385", weight: 1.8, dashArray: "2 6", opacity: 0.8 }];
+let M3 = null;                                   // the 3D map, made when first needed
+const THREE_URL = "https://unpkg.com/three@0.160.0/";
+let program = null;
+function mapProgram() {                          // map3d.js and its libraries: all asked for at once, not one after the other
+  if (program) return program;
+  for (const f of ["build/three.module.min.js", ...["Line2", "LineMaterial", "LineGeometry", "LineSegments2", "LineSegmentsGeometry"].map((x) => `examples/jsm/lines/${x}.js`)]) {
+    document.head.append(Object.assign(document.createElement("link"), { rel: "modulepreload", href: THREE_URL + f }));
   }
-  const c = COLORS[fi.diff] || "#6b7789";
-  if (f.area) {
-    if (open) return [{ color: c, weight: 1, opacity: 0.7, fillColor: c, fillOpacity: 0.22, fill: true }];
-    return [{ color: COLORS.closed, weight: 0.6, opacity: 0.5, fillColor: COLORS.closed, fillOpacity: 0.07, fill: true }];
-  }
-  if (open) {
-    const s = [{ color: "#fff", weight: 6.5, opacity: 0.9 }, { color: c, weight: 3.4 }];
-    if (fi.diff === "double") s.push({ color: "#fff", weight: 1.2, dashArray: "1 9" });
-    if (fi.diff === "blueblack") s.push({ color: COLORS.black, weight: 1.5, dashArray: "8 8" });
-    return s;
-  }
-  if (soft) return [{ color: COLORS.hold, weight: 3, dashArray: "6 5" }];
-  if (st === "closed") return [{ color: COLORS.closed, weight: 1.6, opacity: 0.85 }];
-  return [{ color: COLORS.closed, weight: 1, opacity: 0.4, dashArray: "1 4" }];
-}
-
-function drawTopo(key) {
-  TP.group.clearLayers(); TP.hl.clearLayers();
-  const geo = S.geo[key], info = featureInfo(key);
-  TP.info = info;
-  const layerOf = (j) => {
-    const f = geo[j], st = info[j].status;
-    if (f.area) return 0;
-    if (f.kind === "lift") return st === "open" ? 5 : 4;
-    return { unknown: 1, closed: 1, hold: 2, expected: 2, open: 3 }[st];
-  };
-  for (const j of geo.map((f, j) => j).sort((a, b) => layerOf(a) - layerOf(b))) {
-    const f = geo[j], fi = info[j];
-    topoStyle(f, fi).forEach((st, k) => {
-      const opt = { ...st, renderer: TP.canvas, pane: "feat", interactive: k === 0, lineCap: "round", lineJoin: "round" };
-      const lyr = f.area ? L.polygon(f.lines, opt) : L.polyline(f.lines, opt);
-      if (k === 0) {
-        lyr.bindTooltip(() => topoTip(j), { sticky: true, className: "tt", direction: "top", offset: [0, -6] });
-        lyr.on("click", (e) => { L.DomEvent.stopPropagation(e); select({ osm: j }, false, e.latlng); });
-      }
-      lyr.addTo(TP.group);
-    });
-  }
-  if (TP.key !== key) {
-    TP.key = key;
-    // leaflet-rotate turns the map content clockwise by "bearing"; we want compass direction b to face up
-    TP.map.setBearing((360 - (S.resorts[key].bearing || 0)) % 360);
-    const js = geo.map((f, j) => j).filter((j) => info[j].items.length);
-    TP.map.fitBounds(geoBounds(js.length ? js : geo.map((f, j) => j), key), { padding: [20, 20] });
-  }
-}
-
-function topoTip(j) {
-  const f = S.geo[S.cur][j], fi = TP.info[j], it = items();
-  const names = fi.items.length ? fi.items.map((i) => it[i].name) : [f.name || "(no name)"];
-  return `<b>${esc(names.join(" · "))}</b> &nbsp;<span class="pill ${fi.status}">${fi.status === "unknown" ? "no status" : fi.status}</span>`;
-}
-
-function geoBounds(js, key = S.cur) {
-  const b = L.latLngBounds([]);
-  for (const j of js) for (const line of S.geo[key][j].lines) for (const p of line) b.extend(p);
-  return b;
-}
-
-function topoHighlight(js) {
-  TP.hl.clearLayers();
-  for (const j of js) {
-    const f = S.geo[S.cur][j];
-    const opt = { renderer: TP.svg, pane: "hl", color: COLORS.hl, weight: 15, opacity: 0.6, className: "hlpath", interactive: false, lineCap: "round" };
-    (f.area ? L.polygon(f.lines, { ...opt, weight: 5, fillColor: COLORS.hl, fillOpacity: 0.35 }) : L.polyline(f.lines, opt)).addTo(TP.hl);
-  }
+  program = import("./map3d.js");
+  program.catch(() => { program = null; });
+  return program;
 }
 
 /* ================= selection ================= */
-// sel: {item: i} from the list, {items: [i, ...]} from the 3D map, {osm: j} from the topo map
-const selIdx = (sel) => (!sel ? [] : sel.item != null ? [sel.item] : sel.items ? sel.items : TP.info[sel.osm]?.items || []);
+// sel = [i, ...]: the chosen status items (one from the list, sometimes more from the map), or null
 function select(sel, zoom = true) {
   if (S.cur === "weather") return;
   if (sel && small()) { $("#q").blur(); showPanel(false); }
   S.sel = sel;
-  const view = curView(), its = items(), idx = selIdx(sel);
-  if (view === "topo") TP.hl.clearLayers();
+  const drawn = M3?.selectItems(sel || [], zoom);
   renderList();
-  showInfo(null);
-  if (view === "3d") {
-    const drawn = M3.selectItems(idx, zoom);
-    if (!sel) return;
-    showInfo(popHTML(idx, sel) + (drawn ? "" : `<div class="meta"><i>Not drawn on this map.</i></div>`));
-  } else {
-    if (!sel) return;
-    const js = sel.osm != null ? [sel.osm] : [...new Set(idx.flatMap((i) => its[i].osm))];
-    let bounds = null;
-    if (js.length) { topoHighlight(js); bounds = geoBounds(js); }
-    const html = popHTML(idx, sel);
-    if (!bounds) { showInfo(html + `<div class="meta"><i>Not drawn on this map.</i></div>`); return; }
-    if (zoom) TP.map.flyToBounds(bounds, { padding: [80, 80], maxZoom: 16, duration: 0.6 });
-    showInfo(html);
-  }
-  document.querySelector(".row.sel")?.scrollIntoView({ block: "nearest" });
+  showInfo(sel && popHTML(sel) + (drawn ? "" : `<div class="meta"><i>Not drawn on this map.</i></div>`));
+  if (sel) document.querySelector(".row.sel")?.scrollIntoView({ block: "nearest" });
 }
 
 /* Info about the selected run: a small bar at the bottom of the map, so the map around the run stays visible. */
@@ -195,12 +64,8 @@ function showInfo(html) {
   if (html) el.innerHTML = `<button class="x" title="Close (Esc)">×</button>` + html;
 }
 
-function popHTML(idx, sel) {
+function popHTML(idx) {
   const its = items();
-  if (!idx.length) {
-    const name = S.geo[S.cur]?.[sel.osm]?.name || "(no name)";
-    return `<div class="pop"><h4>${esc(name)}</h4><div class="meta">No status from the resort for this one.</div></div>`;
-  }
   return `<div class="pop">` + idx.map((i, k) => {
     const it = its[i];
     const d = it.kind === "lift" ? (it.type ? esc(it.type) : "Lift") : (DIFF_NAME[it.difficulty] || "Run");
@@ -296,7 +161,6 @@ const snowTotal = (w, from) => blocks(w, from).reduce((s, b) => s + b.in, 0);
 function renderWxLine(key) {
   const d = S.live[key], w = d?.weather, el = $("#wx");
   if (!w?.hourly?.length) { el.innerHTML = `<div class="muted">${d?.errors?.weather ? "Weather: " + esc(d.errors.weather) : "Weather loading…"}</div>`; return; }
-  if (oldWx(w)) { el.innerHTML = `<div class="wxold">${WX_OLD}</div>`; return; }
   const h = w.hourly[0], t = +new Date(h.t), tot = snowTotal(w, t), txt = h.short || skyWord(h.sky);
   el.innerHTML = `<div class="wxline">${wxIcon(txt, daylight(t + HR / 2, w.lat, w.lon), 34)}
     <div><b style="color:${tempCol(h.temp_f)}">${h.temp_f}°</b> <span class="muted">feels ${h.feel_f ?? h.temp_f}°</span> · ${esc(txt)}<br>
@@ -307,9 +171,8 @@ function renderWxLine(key) {
 }
 
 function renderList() {
-  const its = items(), q = S.q.trim().toLowerCase(), view = curView();
-  const drawn3d = view === "3d" ? M3?.itemsOnMap(S.cur) : null, sel = new Set(selIdx(S.sel));
-  const onMap = (i) => (drawn3d ? drawn3d.has(i) : its[i].osm.length > 0);
+  const its = items(), q = S.q.trim().toLowerCase(), sel = new Set(S.sel), drawn = M3?.itemsOnMap(S.cur);
+  const onMap = (i) => (drawn ? drawn.has(i) : its[i].osm.length > 0);
   const shown = its.map((it, i) => ({ it, i }))
     .filter(({ it }) => (q || S.filter === "all" ? true : it.status === "open") && matches(it.name, q));
   const groups = [["Lifts", shown.filter((x) => x.it.kind === "lift")]];
@@ -340,26 +203,17 @@ function markQ(name, q) {
   return s;
 }
 
-function renderKey() {
-  $("#key").innerHTML = `<span><i class="ln green"></i>Easier</span><span><i class="ln blue"></i>More difficult</span>` +
-    `<span><i class="ln black"></i>Most difficult</span><span><i class="ln lift"></i>Lift</span>` +
-    (curView() === "topo" ? `<span><i class="ln hold"></i>Hold</span>` : "") + `<span><i class="ln closed"></i>Closed</span>` +
-    `<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>`;
-}
-
 /* ================= weather tab: one graph per resort, all on one time line ================= */
 // All parameters share one plot: clouds = grey area, snow = bars, wind = band (steady to gust), temperature = line with dots.
 const WX = { H: 136, TOP: 18, BOT: 130 };
 const WX_PARTS = [["snow", "Snow", "in per 6 h"], ["temp", "Temperature", "°F"], ["wind", "Wind to gusts", "mph"], ["sky", "Clouds", "%"]];
 const wxOn = Object.assign({ snow: true, temp: true, wind: true, sky: true }, JSON.parse(localStorage.getItem("skiprep.wx") || "{}"));
-const WX_OLD = "The server still runs old code. In its terminal press Ctrl+C, then run: python3 server.py";
-const oldWx = (w) => !!w?.hourly && !w.snow;                // data made by server code from before the 7-day forecast
 
 function renderWeatherTab() {
   const left = $(".wxt")?.scrollLeft || 0;                  // a phone scrolls the graphs sideways: stay there
   const el = $("#weather"), keys = Object.keys(S.resorts);
-  const all = keys.map((k) => S.live[k]?.weather).filter((w) => w?.hourly?.length), ws = all.filter((w) => !oldWx(w));
-  if (!ws.length) { el.innerHTML = `<h2>Weather</h2><div class="${all.length ? "wxold" : "muted"}">${all.length ? WX_OLD : "Loading…"}</div>`; return; }
+  const ws = keys.map((k) => S.live[k]?.weather).filter((w) => w?.hourly?.length);
+  if (!ws.length) { el.innerHTML = `<h2>Weather</h2><div class="muted">Loading…</div>`; return; }
   const t0 = Math.min(...ws.map((w) => +new Date(w.hourly[0].t)));
   const t1 = Math.max(...ws.map((w) => +new Date(w.hourly.at(-1).t) + HR));
   // one scale for all resorts, so the rows can be compared
@@ -410,13 +264,13 @@ function axisSVG(sc, lat, lon) {                          // day names, hours, n
 }
 
 function fillWxRow(row, k, sc) {
-  const d = S.live[k], w = d?.weather, plot = row.querySelector(".plot"), ok = w?.hourly?.length && !oldWx(w);
+  const d = S.live[k], w = d?.weather, plot = row.querySelector(".plot"), ok = w?.hourly?.length;
   const tot = ok ? snowTotal(w, sc.t0) : 0;
   row.querySelector(".inf").innerHTML = `<button class="rn" title="Open the map">${esc(shortName(k))}</button>` +
     (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small class="muted">7 days</small></div>` : "");
   row.querySelector(".rn").onclick = () => show(k);
   if (!ok) {
-    plot.innerHTML = `<div class="muted" style="padding:20px">${oldWx(w) ? WX_OLD : d?.errors?.weather ? "No forecast: " + esc(d.errors.weather) : "Loading…"}</div>`;
+    plot.innerHTML = `<div class="muted" style="padding:20px">${d?.errors?.weather ? "No forecast: " + esc(d.errors.weather) : "Loading…"}</div>`;
     return;
   }
   const { x, W } = sc, { H, TOP, BOT } = WX, dx = x(sc.t0 + HR) - x(sc.t0), bl = blocks(w, sc.t0);
@@ -519,7 +373,6 @@ function tapMe() {
     ME.timer = setInterval(() => { if (ME.pos) updateMe(); }, 10e3);                                // turn grey when no news comes
     const D = window.DeviceOrientationEvent;                                                      // iPhone asks once for the compass
     if (D?.requestPermission) D.requestPermission().then((r) => { if (r === "granted") addEventListener("deviceorientation", turned); }).catch(() => {});
-    loadGeo(S.cur).then(updateMe).catch(() => {});
   } else if (!ME.follow && !ME.far) { ME.follow = true; ME.first = true; updateMe(); }
   else {
     navigator.geolocation.clearWatch(ME.watch); clearInterval(ME.timer); removeEventListener("deviceorientation", turned);
@@ -545,55 +398,21 @@ function turned(e) {
   if (ME.pos && (ME.face == null || Math.abs((h - ME.face + 540) % 360 - 180) > 3)) { ME.face = h; drawMe(); }       // small shakes are left out
 }
 
-/* nearest named run or lift (with a resort status): { f, fi, d } with d in metres, 0 inside a glade area */
-function nearest(lat, lon) {
-  const geo = S.geo[S.cur], info = featureInfo(S.cur), kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540;
-  let best = null;
-  geo.forEach((f, j) => {
-    if (!info[j].items.length) return;
-    for (const line of f.lines) {
-      let d = Infinity, inside = false;
-      for (let i = 1; i < line.length; i++) {                // me = (0, 0); a, b = ends of this piece
-        const ax = (line[i - 1][1] - lon) * kx, ay = (line[i - 1][0] - lat) * ky, bx = (line[i][1] - lon) * kx, by = (line[i][0] - lat) * ky;
-        const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
-        d = Math.min(d, Math.hypot(ax + t * dx, ay + t * dy));
-        if ((ay > 0) !== (by > 0) && 0 < (bx - ax) * -ay / (by - ay) + ax) inside = !inside;
-      }
-      if (f.area && inside) d = Math.min(d, 5);                // a line closer than 5 m wins from the area around it
-      if (!best || d < best.d) best = { fi: info[j], f, d };
-    }
-  });
-  return best;
-}
-
-function drawMe() {                                        // the dot on the map that is shown; returns the ground height (m) or null
-  const p = ME.pos && { ...ME.pos, face: ME.face, old: Date.now() - ME.at > OLD_FIX };
-  TP.me?.clearLayers();
-  if (curView() === "3d") return M3?.setHere(p) ?? null;
-  if (p && TP.map) {
-    const col = p.old ? "#868e96" : "#1a73e8", opt = { pane: "feat", renderer: TP.canvas, interactive: false };
-    L.circle([p.lat, p.lon], { ...opt, radius: p.acc, weight: 1, color: col, fillOpacity: 0.15 }).addTo(TP.me);
-    L.circleMarker([p.lat, p.lon], { ...opt, radius: 8, weight: 3, color: "#fff", fillColor: col, fillOpacity: 1 }).addTo(TP.me);
-  }
-  return null;
-}
+// the dot on the map; returns the ground height there (m) or null
+const drawMe = () => M3?.setHere(ME.pos && { ...ME.pos, face: ME.face, old: Date.now() - ME.at > OLD_FIX }) ?? null;
 function updateMe() {
-  if (S.cur === "weather") return;
+  if (S.cur === "weather" || !M3?.itemsOnMap(S.cur)) return;         // no map yet: show() calls this again
   const h = drawMe(), p = ME.pos;
-  if (p && S.geo[S.cur]) {
-    const n = nearest(p.lat, p.lon), it = n && items()[n.fi.items[0]], old = Date.now() - ME.at > OLD_FIX;
+  if (p) {
+    const n = M3.nearest(p.lat, p.lon), it = n && items()[n.items[0]], old = Date.now() - ME.at > OLD_FIX;
     const gps = old ? `position is ${Math.round((Date.now() - ME.at) / 60e3) || "<1"} min old` : `GPS ±${Math.round(p.acc)} m`;
     const on = n && n.d < 2000;                              // farther than 2 km from every run: not at this resort
     if (!on) ME.note = `You are ${n ? Math.round(n.d / 1609) + " miles" : "far"} from ${esc(shortName(S.cur))}`;
-    else ME.note = (n.d <= Math.max(40, p.acc) ? `<b>${esc(it.name)}</b> <span class="pill ${n.fi.status}">${n.fi.status}</span>` : `${Math.round(n.d)} m from <b>${esc(it.name)}</b>`) +
+    else ME.note = (n.d <= Math.max(40, p.acc) ? `<b>${esc(it.name)}</b> <span class="pill ${n.status}">${n.status}</span>` : `${Math.round(n.d)} m from <b>${esc(it.name)}</b>`) +
       `<br><small>${h ? Math.round(h * 3.28084).toLocaleString() + " ft · " : ""}${gps}</small>`;
     ME.far = !on;
     if (!on) { ME.follow = false; ME.first = false; }
-    else if (ME.follow) {
-      if (curView() === "3d") M3.goHere(ME.first);
-      else TP.map.setView([p.lat, p.lon], ME.first ? Math.max(TP.map.getZoom(), 16) : TP.map.getZoom());
-      ME.first = false;
-    }
+    else if (ME.follow) { M3.goHere(ME.first); ME.first = false; }
   }
   renderMe();
 }
@@ -603,7 +422,6 @@ function renderMe() {
 }
 
 /* ================= use without signal (sw.js keeps the files) ================= */
-const SAVED = "skiprep.saved";
 function initOffline() {
   if (!("serviceWorker" in navigator) || location.port === "8765") return;       // not while working on the code (server.py)
   const sw = navigator.serviceWorker, known = !!sw.controller; let newer = false;
@@ -613,29 +431,7 @@ function initOffline() {
   const reload = () => { if (newer && ME.watch == null) location.reload(); };
   sw.addEventListener("controllerchange", () => { newer = known; if (performance.now() < 15e3) reload(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) reload(); });
-  const b = $("#save"), label = () => {
-    const t = localStorage.getItem(SAVED);
-    b.innerHTML = t ? `✓ Maps saved on this phone <small>${fmt(+t, { month: "short", day: "numeric" })} · tap to update</small>`
-      : "⤓ Save all maps on this phone <small>about 17 MB · then they work without signal</small>";
-  };
-  b.hidden = !(navigator.maxTouchPoints > 0); label();
-  b.onclick = async () => {
-    b.disabled = true;
-    try {
-      const c = await caches.open("maps"), urls = ["places.json"];
-      for (const [k, r] of Object.entries(S.resorts)) {
-        urls.push(`api/geo/${k}.json`);
-        if (r.has3d) for (const f of ["meta.json", "height.bin", "trees.bin", "lines.json", "base.json", "cover.png"]) urls.push(`gen/${k}_3d/${f}`);
-      }
-      let n = 0;
-      for (const u of urls) { b.textContent = `Saving… ${Math.round(100 * n++ / urls.length)}%`; await c.add(u); }
-      const now = ["api/resorts.json", ...Object.keys(S.resorts).map((k) => `api/live/${k}.json`)];      // status and weather of now
-      await (await caches.open("live")).addAll(now);
-      navigator.storage?.persist?.();
-      localStorage.setItem(SAVED, Date.now()); label();
-    } catch (e) { b.textContent = "Not saved: no connection? Tap to try again."; console.warn(e); }
-    b.disabled = false;
-  };
+  sw.ready.then(() => { $("#offline").hidden = false; navigator.storage?.persist?.(); });       // sw.js starts only when every file is saved
 }
 
 /* ================= view switching ================= */
@@ -654,14 +450,6 @@ function renderUpdated() {
   $("#errors").innerHTML = errs.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join("");
 }
 
-function showMapView() {
-  const v = curView();
-  $("#m3d").style.visibility = v === "3d" ? "visible" : "hidden";
-  $("#topo").style.visibility = v === "topo" ? "visible" : "hidden";
-  if (v === "topo") TP.map.invalidateSize();
-  renderKey();
-}
-
 /* the right column (numbers, weather, run list) can be hidden so the map gets the full width. On a phone it is a
    sheet under the map: closed at the start, and closed again when a run is chosen, so the run can be seen */
 const SMALL = matchMedia("(max-width: 700px), (max-height: 500px)"), small = () => SMALL.matches;
@@ -672,7 +460,6 @@ function showPanel(on) {
   $("#side").setAttribute("aria-expanded", on);
   if (!small()) localStorage.setItem("skiprep.panel", on ? "1" : "0");
   if (!on) $("#panel").classList.remove("tall");
-  if (TP.map) TP.map.invalidateSize();                    // the 3D map follows its own size
 }
 
 async function show(key, refresh = false) {
@@ -687,27 +474,25 @@ async function show(key, refresh = false) {
       (refresh || !S.live[k]?.items ? loadLive(k, refresh) : Promise.resolve())
         .catch((e) => { S.live[k] = { errors: { load: e.message } }; })
         .then(() => { if (S.cur === "weather") { renderWeatherTab(); renderUpdated(); } })));
+    mapProgram().catch(() => {});                           // the weather is shown: get ready for the next tab
     return;
   }
   $("#list").innerHTML = '<p class="muted" style="padding:10px">Loading…</p>';
-  try {
-    await Promise.all([curView() === "topo" ? loadGeo(key) : null, refresh || !S.live[key]?.items ? loadLive(key, refresh) : null]);
-  } catch (e) { $("#errors").innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; }
+  // the status, the map program and the map file at the same time; the list is shown first
+  const lib = mapProgram(), file = mapFile(key), live = refresh || !S.live[key]?.items ? loadLive(key, refresh) : null;
+  file.catch(() => {}); lib.catch(() => {});                // a failure is reported below
+  let bad = "";
+  try { await live; } catch (e) { bad = e.message; }
   if (S.cur !== key) return;
-  renderStats(key); renderWxLine(key); renderUpdated(); renderList();       // the list first: a map can take a while to load
-  // 3D map when its data exist, else the topo map
-  if (curView() === "3d") {
-    M3 ||= (await import("./map3d.js")).createMap($("#m3d"), {
-      onSelect: (idx) => select(idx.length ? { items: idx } : null, false), onDrag: () => { ME.follow = false; renderMe(); } });
-    const ok = await M3.load(key, items()).catch((e) => { console.error(e); return false; });
-    if (S.cur !== key) return;
-    if (!ok) { S.resorts[key].has3d = false; await loadGeo(key); }
-  }
-  if (curView() === "topo") initTopo();
-  showMapView();
-  if (curView() === "topo") drawTopo(key);
+  renderStats(key); renderWxLine(key); renderUpdated(); renderList();
+  try {
+    M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); } });
+    if (!(await M3.load(key, file, items())) || S.cur !== key) return;
+  } catch (e) { console.error(e); bad = `The map did not load (${e.message}). Check the connection, then press ↻.`; }
+  if (S.cur !== key) return;
+  if (bad) $("#errors").innerHTML += `<div class="err">⚠ ${esc(bad)}</div>`;
   renderList();
-  if (ME.watch != null) { ME.first = ME.follow; await loadGeo(key); updateMe(); }
+  if (ME.watch != null) { ME.first = ME.follow; updateMe(); }
 }
 
 async function refresh() {
@@ -730,10 +515,10 @@ async function start() {
   $("#listSeg").querySelector('[data-f="open"]').classList.add("on");
   $("#q").addEventListener("input", (e) => { S.q = e.target.value; renderList(); });
   $("#q").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { const r = document.querySelector("#list .row"); if (r) select({ item: +r.dataset.i }); }
+    if (e.key === "Enter") { const r = document.querySelector("#list .row"); if (r) select([+r.dataset.i]); }
     if (e.key === "Escape") { e.target.value = ""; S.q = ""; select(null); }
   });
-  $("#list").addEventListener("click", (e) => { const r = e.target.closest(".row"); if (r) select({ item: +r.dataset.i }); });
+  $("#list").addEventListener("click", (e) => { const r = e.target.closest(".row"); if (r) select([+r.dataset.i]); });
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT") return;
     if (S.cur !== "weather") {
@@ -749,7 +534,6 @@ async function start() {
   $("#q").addEventListener("focus", () => { if (small()) $("#panel").classList.add("tall"); });     // room for the keyboard
   $("#me").hidden = !(navigator.geolocation && navigator.maxTouchPoints > 0);
   $("#me").onclick = tapMe;
-  initOffline();
   document.addEventListener("visibilitychange", () => {           // back to the page after a while: newer status
     const t = S.live[S.cur === "weather" ? Object.keys(S.resorts)[0] : S.cur]?.fetched;
     if (!document.hidden && t && Date.now() - new Date(t) > 15 * 60e3) refresh();
@@ -757,6 +541,7 @@ async function start() {
   const last = localStorage.getItem("skiprep.cur");
   let resizeT = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.cur === "weather") renderWeatherTab(); }, 150); });
-  show(last && (last === "weather" || S.resorts[last]) ? last : "weather");
+  await show(last && (last === "weather" || S.resorts[last]) ? last : "weather");
+  initOffline();                                            // after the first view, so that saving does not slow it
 }
 start();

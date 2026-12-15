@@ -1,11 +1,12 @@
 {
  "_comment": [
   "Place names on the 3D map, per resort.",
-  "peaks: OpenStreetMap natural=peak (data/places_<resort>.json); name as the resort says it, ele in metres.",
+  "peaks: OpenStreetMap natural=peak; name as the resort says it, ele in metres.",
   "bases: a fixed point (lat, lon from OpenStreetMap), or 'lift': the lowest station of that lift.",
   "areas: the resort feed's area names. The name is drawn in the middle of that area's runs;",
   "  null = not drawn (a base, a peak of the same name, or a park).",
-  "bases: optional 'sub' (second line); 'baseStyle' light (white box, as Copper's map) or dark (black box, as Winter Park's)."
+  "bases: optional 'sub' (second line); 'baseStyle' light (white box, as Copper's map) or dark (black box, as Winter Park's).",
+  "spots: optional names at a point (lat, lon), drawn like the area names; for a resort whose feed has no useful areas."
  ],
  "copper": {
   "peaks": [
@@ -107,7 +108,7 @@
   "bases": [
    {
     "name": "Base Lodges",
-    "sub": "Indian Peaks \u00b7 Caribou",
+    "sub": "Indian Peaks · Caribou",
     "lat": 39.9366,
     "lon": -105.58215
    }
@@ -117,6 +118,79 @@
    "Corona": "Corona",
    "Challenge Mountain": "Challenge Mountain",
    "Indian Peaks": "Indian Peaks"
+  }
+ },
+ "abasin": {
+  "peaks": [
+   {
+    "name": "Lenawee Mountain",
+    "lat": 39.6299869,
+    "lon": -105.8555664,
+    "ele": 4024.6
+   }
+  ],
+  "bases": [
+   {
+    "name": "A-Frame Base Lodge",
+    "sub": "Base area",
+    "lat": 39.6423091,
+    "lon": -105.8717022
+   }
+  ],
+  "areas": {
+   "Front Side Terrain": null,
+   "Molly Hogan": null,
+   "Montezuma Bowl": "Montezuma Bowl",
+   "Pallavicini": "Pallavicini",
+   "The Beavers": "The Beavers",
+   "Steep Gullies": "The Steep Gullies",
+   "East Wall": "East Wall"
+  }
+ },
+ "steamboat": {
+  "peaks": [
+   {
+    "name": "Mt. Werner",
+    "lat": 40.4560895,
+    "lon": -106.7403244,
+    "ele": 3221.1
+   },
+   {
+    "name": "Storm Peak",
+    "lat": 40.4522691,
+    "lon": -106.749266,
+    "ele": 3161.4
+   },
+   {
+    "name": "Sunshine Peak",
+    "lat": 40.4486759,
+    "lon": -106.7485553,
+    "ele": 3165.0
+   }
+  ],
+  "bases": [
+   {
+    "name": "Steamboat Square",
+    "sub": "Base area",
+    "lift": "Steamboat Gondola"
+   },
+   {
+    "name": "Greenhorn Ranch",
+    "sub": "Mid-station",
+    "lat": 40.4622,
+    "lon": -106.7879
+   }
+  ],
+  "spots": [
+   {
+    "name": "Morningside Park",
+    "lat": 40.4487,
+    "lon": -106.7408
+   }
+  ],
+  "areas": {
+   "Steamboat": null,
+   "Terrain Parks": null
   }
  }
 }

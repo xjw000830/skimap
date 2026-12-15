@@ -2,7 +2,7 @@
 
 bbox = (south, west, north, east), from the OSM ski-area outline plus a small margin.
 wx = a point near the upper mountain, used for the weather.gov forecast.
-bearing = compass direction shown as "up" on the topo map, so it faces like the resort's trail map.
+bearing = compass direction shown as "up" on the map at the start, so it faces like the resort's trail map.
           Set from the average uphill direction of the lifts in OpenStreetMap (lifts are drawn bottom -> top),
           rounded to 5 degrees.
 """

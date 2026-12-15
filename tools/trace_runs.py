@@ -3,6 +3,7 @@
 A painted map is a drawing, not a measured map: one fit of the whole painting to the ground is off by about
 100 m, and runs are 50-100 m apart. So each run is described the way the painting shows it,
 relative to runs and lifts that OSM has:
+    osm:     a way that OSM has, but not as a downhill run: {"osm": "way/<id>"} (a hike-back trail).
     along:   beside a lift or run: {"along": name, "side": "left"|"right" (looking uphill), "offset": m,
              "frac": [a, b]} = the part from a to b of its length, counted from its bottom end.
              "start_near": name orients a traverse instead: frac counted from the end nearer to that feature.
@@ -35,7 +36,8 @@ from shapely.ops import polygonize, substring, unary_union
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tools"))
-from terrain import Ground
+from fetch_osm import overpass
+from terrain import STEP, Ground
 
 DIFF = {"green": "easy", "blue": "intermediate", "blueblack": "intermediate", "black": "advanced", "double": "expert"}
 
@@ -78,6 +80,9 @@ class Tracer:
             off = s.get("offset", 0) * (1 if s.get("side", "left") == "left" else -1)
             ln = part.offset_curve(off) if off else part
             xy = np.array(ln.coords)
+        elif "osm" in s:
+            way = overpass(f"[out:json]; way({s['osm'].split('/')[1]}); out geom;")["elements"][0]
+            xy = g.xy([[q["lat"], q["lon"]] for q in way["geometry"]])
         elif "between" in s:
             A, B = self.line(s["between"][0]), self.line(s["between"][1])
             a, b = s.get("frac", [0, 1]); f = s.get("f", 0.5)
@@ -89,11 +94,11 @@ class Tracer:
         elif "fall" in s:
             fl = s["fall"]; L = self.line(fl["from"])
             p = np.array(L.interpolate(fl.get("at", 0) * L.length).coords[0]) + np.array(fl.get("shift", [0, 0]))
-            m = g.m; Hs = ndimage.gaussian_filter(g.H, 3)
-            gy, gx = np.gradient(Hs, m["step"])            # rows go south: d/dy(north) = -gy
+            Hs = ndimage.gaussian_filter(g.H, 3)
+            gy, gx = np.gradient(Hs, STEP)            # rows go south: d/dy(north) = -gy
             pts = [p.copy()]
             for _ in range(int(s["length"] / 5)):
-                r, c = (m["y1"] - p[1]) / m["step"], (p[0] - m["x0"]) / m["step"]
+                r, c = (g.y1 - p[1]) / STEP, (p[0] - g.x0) / STEP
                 d = -np.array([ndimage.map_coordinates(gx, [[r], [c]], order=1)[0], -ndimage.map_coordinates(gy, [[r], [c]], order=1)[0]])
                 n = np.hypot(*d)
                 if n < 1e-3:
