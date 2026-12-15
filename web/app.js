@@ -435,16 +435,30 @@ function initOffline() {
 }
 
 /* ================= view switching ================= */
+/* The places: a row of buttons on a wide screen. On a phone (style.css) the title #where shows the place, and a tap
+   on it opens the same buttons as a list, with the open lifts and the new snow of each resort */
 function renderTabs() {
+  const line = (k) => {
+    if (k === "weather") return "7 days, all resorts";
+    const lifts = (S.live[k]?.items || []).filter((i) => i.kind === "lift"), snow = S.live[k]?.summary?.new_24h_in;
+    return lifts.length ? `${lifts.filter((i) => i.status === "open").length}/${lifts.length} lifts${snow ? ` · <b>${snow}" new</b>` : ""}` : "";
+  };
   const all = [["weather", "Weather"], ...Object.keys(S.resorts).map((k) => [k, shortName(k)])];
-  $("#tabs").innerHTML = all.map(([k, n]) => `<button data-k="${k}" class="${S.cur === k ? "on" : ""}">${esc(n)}</button>`).join("");
+  $("#tabs").innerHTML = all.map(([k, n]) => `<button data-k="${k}" class="${S.cur === k ? "on" : ""}">${esc(n)}<small>${line(k)}</small></button>`).join("");
+  $("#where b").textContent = S.cur === "weather" ? "Weather" : shortName(S.cur);
+  $("#towx").hidden = S.cur === "weather";
+}
+function openPlaces(on) {
+  $("#tabs").classList.toggle("open", on); $("#shade").hidden = !on; $("#where").setAttribute("aria-expanded", on);
+  if (on) for (const k of Object.keys(S.resorts)) if (!S.live[k]?.items) loadLive(k).then(renderTabs).catch(() => {});
 }
 
 function renderUpdated() {
   const keys = S.cur === "weather" ? Object.keys(S.resorts) : [S.cur];
   const ts = keys.map((k) => S.live[k]?.fetched).filter(Boolean).sort();
   const age = ts.length ? (Date.now() - new Date(ts[0])) / HR : 0, clock = { hour: "numeric", minute: "2-digit" };
-  $("#updated").textContent = ts.length ? `Updated ${fmt(ts[0], age > 12 ? { weekday: "short", ...clock } : clock)}` : "Loading…";
+  renderTabs();
+  $("#where small").textContent = $("#updated").textContent = ts.length ? `Updated ${fmt(ts[0], age > 12 ? { weekday: "short", ...clock } : clock)}` : "Loading…";
   const errs = keys.flatMap((k) => Object.entries(S.live[k]?.errors || {}).map(([p, e]) => `${S.resorts[k].name} ${p}: ${e}`));
   if (age > 3) errs.unshift(`These data are ${Math.round(age)} hours old. Lifts and runs may have changed.`);
   $("#errors").innerHTML = errs.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join("");
@@ -463,6 +477,7 @@ function showPanel(on) {
 }
 
 async function show(key, refresh = false) {
+  openPlaces(false);
   S.cur = key; S.sel = null; S.q = ""; $("#q").value = ""; showInfo(null);
   localStorage.setItem("skiprep.cur", key);
   renderTabs();
@@ -486,7 +501,8 @@ async function show(key, refresh = false) {
   if (S.cur !== key) return;
   renderStats(key); renderWxLine(key); renderUpdated(); renderList();
   try {
-    M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); } });
+    M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); },
+      avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)") });
     if (!(await M3.load(key, file, items())) || S.cur !== key) return;
   } catch (e) { console.error(e); bad = `The map did not load (${e.message}). Check the connection, then press ↻.`; }
   if (S.cur !== key) return;
@@ -504,6 +520,9 @@ async function refresh() {
 async function start() {
   S.resorts = await getJSON("api/resorts.json");
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); });
+  $("#where").onclick = () => openPlaces(!$("#tabs").classList.contains("open"));
+  $("#shade").onclick = () => openPlaces(false);
+  $("#towx").onclick = () => show("weather");
   $("#refresh").addEventListener("click", refresh);
   $("#info").addEventListener("click", (e) => { if (e.target.closest(".x")) select(null); });
   $("#listSeg").addEventListener("click", (e) => {
@@ -526,7 +545,7 @@ async function start() {
       if ((e.key === "l" || e.key === "L") && !e.metaKey && !e.ctrlKey) showPanel($("#panel").hidden);
     }
     if (e.key === "r" || e.key === "R") refresh();
-    if (e.key === "Escape") select(null);
+    if (e.key === "Escape") { openPlaces(false); select(null); }
   });
   $("#side").onclick = () => showPanel($("#panel").hidden);
   const firstPanel = () => showPanel(!small() && localStorage.getItem("skiprep.panel") !== "0");

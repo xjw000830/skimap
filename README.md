@@ -130,12 +130,21 @@ Notes:
 - Traced runs are hand placed, so they are about right, not exact. Not on the painted maps, so not drawn:
   Copper's Bucksaw, Kid's Arena, Tubing Hill, Easy Road Traverse; Eldora's Caribou Crossing; A-Basin's Black Forest,
   Upper and Middle Columbine; Steamboat's Bonanza and Easy Rider carpets.
-- Night lift status: after the lifts stop, Winter Park's feed says "Closed" for every lift. Its StatusId still
-  tells them apart (0 = runs today, stopped for the night; 1 = closed all day, as the green and red dots on the
-  resort's site). Stopped-for-the-night lifts count as open, with a note under the counts.
+- Night lift status: after the lifts stop, the word in the feed changes. Winter Park writes "Closed" for every lift;
+  A-Basin and Steamboat write "Scheduled" for lifts that run the next day. The number StatusId is the dot on the
+  resorts' own pages: 0 = green (stopped for the night), 1 = red (closed all day). Green lifts count as open, with a
+  note under the counts. Checked against the dots of A-Basin (9 of 9) and Steamboat (24 of 24) on 2026-12-15.
 - Labels: each label belongs to a ground point and keeps its size. While the map moves, every label follows its point
   and turns with its run in each frame (no stretching). The places are checked a few times a second during the move: a
   label that still fits stays; only labels that no longer fit fade out, and new ones fade in.
+- Which names are shown depends on the zoom (SHOW in web/map3d.js, metres a pixel): over 8.8 only bases, areas and peaks;
+  then open lifts and open runs; under 5 parking lots, peak heights and second lines; under 4 closed lifts; under 2.6
+  closed runs. A chosen run or lift may always show its name. Names are 80% of full size far out, 100% under 3 m a pixel.
+- Where a name goes: a base box stands beside its village, joined by a pin; an area name may stand at up to 49 places in
+  the inner part of its own area. The place that covers the fewest lines wins (open lines count more), and a name keeps
+  its place until another one is clearly better. No names under the buttons over the map.
+- Phone header: the title is the place; a tap opens the list of places with open lifts and new snow. On a wide screen
+  the same list is the row of buttons.
 - Parking lots: grey with a dark edge and white rows of cars; a blue "P" sign with the OSM name when zoomed in.
 - Copper's Upper/Lower Enchanted Forest follow the painted map (one above the other between Hallelujah Ridge and
   Wheeler Creek), not OSM: the "region" placement in data/trace_spec.json.

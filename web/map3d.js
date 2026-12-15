@@ -8,7 +8,7 @@
  *   names     SVG over the canvas: names in the straightest free stretch of each run, red blocks for lifts
  *
  * Use:
- *   const map = createMap(container, { onSelect(itemIdx[]), onDrag() });
+ *   const map = createMap(container, { onSelect(itemIdx[]), onDrag(), avoid() });   avoid: page elements over the map (no names under them)
  *   await map.load(resortKey, file, items)   file: promise of the bytes of web/gen/<resort>.bin.
  *                                        -> false when another load was started meanwhile; throws when the file is bad
  *   map.setItems(items)                  after a refresh
@@ -53,11 +53,13 @@ const CSS = `
 .m3d .hl .sign :is(circle, rect, polygon) { stroke: #ffd43b; stroke-width: 3.5; }
 .m3d .lift-lbl { pointer-events: auto; cursor: pointer; }
 .m3d .pl text { font-family: -apple-system, "Segoe UI", sans-serif; paint-order: stroke; stroke: #fff; stroke-linejoin: round; }
-.m3d .pl.area text { font-size: 14px; font-style: italic; font-weight: 600; letter-spacing: .22em; text-transform: uppercase;
+.m3d .pl.area text { font-size: 13px; font-style: italic; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
                      fill: #34476b; stroke-width: 3.5px; opacity: .9; }
 .m3d .pl.peak text { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; fill: #2b3445; stroke-width: 3px; }
 .m3d .pl.peak text.ele { font-size: 9.5px; font-weight: 500; letter-spacing: 0; text-transform: none; fill: #5c6778; }
-/* bases as on the resort maps: a box on the village, big narrow capitals, a small second line */
+/* bases as on the resort maps: a box with big narrow capitals and a small second line; a pin joins it to the village */
+.m3d .pl.base path { stroke-width: 1.6; } .m3d .pl.base circle { stroke: #fff; stroke-width: 1.3; }
+.m3d .pl.base.light path { stroke: #111; } .m3d .pl.base.dark path { stroke: #161616; }
 .m3d .pl.lot rect.p { fill: #1f63b8; stroke: #fff; stroke-width: 1.3; }
 .m3d .pl.lot text.p { font: 700 11px -apple-system, "Segoe UI", sans-serif; fill: #fff; stroke: none; }
 .m3d .pl.lot rect.n { fill: #fff; filter: drop-shadow(0 1px 1.5px #0004); }
@@ -97,7 +99,7 @@ const CSS = `
 }
 `;
 
-export function createMap(container, { onSelect = () => {}, onDrag = () => {} } = {}) {
+export function createMap(container, { onSelect = () => {}, onDrag = () => {}, avoid = () => [] } = {}) {
   if (!document.getElementById("m3d-css")) { const s = document.createElement("style"); s.id = "m3d-css"; s.textContent = CSS; document.head.append(s); }
   const root = document.createElement("div"); root.className = "m3d";
   root.innerHTML = `
@@ -371,7 +373,13 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
       } else pos = at(b.lat, b.lon);
       if (pos) places.push({ kind: "base", name: b.name, sub: b.sub, style: P.baseStyle || "light", pos });
     }
-    for (const p of P.spots || []) places.push({ kind: "area", name: p.name, pos: at(p.lat, p.lon) });
+    const near = (x, z, dx, dz) => {                  // 7 x 7 places around a point, dx and dz metres to each side; the point itself first
+      const out = [[0, 0]];
+      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (i || j) out.push([i / 3 * dx, j / 3 * dz]);
+      return out.map(([u, v]) => [x + u, groundY(x + u, z + v) + 3, z + v]);
+    };
+    const area = (name, x, z, dx, dz, ok = () => true) => { const ats = near(x, z, dx, dz).filter((p, i) => !i || ok(p)); places.push({ kind: "area", name, lines: twoLines(name), pos: ats[0], ats }); };
+    for (const p of P.spots || []) { const [x, , z] = at(p.lat, p.lon); area(p.name, x, z, 200, 200); }
     for (const p of P.peaks || []) places.push({ kind: "peak", name: p.name, ele: p.ele, pos: at(p.lat, p.lon) });
     const byArea = {};                               // run points per feed area
     for (const f of Object.values(F)) {
@@ -382,14 +390,23 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
         for (const p of f.pts) for (let k = 0; k < p.length; k += 3) { l.x.push(p[k]); l.z.push(p[k + 2]); }
       }
     }
-    const med = (v) => { const s = [...v].sort((a, b) => a - b); return s[s.length >> 1]; };
+    const part = (v, t) => { const s = [...v].sort((a, b) => a - b); return s[Math.floor((s.length - 1) * t)]; };   // 0.5 = the middle value
     for (const [a, l] of Object.entries(byArea)) {
       const name = P.areas && a in P.areas ? P.areas[a] : a;
       if (!name || l.x.length < 10) continue;
-      const x = med(l.x), z = med(l.z);
-      places.push({ kind: "area", name, pos: [x, groundY(x, z), z] });
+      // only places nearer to a run of this area than to any other run: the name does not move over a ridge
+      const gapTo = (b, [x, , z]) => b.x.reduce((d, v, i) => Math.min(d, (v - x) ** 2 + (b.z[i] - z) ** 2), Infinity);
+      const own = (p) => { const d = gapTo(l, p); return Object.values(byArea).every((b) => b === l || gapTo(b, p) > d); };
+      const half = (v) => (part(v, 0.8) - part(v, 0.2)) / 2;      // the name stays in the inner part of the area
+      area(name, part(l.x, 0.5), part(l.z, 0.5), half(l.x), half(l.z), own);
     }
-    for (const p of places) p.pos[1] += 3;
+    for (const p of places) if (p.kind !== "area") p.pos[1] += 3;
+  }
+  function twoLines(name) {                          // "Montezuma Bowl" -> two lines, cut at the space nearest to the middle
+    const cuts = [...name.matchAll(/ /g)].map((m) => m.index).filter((i) => i > 3 && name.length - i > 4);
+    if (name.length < 11 || !cuts.length) return [name];
+    const c = cuts.sort((a, b) => Math.abs(a - name.length / 2) - Math.abs(b - name.length / 2))[0];
+    return [name.slice(0, c), name.slice(c + 1)];
   }
   function isSeen(x, y, z) {                         // true when no terrain lies between the point and the viewer
     const top = wy(M.hmax) + 5;
@@ -480,7 +497,18 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
   const layer = { run: el("g", {}, ovEl), lift: el("g", {}, ovEl), place: el("g", {}, ovEl) };
   const COND = '"Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif', SANS = '-apple-system, "Segoe UI", sans-serif';
   const FS = 11, FL = 10.5;                                                 // text size of runs and lifts (px)
-  let grid = null, lots = [];
+  let grid = null, buttons = [], lots = [];
+
+  /* Which names are shown, by zoom (metres a pixel; smaller = closer). From far away only the names that tell where
+     you are; the rest comes in steps. A chosen run or lift always has its name. */
+  const SHOW = {
+    open: 8.8,        // open lifts and runs
+    detail: 5,        // second line of a base, height of a peak, parking lots
+    closedLift: 4, closedRun: 2.6,
+    area: 1.5,        // closer than this: no area names (the area fills the screen)
+  };
+  /* size of all names: full when closer than 3 m a pixel, 80% from 8 m a pixel on (the mountain is small there) */
+  const size = () => 1 - 0.2 * Math.max(0, Math.min(1, Math.log(V.mpp / 3) / Math.log(8 / 3)));
 
   const ctx2 = document.createElement("canvas").getContext("2d"), widths = new Map();
   function measure(text, font, spacing) {                                  // text width in px (each text is measured once)
@@ -500,7 +528,33 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
       add(cs) { for (const c of cs) { const kk = k(c[0], c[1]); if (m.has(kk)) m.get(kk).push(c); else m.set(kk, [c]); } },
     };
   }
-  const claim = (cs) => !grid.hit(cs) && (grid.add(cs), true);             // take this place if it is free
+  /* take this place if it is free. Buttons over the map: a new place keeps 25 px away from them, the place a name has
+     now (stay) may touch them; else a name next to a button would move on in many small steps */
+  const claim = (cs, stay) => !grid.hit(cs) && !buttons.some(([x0, y0, x1, y1]) => cs.some(([x, y, r]) => {
+    const d = r + (stay ? 0 : 25); return x > x0 - d && x < x1 + d && y > y0 - d && y < y1 + d; })) && (grid.add(cs), true);
+
+  /* how much is drawn at each place of the screen (squares of 6 px): open lines count more than closed ones */
+  const CELL = 6; let ink = null, inkW = 0, inkH = 0;
+  function paintInk() {
+    inkW = Math.ceil(E.w / CELL); inkH = Math.ceil(E.h / CELL); ink = new Float32Array(inkW * inkH);
+    for (const f of shown) {
+      const v = f.open ? 3 : 0.6;
+      for (const p of f.scr) for (let i = 1; i < p.length; i++) {
+        const [ax, ay] = p[i - 1], dx = p[i][0] - ax, dy = p[i][1] - ay, n = Math.ceil(Math.hypot(dx, dy) / CELL);
+        for (let k = 0; k < n; k++) {
+          const x = Math.floor((ax + dx * k / n) / CELL), y = Math.floor((ay + dy * k / n) / CELL);
+          if (x >= 0 && y >= 0 && x < inkW && y < inkH && ink[y * inkW + x] < v) ink[y * inkW + x] = v;
+        }
+      }
+    }
+  }
+  function inkUnder(x, y, w, h) {                                          // sum in a box with its middle at x, y
+    let t = 0;
+    for (let j = Math.max(0, Math.floor((y - h / 2) / CELL)); j < Math.min(inkH, (y + h / 2) / CELL); j++)
+      for (let i = Math.max(0, Math.floor((x - w / 2) / CELL)); i < Math.min(inkW, (x + w / 2) / CELL); i++) t += ink[j * inkW + i];
+    return t;
+  }
+  const inside = (x, y, w, h) => x - w / 2 > 4 && y - h / 2 > 4 && x + w / 2 < E.w - 4 && y + h / 2 < E.h - 4;
   const row = (x, y, w, r, step = r, ux = 1, uy = 0) => {                  // circles along a straight label of width w
     const cs = []; for (let d = -w / 2; d < w / 2 + step; d += step) { const e = Math.min(d, w / 2); cs.push([x + ux * e, y + uy * e, r]); } return cs;
   };
@@ -567,7 +621,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
   const world = (p) => [p[2], p[3], p[4]];
   function moveLabel(l) {
     const [x, y] = toScreen(...l.at);
-    l.node.setAttribute("transform", `translate(${x.toFixed(2)},${y.toFixed(2)})` + (l.from ? ` rotate(${angleOf(l).toFixed(2)})` : ""));
+    l.node.setAttribute("transform", `translate(${x.toFixed(2)},${y.toFixed(2)})` + (l.from ? ` rotate(${angleOf(l).toFixed(2)})` : "") + ` scale(${size().toFixed(3)})`);
   }
   function follow() { drawHere(); for (const l of labels.values()) moveLabel(l); for (const l of leaving) moveLabel(l); }
   function leave(l) {
@@ -671,25 +725,29 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
     if (!M || !root.clientWidth) return;
     const t0 = performance.now();
     updateCamera(); project();
-    grid = Grid(30); S.round++;
-    placeNames();                                        // bases, peaks and areas first: runs avoid them
+    grid = Grid(30); S.round++; paintInk();
+    const box = root.getBoundingClientRect();
+    buttons = [q(".turn"), ...avoid()].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - box.x, r.top - box.y, r.right - box.x, r.bottom - box.y]);
     const best = new Map();                              // one label per name: where it is now, else the longest visible line
     for (const f of shown) {
       f.label = null;
-      if (!f.label_name || !f.scr.length) continue;
+      const lift = f.kind === "lift";
+      if (!f.label_name || !f.scr.length || (!isSel(f) && V.mpp > (f.open ? SHOW.open : lift ? SHOW.closedLift : SHOW.closedRun))) continue;
       f.ways = f.scr.map(toWay).sort((a, b) => b.len - a.len);
       const key = (f.area ? "area" : f.kind) + ":" + f.label_name;        // a lift and a run may share a name (Corona)
       const c = { f, key, old: labels.get(key), len: f.ways[0].len }; c.here = c.old?.f === f;
       const b = best.get(key);
       if (!b || (c.here !== b.here ? c.here : c.len > b.len)) best.set(key, c);
     }
-    const rank = ({ f, old }) => (isSel(f) ? -100 : 0) + (f.kind === "lift" ? 0 : 10) + (f.open ? 0 : 2) + (old ? 0 : 1);
-    for (const c of [...best.values()].sort((a, b) => rank(a) - rank(b) || b.len - a.len)) {
-      if (c.f.kind === "lift") placeLift(c);
-      else if (!c.f.open && V.mpp > 3.2 && !isSel(c.f)) continue;         // zoomed out: only open runs are named
-      else if (c.f.area) placeArea(c);
-      else placeRun(c);
-    }
+    const put1 = (c) => (c.f.kind === "lift" ? placeLift : c.f.area ? placeArea : placeRun)(c);
+    const rank = ({ f, old }) => (f.kind === "lift" ? 0 : 10) + (f.open ? 0 : 20) + (old ? 0 : 1);
+    const all = [...best.values()].sort((a, b) => rank(a) - rank(b) || b.len - a.len), first = ({ f }) => f.kind === "lift" && f.open;
+    // the order says who wins a place: chosen, bases and peaks, open lifts, areas, open runs, closed ones, parking lots
+    all.filter((c) => isSel(c.f)).forEach(put1);
+    placePoints();
+    all.filter((c) => first(c) && !isSel(c.f)).forEach(put1);
+    placeAreas();
+    all.filter((c) => !first(c) && !isSel(c.f)).forEach(put1);
     placeLots();                                         // parking lots last: they give way to everything
     for (const l of [...labels.values()]) if (l.round !== S.round) { labels.delete(l.key); leave(l); }
     for (const f of shown) if (f.gap && !f.label) drawLine(f, null);
@@ -704,14 +762,14 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
       text: { class: "lbl" + (f.open ? "" : " closed"), fill: !f.open ? "#a0a9b4" : f.park ? "#d9480f" : TEXT[f.difficulty] || "#333", "font-weight": f.open ? 700 : 500 } };
   }
   function placeRun({ f, key, old }) {                  // along the run, in its straightest free stretch
-    const k = runLook(f), L = k.w + 12, sel = isSel(f), limit = sel ? 0.2 : 0.07;
-    const tryAt = (way, d) => {
+    const k = runLook(f), z = size(), L = (k.w + 12) * z, sel = isSel(f), limit = sel ? 0.2 : 0.07;
+    const tryAt = (way, d, stay) => {
       let w = stretch(way, d - L / 2, d + L / 2);
-      const cs = w.filter((_, i) => i % 2 === 0 || i === w.length - 1).map((p) => [p[0], p[1], FS * 0.72]);
-      if (!claim(cs)) return false;
+      const cs = w.filter((_, i) => i % 2 === 0 || i === w.length - 1).map((p) => [p[0], p[1], FS * 0.72 * z + gap()]);
+      if (!claim(cs, stay)) return false;
       if (backwards(w[0], w.at(-1), old)) w.reverse();
       const at = pointAt(way, d), a = w[0], b = w.at(-1), g = Math.atan2(b[1] - a[1], b[0] - a[0]), c = Math.cos(g), s = Math.sin(g);
-      const flat = w.map(([x, y]) => [(x - at[0]) * c + (y - at[1]) * s, (y - at[1]) * c - (x - at[0]) * s, 0, 0, 0]);    // in the label's own frame
+      const flat = w.map(([x, y]) => [((x - at[0]) * c + (y - at[1]) * s) / z, ((y - at[1]) * c - (x - at[0]) * s) / z, 0, 0, 0]);    // in the label's own frame
       const own = { p: flat, s: cum(flat) }, start = (own.s.at(-1) - k.w) / 2, id = `m3d-p${S.ids++}`;
       put({ key, f, kind: "run", cls: "run", sig: k.sig, at: world(at), from: world(a), to: world(b),
         draw(n) {
@@ -727,12 +785,12 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
           const u = pointAt(own, start), v = pointAt(own, start + k.sg.w), m = pointAt(own, start + k.sg.w / 2);
           n.querySelector(".sign").setAttribute("transform", `translate(${m[0].toFixed(1)},${m[1].toFixed(1)}) rotate(${(Math.atan2(v[1] - u[1], v[0] - u[0]) / R).toFixed(1)})`);
         } });
-      cutGap(f, w, k.w);
+      cutGap(f, w, k.w * z);
       return true;
     };
     for (const way of f.ways) {
       const d = oldSpot(way, old);
-      if (d != null && d >= L / 2 && d <= way.len - L / 2 && bend(stretch(way, d - L / 2, d + L / 2)) / L <= Math.max(limit, 0.12) && tryAt(way, d)) return;
+      if (d != null && d >= L / 2 && d <= way.len - L / 2 && bend(stretch(way, d - L / 2, d + L / 2)) / L <= Math.max(limit, 0.12) && tryAt(way, d, true)) return;
     }
     for (const way of f.ways) for (const d of spots(way, L, limit)) if (tryAt(way, d)) return;
   }
@@ -745,23 +803,24 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
     const a = toScreen(...top), b = toScreen(...bot), long = Math.hypot(b[0] - a[0], b[1] - a[1]) > 25;
     const dir = !long ? {} : backwards(a, b, old) ? { from: bot, to: top } : { from: top, to: bot };
     const g = angleOf(dir) * R;
-    if (!claim(row(x, y, k.w, FS * 0.72, FS, Math.cos(g), Math.sin(g)))) return;
+    const z = size();
+    if (!claim(row(x, y, k.w * z, FS * 0.72 * z + gap(), FS * z, Math.cos(g), Math.sin(g)), !!old)) return;
     put({ key, f, kind: "run", cls: "run", sig: k.sig, at, ...dir, draw(n) {
       el("text", { ...k.text, x: (k.name - k.w / 2).toFixed(1), y: (FS * 0.36).toFixed(1), "text-anchor": "middle" }, n).textContent = f.label_name;
       if (k.sg) el("g", { class: "sign", transform: `translate(${((k.sg.w - k.w) / 2).toFixed(1)},0)` }, n).innerHTML = k.sg.svg;
     } });
   }
   function placeLift({ f, key, old }) {                 // red block (grey when closed), centred on the drawn lift line
-    const way = f.ways[0], T = way.len, bw = textW(f.label_name, FL, 800) + 10, bh = FL * 1.7;
-    if (bw > T * 1.1) return;
-    const fit = (d) => Math.max(bw / 2, Math.min(T - bw / 2, d)), now = oldSpot(way, old);
+    const way = f.ways[0], T = way.len, bw = textW(f.label_name, FL, 800) + 9, bh = FL * 1.6, z = size(), w = bw * z, h = bh * z;
+    if (w > T * (V.mpp > 3 && !isSel(f) ? (old ? 0.85 : 0.7) : 1.1)) return;   // zoomed out, part of the lift line must stay visible
+    const fit = (d) => Math.max(w / 2, Math.min(T - w / 2, d)), now = oldSpot(way, old);
     const tries = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((t) => fit(t * T));
     if (now != null && Math.abs(fit(now) - now) < 1) tries.unshift(now);
     for (const d of tries) {
-      const at = pointAt(way, d); let a = pointAt(way, d - bw / 2), b = pointAt(way, d + bw / 2);
+      const at = pointAt(way, d); let a = pointAt(way, d - w / 2), b = pointAt(way, d + w / 2);
       if (backwards(a, b, old)) [a, b] = [b, a];
       const g = Math.atan2(b[1] - a[1], b[0] - a[0]);
-      if (!claim(row(at[0], at[1], bw, bh * 0.55, bh * 0.6, Math.cos(g), Math.sin(g)))) continue;
+      if (!claim(row(at[0], at[1], w, h * 0.55 + gap(), h * 0.6, Math.cos(g), Math.sin(g)), d === now)) continue;
       put({ key, f, kind: "lift", cls: "lift-lbl", sig: f.label_name + f.open, at: world(at), from: world(a), to: world(b), draw(n) {
         el("rect", { x: -bw / 2, y: -bh / 2, width: bw, height: bh, rx: 2.5, fill: f.open ? "#e03131" : "#a9b2bd" }, n);
         el("text", { "text-anchor": "middle", dy: FL * 0.36 }, n).textContent = f.label_name;
@@ -774,42 +833,78 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
     const [x, y] = toScreen(...at), m = labels.has(key) ? 0 : margin;      // one that is shown may ride to the edge
     return x >= m && y >= m && x <= E.w - m && y <= E.h - m && isSeen(...at) ? [x, y] : null;
   }
-  function placeNames() {                                // bases, peaks, areas (findPlaces sorts them)
+  const gap = () => (V.mpp > 3 ? 3 : 0);                 // px kept free around a name: more when zoomed out
+  /* Try places for a name and take the best free one. tries: [{ x, y (middle), w, h, cost, ...}] in px on the screen;
+     lines under the name add to the cost. The place it has now is kept until another one is clearly better.
+     A new name must be whole on the screen; one that moves over the edge gets a higher cost, so it changes its place */
+  function bestPlace(tries, isOld) {
+    for (const t of tries) {
+      const cut = Math.max(0, t.w / 2 - t.x, t.x + t.w / 2 - E.w);
+      t.cost += inkUnder(t.x, t.y, t.w, t.h);
+      if (isOld(t)) t.cost = t.cost * 0.5 - 15 + 3 * cut;
+    }
+    return tries.sort((a, b) => a.cost - b.cost).find((t) => (isOld(t) || inside(t.x, t.y, t.w, t.h)) && claim(row(t.x, t.y, Math.max(1, t.w - t.h), t.h / 2 + gap(), 8), isOld(t)));
+  }
+  function placePoints() {                               // bases and peaks: a mark at the point, the name beside it
+    const z = size(), more = V.mpp < SHOW.detail;
     for (const pl of places) {
-      const key = pl.kind + ":" + pl.name, at = pl.pos, xy = upright(key, at, 20); if (!xy) continue;
-      const [x, y] = xy, l = { key, kind: "place", cls: "pl " + pl.kind, sig: pl.name, at };
-      if (pl.kind === "area") {
-        if (!claim(row(x, y, textW(pl.name, 14, 600) + pl.name.length * 2.1, 10, 12))) continue;
-        l.draw = (n) => { el("text", { y: 5, "text-anchor": "middle" }, n).textContent = pl.name; };
-      } else if (pl.kind === "peak") {
-        if (!claim([[x, y, 7], ...row(x, y - 14, textW(pl.name, 10.5, 700), 8, 10)])) continue;
-        l.draw = (n) => {
+      if (pl.kind === "area") continue;
+      const key = pl.kind + ":" + pl.name, xy = upright(key, pl.pos, 8), old = labels.get(key); if (!xy) continue;
+      const base = pl.kind === "base", sub = base && more ? pl.sub : "", ele = !base && more && pl.ele;
+      const w = base ? Math.max(measure(pl.name.toUpperCase(), `700 13.5px ${COND}`, 0.27), sub ? measure(sub, `500 10px ${COND}`, 0) : 0) + 12
+                     : measure(pl.name.toUpperCase(), `700 10.5px ${SANS}`, 0.53);
+      const h = base ? (sub ? 30 : 19) : 11, v = h / 2 + 8, side = w / 2 + 10;
+      // middle of the name seen from the point, best first
+      const at = base ? [[0, v], [-w * 0.35, v], [w * 0.35, v], [0, v + 16], [-side, 4], [side, 4], [-w * 0.35, v + 16], [w * 0.35, v + 16], [0, -v]]
+                      : [[0, -v], [side, 0], [-side, 0], [0, v]];
+      const t = bestPlace(at.map(([dx, dy], i) => ({ x: xy[0] + dx * z, y: xy[1] + dy * z, w: w * z, h: h * z, cost: i * 1.5, dx, dy, i })), (t) => old?.spot === t.i);
+      if (!t) continue;
+      grid.add([[xy[0], xy[1], base ? 4 : 7 * z]]);
+      put({ key, kind: "place", cls: `pl ${pl.kind} ${base ? pl.style : ""}`, sig: [pl.name, sub, ele, t.i].join("|"), at: pl.pos, spot: t.i, draw(n) {
+        const { dx, dy } = t, text = (y, cls, s) => { el("text", { class: cls, x: dx.toFixed(1), y: (dy + y).toFixed(1), "text-anchor": "middle" }, n).textContent = s; };
+        if (base) {
+          const ex = Math.max(dx - w / 2 + 3, Math.min(dx + w / 2 - 3, 0)), ey = Math.max(dy - h / 2, Math.min(dy + h / 2, 0));
+          el("path", { d: `M0,0L${ex.toFixed(1)},${ey.toFixed(1)}` }, n);
+          el("circle", { r: 3.4, fill: pl.style === "dark" ? "#161616" : "#111" }, n);
+          el("rect", { x: (dx - w / 2).toFixed(1), y: dy - h / 2, width: w.toFixed(1), height: h, rx: 1.5 }, n);
+          text(sub ? -2 : 4.8, "t1", pl.name);
+          if (sub) text(10.5, "t2", sub);
+        } else {
           el("polygon", { points: "0,-6 6,4 -6,4", fill: "#3b4658", stroke: "#fff", "stroke-width": 1.4 }, n);
-          el("text", { y: -10, "text-anchor": "middle" }, n).textContent = pl.name;
-          if (pl.ele) el("text", { y: 15, "text-anchor": "middle", class: "ele" }, n).textContent = Math.round(pl.ele * 3.28084).toLocaleString() + " ft";
-        };
-      } else {
-        const bw = Math.max(measure(pl.name.toUpperCase(), `700 13.5px ${COND}`, 0.27), pl.sub ? measure(pl.sub, `500 10px ${COND}`, 0) : 0) + 14;
-        const bh = pl.sub ? 31 : 20, dy = 4;             // the box sits on the village
-        if (!claim(row(x, y + dy, bw, bh / 2 + 2, 10))) continue;
-        l.cls += " " + pl.style;
-        l.draw = (n) => {
-          el("rect", { x: (-bw / 2).toFixed(1), y: dy - bh / 2, width: bw.toFixed(1), height: bh, rx: 1.5 }, n);
-          el("text", { class: "t1", y: dy + (pl.sub ? -2 : 4.8), "text-anchor": "middle" }, n).textContent = pl.name;
-          if (pl.sub) el("text", { class: "t2", y: dy + 10.5, "text-anchor": "middle" }, n).textContent = pl.sub;
-        };
+          text(3.8, "", pl.name);
+          if (ele) el("text", { x: t.i === 3 ? dx : 0, y: t.i === 3 ? dy + 15 : 15, "text-anchor": "middle", class: "ele" }, n).textContent = Math.round(ele * 3.28084).toLocaleString() + " ft";
+        }
+      } });
+    }
+  }
+  function placeAreas() {                                // area names: at the emptiest of the area's places (findPlaces)
+    if (V.mpp < SHOW.area) return;
+    const z = size();
+    for (const pl of places) {
+      if (pl.kind !== "area") continue;
+      const key = "area-name:" + pl.name, old = labels.get(key);
+      const w = (Math.max(...pl.lines.map((t) => measure(t.toUpperCase(), `italic 600 13px ${SANS}`, 1.56)))) * z, h = pl.lines.length * 14 * z;
+      const mid = toScreen(...pl.pos), tries = [];
+      for (const at of pl.ats) {
+        const [x, y] = toScreen(...at);
+        if (x > 0 && y > 0 && x < E.w && y < E.h && isSeen(...at)) tries.push({ x, y, w, h, at, cost: 0.12 * Math.hypot(x - mid[0], y - mid[1]) });
       }
-      put(l);
+      const t = bestPlace(tries, (t) => old?.at === t.at); if (!t) continue;
+      put({ key, kind: "place", cls: "pl area", sig: pl.name, at: t.at, draw(n) {
+        pl.lines.forEach((s, i) => { el("text", { y: (4.6 + (i - (pl.lines.length - 1) / 2) * 14).toFixed(1), "text-anchor": "middle" }, n).textContent = s; });
+      } });
     }
   }
   /* parking lots: a blue "P" sign, with the lot's name in a white box when OpenStreetMap has one.
      Big lots first; unnamed lots only when bigger than 2500 m2; names only when zoomed in (under 3 m a pixel). */
   function placeLots() {
+    if (V.mpp > SHOW.detail) return;
+    const z = size();
     lots.forEach((lot, i) => {
       if (!lot.name && lot.area < 2500) return;
       const [x, yN] = lot.at, at = [x, groundY(x, -yN, true) + 2, -yN], key = "lot:" + i, xy = upright(key, at, 15); if (!xy) return;
       const name = lot.name && V.mpp < 3 ? lot.name : "", nw = name ? measure(name.toUpperCase(), `700 10.5px ${COND}`, 0.2) + 10 : 0;
-      if (!claim(row(xy[0] + nw / 2, xy[1], 16 + nw, 9))) return;
+      if (!claim(row(xy[0] + nw / 2 * z, xy[1], (16 + nw) * z, 9 * z), labels.has(key))) return;
       put({ key, kind: "place", cls: "pl lot", sig: name, at, draw(n) {
         if (name) {
           el("rect", { class: "n", x: 4, y: -8, width: nw.toFixed(1), height: 16, rx: 1.5 }, n);

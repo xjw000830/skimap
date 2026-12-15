@@ -36,9 +36,13 @@ button { font: inherit; cursor: pointer; }
 #tabs button:hover { background: #f1f4f8; color: var(--ink); }
 #tabs button.on { background: #e8f0fb; color: var(--accent); font-weight: 650; }
 .upd { display: flex; align-items: center; gap: 10px; font-size: 12.5px; white-space: nowrap; }
-#refresh { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 600; color: var(--accent); }
+#refresh { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 600; color: var(--accent);
+  display: flex; align-items: center; gap: 6px; }
 #refresh:hover { background: #f4f7fb; }
+.upd svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 #refresh.spin { opacity: .55; pointer-events: none; }
+#refresh.spin svg { animation: turn 1s linear infinite; } @keyframes turn { to { transform: rotate(360deg); } }
+#where, #towx, #tabs small { display: none; }               /* only on a phone */
 #errors:empty { display: none; }
 #errors { padding: 6px 18px 0; }
 #errors .err { padding: 6px 10px; border-radius: 8px; background: #fff4e5; color: #8a4b00; font-size: 12px; margin-bottom: 4px; }
@@ -196,11 +200,24 @@ main { flex: 1; min-height: 0; }
 @media (max-width: 700px) {
   body { height: 100dvh; touch-action: manipulation; background: var(--panel);
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  .top { height: auto; flex-wrap: wrap; gap: 0 10px; padding: 4px 10px 0; }
-  .brand { flex: 1; font-size: 15px; }
-  #tabs { order: 3; flex: 0 0 calc(100% + 20px); margin: 0 -10px; padding: 0 4px 4px; gap: 0; justify-content: space-between; scrollbar-width: none; }
-  #tabs button { padding: 10px 5px; font-size: 13px; }           /* all six fit on a 375 px phone */
-  #refresh { padding: 6px 12px; min-height: 34px; } #refresh span { display: none; }
+  /* top bar: the place as a title (tap: list of the places), weather, refresh */
+  .top { position: relative; z-index: 1001; height: 56px; gap: 10px; padding: 0 10px 0 16px; }
+  .brand, #updated { display: none; }
+  #where { display: block; flex: 1; min-width: 0; border: 0; background: none; padding: 6px 0; text-align: left; color: var(--ink); }
+  #where b { display: flex; align-items: center; gap: 8px; font-size: 20px; line-height: 24px; font-weight: 700; letter-spacing: -.01em; }
+  #where b::after { content: ""; width: 7px; height: 7px; margin-top: -4px; border: solid var(--muted); border-width: 0 2.2px 2.2px 0; transform: rotate(45deg); transition: transform .2s; }
+  #where[aria-expanded="true"] b::after { transform: translateY(4px) rotate(225deg); }
+  #where small { display: block; font-size: 12px; line-height: 15px; color: var(--muted); }
+  #towx, #refresh { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: #eef2f7; color: var(--accent); }
+  .upd svg { width: 21px; height: 21px; stroke-width: 1.9; } #refresh span { display: none; }
+  #tabs { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--panel); border-top: 1px solid var(--line);
+    border-radius: 0 0 18px 18px; padding: 8px 8px 12px; box-shadow: 0 12px 24px #0f1f3a2e; }
+  #tabs.open { display: block; animation: drop .18s ease-out; } @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
+  #tabs button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 50px; padding: 0 14px; border-radius: 12px;
+    font-size: 17px; font-weight: 600; color: var(--ink); }
+  #tabs button small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); } #tabs button small b { color: var(--snow); font-weight: 650; }
+  #tabs button.on { font-weight: 700; }
+  #shade { position: fixed; inset: 0; z-index: 1000; background: #0f1f3a52; }
   #errors { padding: 4px 8px 0; }
 
   #resort { flex-direction: column; }

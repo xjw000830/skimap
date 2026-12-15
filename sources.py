@@ -65,10 +65,10 @@ def mtnpowder(resort_id):
             continue
         for l in a.get("Lifts", []):
             st = norm_status(l.get("StatusEnglish") or l.get("Status"))
-            # After the lifts stop, Winter Park's feed says "Closed" for every lift, but StatusId still tells the two
-            # apart: 0 = runs today, only stopped for the night (green dot on the resort's site), 1 = closed all day
-            # (red dot). StatusId 0 is "Open" (runs use it the same way).
-            night = st == "closed" and l.get("StatusId") == 0
+            # After the lifts stop, the word changes: Winter Park writes "Closed" for every lift, A-Basin and Steamboat
+            # write "Scheduled" for the lifts that run the next day. StatusId is the dot on the resorts' own pages:
+            # 0 = green (runs on this ski day, only stopped for the night), 1 = red (closed all day).
+            night = st in ("closed", "expected") and l.get("StatusId") == 0
             out.append({"name": l["Name"].strip(), "kind": "lift", "status": "open" if night else st,
                         "area": a["Name"].strip(), "type": l.get("LiftType"), "difficulty": None,
                         "hours": _hours_today(l.get("Hours")), **({"night": True} if night else {})})
