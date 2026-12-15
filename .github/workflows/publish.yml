@@ -5,8 +5,8 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:                            # UTC; Denver is 7 h behind in winter, 6 h in summer
-    - cron: "7,22,37,52 13-23 * * *"   # every 15 min, about 6 AM to 5 PM
-    - cron: "7 0-12 * * *"             # every hour at night
+    - cron: "4,19,34,49 13-23 * * *"   # every 15 min, about 6 AM to 5 PM
+    - cron: "19 0-12 * * *"            # every hour at night
 permissions:
   contents: read
   pages: write
