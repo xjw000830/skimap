@@ -12,6 +12,7 @@ const FILES = ["./", "app.js", "map3d.js", "style.css", "manifest.json", "icon-1
 
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   await (await caches.open(PAGE)).addAll(FILES.map((f) => new Request(f, { cache: "no-cache" })));
+  await (await caches.open("live")).add("api/resorts.json");        // the first visit asked for it before this script ran
   await self.skipWaiting();
 })()));
 

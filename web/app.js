@@ -629,7 +629,8 @@ function initOffline() {
       }
       let n = 0;
       for (const u of urls) { b.textContent = `Saving… ${Math.round(100 * n++ / urls.length)}%`; await c.add(u); }
-      await Promise.all(Object.keys(S.resorts).map((k) => loadLive(k)));      // status and weather of now (sw.js keeps them)
+      const now = ["api/resorts.json", ...Object.keys(S.resorts).map((k) => `api/live/${k}.json`)];      // status and weather of now
+      await (await caches.open("live")).addAll(now);
       navigator.storage?.persist?.();
       localStorage.setItem(SAVED, Date.now()); label();
     } catch (e) { b.textContent = "Not saved: no connection? Tap to try again."; console.warn(e); }
