@@ -25,9 +25,35 @@ async function getJSON(url) {
   return r.json();
 }
 async function loadLive(key, refresh = false) {
-  S.live[key] = await getJSON(`api/live/${key}.json${refresh ? "?refresh=1" : ""}`);
-  return S.live[key];
+  const old = S.live[key]?.items ? S.live[key] : await savedLive(key), d = await getJSON(`api/live/${key}.json${refresh ? "?refresh=1" : ""}`);
+  d.wx_fetched ||= d.fetched;                    // the two parts may have different ages, see freshen()
+  if (old?.items && d.items && new Date(old.fetched) > new Date(d.fetched)) {      // only the status: the lines on the map (osm) come from the file
+    const id = (x) => [x.kind, x.area, x.name].join("|"), was = new Map(old.items.map((x) => [id(x), x]));
+    for (const it of d.items) for (const k of ["status", "night", "hours", "groomed", "moguls"]) if (was.has(id(it))) it[k] = was.get(id(it))[k];
+    Object.assign(d, { summary: old.summary, fetched: old.fetched });
+  }
+  if (old?.weather && new Date(old.wx_fetched) > new Date(d.wx_fetched)) Object.assign(d, { weather: old.weather, wx_fetched: old.wx_fetched });
+  return (S.live[key] = d);
 }
+/* The public page: the file above may be hours old, so ask the resort and weather.gov directly (direct.js) when a part is
+   older than 5 minutes. server.py does this itself. -> true when something is newer now; also kept for use without signal */
+const SERVER = location.port === "8765";
+async function freshen(key, refresh = false) {
+  const d = S.live[key];
+  if (SERVER || !d || (!refresh && Date.now() - Math.min(new Date(d.fetched), new Date(d.wx_fetched)) < 5 * 60e3)) return false;
+  const n = await Direct.newest(d);
+  if (S.live[key] !== d || (n.fetched === d.fetched && n.wx_fetched === d.wx_fetched)) return false;
+  S.live[key] = n; saveLive(key);
+  return true;
+}
+// the copy for use without signal, in the same place as sw.js keeps it
+const liveURL = (key) => new URL(`api/live/${key}.json`, location.href).href;
+const savedLive = async (key) => { try { return await (await (await caches.open("live")).match(liveURL(key)))?.json(); } catch { return null; } };
+function saveLive(key) {
+  if (navigator.serviceWorker?.controller) caches.open("live").then((c) => c.put(liveURL(key),
+    new Response(JSON.stringify(S.live[key]), { headers: { "Content-Type": "application/json" } }))).catch(() => {});
+}
+const stamp = (k) => S.live[k]?.[S.cur === "weather" ? "wx_fetched" : "fetched"];      // age of what this tab shows
 const MAPS = {};                                 // map files, as promises of bytes; asked for once
 const mapFile = (key) => (MAPS[key] ||= fetch(`gen/${key}.bin`).then((r) => { if (!r.ok) throw new Error(`map file: ${r.status}`); return r.arrayBuffer(); })
   .catch((e) => { delete MAPS[key]; throw e; }));
@@ -423,7 +449,7 @@ function renderMe() {
 
 /* ================= use without signal (sw.js keeps the files) ================= */
 function initOffline() {
-  if (!("serviceWorker" in navigator) || location.port === "8765") return;       // not while working on the code (server.py)
+  if (!("serviceWorker" in navigator) || SERVER) return;       // not while working on the code (server.py)
   const sw = navigator.serviceWorker, known = !!sw.controller; let newer = false;
   sw.register("sw.js").then((r) => document.addEventListener("visibilitychange", () => { if (!document.hidden) r.update().catch(() => {}); }))
     .catch((e) => console.warn("no offline copy:", e));
@@ -431,6 +457,7 @@ function initOffline() {
   const reload = () => { if (newer && ME.watch == null) location.reload(); };
   sw.addEventListener("controllerchange", () => { newer = known; if (performance.now() < 15e3) reload(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) reload(); });
+  sw.addEventListener("controllerchange", () => { for (const k in S.live) if (S.live[k].items) saveLive(k); });       // the first visit, or a new version: sw.js saved the files only
   sw.ready.then(() => { $("#offline").hidden = false; navigator.storage?.persist?.(); });       // sw.js starts only when every file is saved
 }
 
@@ -450,17 +477,17 @@ function renderTabs() {
 }
 function openPlaces(on) {
   $("#tabs").classList.toggle("open", on); $("#shade").hidden = !on; $("#where").setAttribute("aria-expanded", on);
-  if (on) for (const k of Object.keys(S.resorts)) if (!S.live[k]?.items) loadLive(k).then(renderTabs).catch(() => {});
+  if (on) for (const k of Object.keys(S.resorts)) if (!S.live[k]?.items) loadLive(k).then(() => { renderTabs(); return freshen(k); }).then((x) => x && renderTabs()).catch(() => {});
 }
 
 function renderUpdated() {
   const keys = S.cur === "weather" ? Object.keys(S.resorts) : [S.cur];
-  const ts = keys.map((k) => S.live[k]?.fetched).filter(Boolean).sort();
+  const ts = keys.map(stamp).filter(Boolean).sort((a, b) => new Date(a) - new Date(b));
   const age = ts.length ? (Date.now() - new Date(ts[0])) / HR : 0, clock = { hour: "numeric", minute: "2-digit" };
   renderTabs();
   $("#where small").textContent = $("#updated").textContent = ts.length ? `Updated ${fmt(ts[0], age > 12 ? { weekday: "short", ...clock } : clock)}` : "Loading…";
   const errs = keys.flatMap((k) => Object.entries(S.live[k]?.errors || {}).map(([p, e]) => `${S.resorts[k].name} ${p}: ${e}`));
-  if (age > 3) errs.unshift(`These data are ${Math.round(age)} hours old. Lifts and runs may have changed.`);
+  if (age > 3) errs.unshift(`These data are ${Math.round(age)} hours old. ${S.cur === "weather" ? "The forecast" : "Lifts and runs"} may have changed.`);
   $("#errors").innerHTML = errs.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join("");
 }
 
@@ -489,6 +516,8 @@ async function show(key, refresh = false) {
       (refresh || !S.live[k]?.items ? loadLive(k, refresh) : Promise.resolve())
         .catch((e) => { S.live[k] = { errors: { load: e.message } }; })
         .then(() => { if (S.cur === "weather") { renderWeatherTab(); renderUpdated(); } })));
+    const newer = await Promise.all(Object.keys(S.resorts).map((k) => freshen(k, refresh)));
+    if (newer.some(Boolean) && S.cur === "weather") { renderWeatherTab(); renderUpdated(); }
     mapProgram().catch(() => {});                           // the weather is shown: get ready for the next tab
     return;
   }
@@ -499,7 +528,9 @@ async function show(key, refresh = false) {
   let bad = "";
   try { await live; } catch (e) { bad = e.message; }
   if (S.cur !== key) return;
-  renderStats(key); renderWxLine(key); renderUpdated(); renderList();
+  const status = () => { renderStats(key); renderWxLine(key); renderUpdated(); renderList(); };
+  status();
+  const newer = freshen(key, refresh).then((x) => { if (x && S.cur === key) status(); return x; });
   try {
     M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); },
       avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)") });
@@ -509,6 +540,7 @@ async function show(key, refresh = false) {
   if (bad) $("#errors").innerHTML += `<div class="err">⚠ ${esc(bad)}</div>`;
   renderList();
   if (ME.watch != null) { ME.first = ME.follow; updateMe(); }
+  if (await newer && S.cur === key) { M3?.setItems(items()); renderList(); updateMe(); }
 }
 
 async function refresh() {
@@ -554,7 +586,7 @@ async function start() {
   $("#me").hidden = !(navigator.geolocation && navigator.maxTouchPoints > 0);
   $("#me").onclick = tapMe;
   document.addEventListener("visibilitychange", () => {           // back to the page after a while: newer status
-    const t = S.live[S.cur === "weather" ? Object.keys(S.resorts)[0] : S.cur]?.fetched;
+    const t = stamp(S.cur === "weather" ? Object.keys(S.resorts)[0] : S.cur);
     if (!document.hidden && t && Date.now() - new Date(t) > 15 * 60e3) refresh();
   });
   const last = localStorage.getItem("skiprep.cur");

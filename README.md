@@ -130,6 +130,11 @@ Notes:
 - Traced runs are hand placed, so they are about right, not exact. Not on the painted maps, so not drawn:
   Copper's Bucksaw, Kid's Arena, Tubing Hill, Easy Road Traverse; Eldora's Caribou Crossing; A-Basin's Black Forest,
   Upper and Middle Columbine; Steamboat's Bonanza and Easy Rider carpets.
+- Live data on the public page: the files api/live/*.json are made by GitHub's timer, which may be late or not run at
+  all. So web/direct.js also asks the sources from the browser when a part is older than 5 minutes: weather.gov for all
+  resorts, mtnpowder.com for Winter Park, A-Basin and Steamboat. Eldora's and Copper's servers refuse requests from other
+  web pages (code 403), so their lift status is as old as the file. direct.js repeats rules of sources.py; check both with
+  `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`.
 - Night lift status: after the lifts stop, the word in the feed changes. Winter Park writes "Closed" for every lift;
   A-Basin and Steamboat write "Scheduled" for lifts that run the next day. The number StatusId is the dot on the
   resorts' own pages: 0 = green (stopped for the night), 1 = red (closed all day). Green lifts count as open, with a

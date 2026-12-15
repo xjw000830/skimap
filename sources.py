@@ -177,6 +177,7 @@ def weather(lat, lon):
 
     return {"lat": lat, "lon": lon, "elev_ft": round(elev_m * 3.28084) if elev_m else None,
             "periods": periods, "hourly": hours, "snow": snow,
+            "grid": pt["forecastGridData"],              # web/direct.js asks here for a newer forecast
             "link": f"https://forecast.weather.gov/MapClick.php?lat={lat}&lon={lon}"}
 
 

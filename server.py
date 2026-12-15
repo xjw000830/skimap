@@ -55,7 +55,9 @@ def live(key, refresh=False):
     f_wx = _pool.submit(_part, weather, *cfg["wx"])
     (status, err_s), (wx, err_w) = f_status.result(), f_wx.result()
 
-    out = {"key": key, "fetched": datetime.now().astimezone().isoformat(timespec="seconds"), "errors": {}}
+    kind, arg = cfg["feed"]
+    out = {"key": key, "feed": arg if kind == "mtnpowder" else None,      # web/direct.js asks this feed itself
+           "fetched": datetime.now().astimezone().isoformat(timespec="seconds"), "errors": {}}
     if status:
         items, summary = status
         out.update(items=items, summary=summary)

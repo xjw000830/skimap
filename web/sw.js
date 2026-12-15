@@ -7,7 +7,7 @@
 const PAGE = "page-__PAGE__", MAPS = "maps-__MAPS__", RESORTS = ["__RESORTS__"], WAIT = 4000;
 const U = "https://unpkg.com/three@0.160.0/";
 const FILES = {
-  [PAGE]: ["./", "app.js", "map3d.js", "style.css", "manifest.json", "icon-180.png", U + "build/three.module.min.js",
+  [PAGE]: ["./", "app.js", "direct.js", "map3d.js", "style.css", "manifest.json", "icon-180.png", U + "build/three.module.min.js",
     ...["Line2", "LineMaterial", "LineGeometry", "LineSegments2", "LineSegmentsGeometry"].map((f) => `${U}examples/jsm/lines/${f}.js`)],
   [MAPS]: ["places.json", ...RESORTS.map((k) => `gen/${k}.bin`)],
 };
