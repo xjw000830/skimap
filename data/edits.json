@@ -1,0 +1,22 @@
+{
+ "_doc": "Hand edits to OSM shapes, by OSM id (see tools/edit_geo.py). drop: the resort map does not show this piece. show: drawn although not on the status list. zone: the resort map draws this glade as a zone; the OSM line is widened by this many metres each side.",
+ "copper": {
+  "drop": [
+   "way/191640046",
+   "way/1047147169",
+   "way/1047147175",
+   "way/465011983",
+   "way/229188259"
+  ],
+  "show": [],
+  "zone": {
+   "way/270661817": 45,
+   "way/1344368926": 45
+  }
+ },
+ "winterpark": {
+  "drop": [
+   "way/1454809838"
+  ]
+ }
+}

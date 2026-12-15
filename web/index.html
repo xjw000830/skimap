@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ski Prep · Colorado</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛷</text></svg>">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">⛷ <b>Ski Prep</b></div>
+  <nav id="tabs"></nav>
+  <div class="upd">
+    <span id="updated" class="muted">Loading…</span>
+    <button id="refresh" title="Get the newest data now (R)">↻ Refresh</button>
+  </div>
+</header>
+<div id="errors"></div>
+
+<main>
+  <section id="weather" hidden></section>
+
+  <section id="resort">
+    <div class="mapwrap">
+      <div id="m3d" class="map"></div>
+      <div id="topo" class="map"></div>
+      <div class="info" id="info" hidden></div>
+      <div class="key" id="key"></div>
+      <button id="side" aria-controls="panel"></button>
+    </div>
+
+    <aside class="panel" id="panel">
+      <div class="card" id="stats"></div>
+      <div class="card" id="wx"></div>
+      <div class="card grow">
+        <input id="q" type="search" placeholder="Search a run or lift   ( / )" autocomplete="off" spellcheck="false">
+        <div class="seg small" id="listSeg">
+          <button data-f="open">Open now</button><button data-f="all">All</button>
+        </div>
+        <div id="list"></div>
+      </div>
+    </aside>
+  </section>
+</main>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

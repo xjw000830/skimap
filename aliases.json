@@ -1,0 +1,80 @@
+{
+ "_comment": "Resort status name -> OpenStreetMap name(s). Use [] when the item is not on the map.",
+ "eldora": {
+  "4 O'Clock": "Four O'Clock Trail"
+ },
+ "winterpark": {
+  "Cabriolet": "Village Cabriolet",
+  "Wild Spur Express Mid-Way Station": "Wild Spur Express",
+  "Baldys Chute": "Baldy's",
+  "Jeffs Chute": "Jeff's",
+  "Iron Horse Trail": "Iron Horse",
+  "Pony Express Trail": "Pony Express",
+  "Roundhouse Face": "Roundhouse",
+  "Corridor Mary Jane to Winter Park": "Corridor",
+  "Rail Yard®, including Halfpipe": [
+   "Halfpipe"
+  ],
+  "Village Way - Bowl": [
+   "way/216511176"
+  ],
+  "Village Way - Switchyard": [
+   "way/1344657381"
+  ],
+  "Village Way - Switchyard to Mountain Road": [
+   "way/107391903"
+  ],
+  "Village Way - Mountain Road": [
+   "way/1344657380",
+   "way/1587015966"
+  ],
+  "Village Way - Tunnel to Parkway": [
+   "way/1587015967",
+   "way/107391923"
+  ],
+  "Village Way - Parkway Bypass": [
+   "way/1581319883",
+   "way/442937148"
+  ]
+ },
+ "copper": {
+  "Easy Road": "EZ Road",
+  "Lillie G Traverse": "Lillie G",
+  "Upper Enchanted Forest": [
+   "Upper Enchanted Forest",
+   "Upper Enchanted Forest North Gate"
+  ]
+ },
+ "abasin": {
+  "Lower Chisholm Trail": "Chisolm Trail",
+  "Upper Chisholm Trail": "Chisolm Trail",
+  "Scudder": "Skudder",
+  "Bailey Bros.": "Bailey Brothers",
+  "Gentlings-Fingers": "Gentling",
+  "Gentlings-Gully": "Gentling",
+  "Gentlings -Meadow": "Gentling",
+  "Gentling -Upper": "Gentling",
+  "SG 1": "Steep Gully 1",
+  "SG 2": "Steep Gully 2",
+  "SG 3": "Steep Gully 3",
+  "SG 4": "Steep Gully 4",
+  "SG 5": "Steep Gully 5",
+  "West Gully": "West Gullly",
+  "Tree Chutes 1-8": [
+   "1st Tree Chute",
+   "2nd Tree Chute",
+   "3rd Tree Chute",
+   "4th Tree Chute",
+   "5th Tree Chute",
+   "6th Tree Chute",
+   "7th Tree Chute",
+   "8th Tree Chute"
+  ]
+ },
+ "steamboat": {
+  "Wild Blue Gondola Lower": "Wild Blue Gondola I",
+  "Wild Blue Gondola Upper": "Wild Blue Gondola II",
+  "BC Lift Line": "BC Liftline",
+  "Skidaddle": "Ski Daddle"
+ }
+}

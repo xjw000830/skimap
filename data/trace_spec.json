@@ -1,0 +1,24 @@
+{
+ "_doc": "How each run that OpenStreetMap lacks is placed, read from the resort's painted map. See tools/trace_runs.py.",
+ "copper": [
+  {"name": "Guthrie’s Chute", "between": ["Timber Ridge", "Gold Digger"], "f": 0.45, "frac": [0.35, 0.9], "from": "Timber Ridge", "to": "Soliloquy"},
+  {"name": "Kokomo Glade", "between": ["Fairway", "Lumberjack"], "f": 0.45, "frac": [0.72, 0.9], "zone": 28},
+  {"name": "EZ Rider/Learning Area", "around": ["Easy Rider"], "pad": 30},
+  {"name": "Upper Enchanted Forest", "region": ["Lillie G", "Hallelujah Ridge", "Wheeler Creek"], "links": [["Lillie G@top", "Hallelujah Ridge@top"], ["Wheeler Creek@top", "Lillie G"], ["Ute Overlook@top", "Wheeler Creek"], ["Ute Overlook@top", "Hallelujah Ridge"]], "down": "Wheeler Creek", "inset": 20, "part": [0, 0.52]},
+  {"name": "Lower Enchanted Forest", "region": ["Lillie G", "Hallelujah Ridge", "Wheeler Creek"], "links": [["Lillie G@top", "Hallelujah Ridge@top"], ["Wheeler Creek@top", "Lillie G"], ["Ute Overlook@top", "Wheeler Creek"], ["Ute Overlook@top", "Hallelujah Ridge"]], "down": "Wheeler Creek", "inset": 20, "part": [0.52, 1], "show": true, "difficulty": "double"}
+ ],
+ "winterpark": [
+  {"name": "Freeriders", "along": "Challenger", "side": "right", "offset": 50, "frac": [0.57, 0.8]},
+  {"name": "Iron Horse Trail", "along": "Iron Horse", "side": "right", "offset": 40, "frac": [0.66, 0.98]},
+  {"name": "Pony Express Trail", "along": "Pony Express", "side": "right", "offset": 40, "frac": [0.3, 0.85]},
+  {"name": "Jelly Roll", "fall": {"from": "Shadow Chute", "at": 0, "shift": [90, 240]}, "length": 380},
+  {"name": "Jelly Roll Glades", "fall": {"from": "Shadow Chute", "at": 0, "shift": [150, 420]}, "length": 300, "zone": 55},
+  {"name": "Sorensen Park", "around": ["Spirit", "Comet", "Meteor"], "pad": 25},
+  {"name": "Cirque Sled", "along": "Vasquez Cirque Access", "start_near": "Panoramic Express", "frac": [0, 0.55]}
+ ],
+ "eldora": [
+  {"name": "Sidewinder", "between": ["Upper Diamond Back", "Ambush"], "f": 0.3, "frac": [0.6, 1.0], "to": "Four O'Clock Trail"},
+  {"name": "Mary's Way", "along": "Alpenglow", "side": "left", "offset": 35, "frac": [0.05, 0.45]},
+  {"name": "Reel It In", "along": "Indian Peaks", "side": "right", "offset": 45, "frac": [0.02, "Corona Road"]}
+ ]
+}

@@ -1,0 +1,66 @@
+"""Download the ski area boundary, buildings, parking lots and roads from OpenStreetMap (Overpass API).
+
+Output: data/base_<resort>.json
+    {"boundary": [ring], "parking": [{"ring": ring, "name": name or null}], "buildings": [{"ring": ring, "h": metres}], "roads": [{"line": line, "kind": highway}]}
+    rings and lines are lists of [lat, lon].
+boundary: landuse=winter_sports (the ski area's own outline).
+buildings: building=*; height from height=* or building:levels=* (3 m a level), else 7 m.
+roads: highway = primary ... residential, unclassified, and service roads that are not parking aisles.
+
+Usage: python3 tools/fetch_base.py <resort> [...]
+"""
+import json, re, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tools"))
+from resorts import RESORTS
+from fetch_osm import overpass
+from gen_3d import join_rings
+
+ROADS = "motorway|trunk|primary|secondary|tertiary|unclassified|residential|service"
+
+
+def height(t):
+    for k in ("height", "building:height"):
+        m = re.match(r"[\d.]+", t.get(k, ""))
+        if m:
+            return float(m.group())
+    m = re.match(r"\d+", t.get("building:levels", ""))
+    return 3.0 * int(m.group()) + 2 if m else 7.0
+
+
+def main(key):
+    s, w, n, e = RESORTS[key]["bbox"]; bb = f"{s},{w},{n},{e}"
+    d = overpass(f"""[out:json][timeout:180];
+(way["landuse"="winter_sports"]({bb}); relation["landuse"="winter_sports"]({bb});
+ way["building"]({bb}); way["amenity"="parking"]({bb}); relation["amenity"="parking"]({bb});
+ way["highway"~"^({ROADS})$"]({bb}););
+out geom tags;""")
+    rg = lambda g: [[round(p["lat"], 7), round(p["lon"], 7)] for p in g]
+    out = {"boundary": [], "parking": [], "buildings": [], "roads": []}
+    for el in d["elements"]:
+        t = el.get("tags", {})
+        if el["type"] == "relation":
+            outer = join_rings([rg(m["geometry"]) for m in el.get("members", []) if m.get("geometry") and m.get("role") != "inner"])
+            rings = [list(map(list, r)) for r in outer if len(r) > 3]
+        elif el.get("geometry"):
+            rings = [rg(el["geometry"])]
+        else:
+            continue
+        if t.get("landuse") == "winter_sports":
+            out["boundary"] += rings
+        elif t.get("amenity") == "parking" and "building" not in t:
+            out["parking"] += [{"ring": r, "name": t.get("name")} for r in rings if r[0] == r[-1]]
+        elif "building" in t:
+            out["buildings"] += [{"ring": r, "h": height(t)} for r in rings if r[0] == r[-1]]
+        elif "highway" in t and t.get("service") not in ("parking_aisle", "driveway", "drive-through"):
+            out["roads"] += [{"line": r, "kind": t["highway"]} for r in rings]
+    f = ROOT / "data" / f"base_{key}.json"
+    f.write_text(json.dumps(out, separators=(",", ":")))
+    print(f"{key}: " + ", ".join(f"{len(v)} {k}" for k, v in out.items()) + f" -> {f.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    for k in sys.argv[1:]:
+        main(k)

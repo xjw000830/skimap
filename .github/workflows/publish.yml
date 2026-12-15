@@ -1,0 +1,34 @@
+# Fetch lift, run and weather data and publish the page with GitHub Pages.
+name: Publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:                            # UTC; Denver is 7 h behind in winter, 6 h in summer
+    - cron: "7,22,37,52 13-23 * * *"   # every 15 min, about 6 AM to 5 PM
+    - cron: "7 0-12 * * *"             # every hour at night
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+        id: pages
+      - run: python3 build_site.py
+        env:
+          PREVIOUS: ${{ steps.pages.outputs.base_url }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
+        id: deploy

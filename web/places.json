@@ -1,0 +1,122 @@
+{
+ "_comment": [
+  "Place names on the 3D map, per resort.",
+  "peaks: OpenStreetMap natural=peak (data/places_<resort>.json); name as the resort says it, ele in metres.",
+  "bases: a fixed point (lat, lon from OpenStreetMap), or 'lift': the lowest station of that lift.",
+  "areas: the resort feed's area names. The name is drawn in the middle of that area's runs;",
+  "  null = not drawn (a base, a peak of the same name, or a park).",
+  "bases: optional 'sub' (second line); 'baseStyle' light (white box, as Copper's map) or dark (black box, as Winter Park's)."
+ ],
+ "copper": {
+  "peaks": [
+   {
+    "name": "Copper Mountain",
+    "lat": 39.46897,
+    "lon": -106.15713,
+    "ele": 3794
+   },
+   {
+    "name": "Union Peak",
+    "lat": 39.4683,
+    "lon": -106.1749,
+    "ele": 3753
+   },
+   {
+    "name": "Tucker Mountain",
+    "lat": 39.4552,
+    "lon": -106.1802,
+    "ele": 3787
+   }
+  ],
+  "bases": [
+   {
+    "name": "East Village",
+    "sub": "Copper Station",
+    "lift": "Super Bee"
+   },
+   {
+    "name": "Center Village",
+    "lift": "American Eagle"
+   },
+   {
+    "name": "West Village",
+    "lift": "Woodward Express"
+   }
+  ],
+  "areas": {
+   "East": null,
+   "Center": null,
+   "West": null,
+   "Beginner Learning": null,
+   "Woodward Mountain Park": null,
+   "Union Peak": null,
+   "Tucker Mountain": null,
+   "Copper Bowl": "Copper Bowl",
+   "Spaulding & Resolution": "Spaulding Bowl"
+  }
+ },
+ "winterpark": {
+  "peaks": [
+   {
+    "name": "Parsenn Bowl summit",
+    "lat": 39.8439,
+    "lon": -105.7831,
+    "ele": 3676
+   }
+  ],
+  "bases": [
+   {
+    "name": "The Village at Winter Park",
+    "sub": "Base area",
+    "lat": 39.8865,
+    "lon": -105.7623
+   },
+   {
+    "name": "Mary Jane",
+    "sub": "Base area",
+    "lat": 39.8753,
+    "lon": -105.7609
+   }
+  ],
+  "areas": {
+   "Terrain Park": null,
+   "Winter Park": "Winter Park",
+   "Mary Jane": "Mary Jane",
+   "Parsenn Bowl": "Parsenn Bowl",
+   "Vasquez Ridge": "Vasquez Ridge",
+   "Eagle Wind": "Eagle Wind",
+   "The Cirque": "The Cirque"
+  },
+  "baseStyle": "dark"
+ },
+ "eldora": {
+  "peaks": [
+   {
+    "name": "Ute Mountain",
+    "lat": 39.9422,
+    "lon": -105.5842,
+    "ele": 2982
+   },
+   {
+    "name": "Spencer Mountain",
+    "lat": 39.9433,
+    "lon": -105.5725,
+    "ele": 2941
+   }
+  ],
+  "bases": [
+   {
+    "name": "Base Lodges",
+    "sub": "Indian Peaks \u00b7 Caribou",
+    "lat": 39.9366,
+    "lon": -105.58215
+   }
+  ],
+  "areas": {
+   "Little Hawk": "Little Hawk",
+   "Corona": "Corona",
+   "Challenge Mountain": "Challenge Mountain",
+   "Indian Peaks": "Indian Peaks"
+  }
+ }
+}

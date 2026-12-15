@@ -1,0 +1,44 @@
+[
+{
+"name": "Copper Mountain",
+"kind": "hamlet",
+"lat": 39.5002472,
+"lon": -106.1495904,
+"ele": "2955"
+},
+{
+"name": "Tucker Mountain",
+"kind": "peak",
+"lat": 39.455223,
+"lon": -106.1801577,
+"ele": "3787"
+},
+{
+"name": "East Village",
+"kind": "bus_stop",
+"lat": 39.500542,
+"lon": -106.1452601,
+"ele": null
+},
+{
+"name": "Copper Mountain",
+"kind": "peak",
+"lat": 39.4690021,
+"lon": -106.1570851,
+"ele": "3793.5"
+},
+{
+"name": "Union Mountain",
+"kind": "peak",
+"lat": 39.4683306,
+"lon": -106.1749481,
+"ele": "3753.0"
+},
+{
+"name": "Summit Fire & EMS -Station 1",
+"kind": "yes",
+"lat": 39.5023269,
+"lon": -106.1496154,
+"ele": null
+}
+]

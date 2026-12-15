@@ -1,0 +1,1030 @@
+/* 3D drawn ski map (WebGL, three.js), made from data, not from the resort's painting.
+ *
+ *   terrain   elevation grid (web/gen/<resort>_3d/height.bin), flat snow shading, ridge ink lines, haze, contours
+ *   forest    OpenStreetMap forest areas (cover.png) and instanced trees (trees.bin)
+ *   runs      OpenStreetMap lines (lines.json), coloured by the resort's own difficulty and live status
+ *   base      ski area boundary, roads, parking lots and buildings from OpenStreetMap (base.json)
+ *   names     SVG over the canvas: names in the straightest free stretch of each run, red blocks for lifts
+ *
+ * Use:
+ *   const map = createMap(container, { onSelect(itemIdx[]) });
+ *   await map.load(resortKey, items)     -> false when the resort has no 3D data
+ *   map.setItems(items)                  after a refresh
+ *   map.selectItems([i, ...], zoom)      highlight (and fly to) the runs of these status items
+ * Controls: drag = move, wheel = zoom to the mouse, Cmd/Ctrl + drag or right-drag = turn and tilt, Q / E = turn.
+ */
+import * as THREE from "three";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
+
+const EXAG = 1.35;            // height exaggeration (painted maps make peaks steeper)
+const LINE_UP = 4;            // m: runs drawn just above the snow
+const R = Math.PI / 180;
+const COLOR = { novice: 0x2f9e44, easy: 0x2f9e44, intermediate: 0x1c7ed6, advanced: 0x1b1f24, expert: 0x1b1f24, freeride: 0x1b1f24 };
+const TEXT = { novice: "#2b8a3e", easy: "#2b8a3e", intermediate: "#1864ab", advanced: "#1b1f24", expert: "#1b1f24", freeride: "#1b1f24" };
+const FROM_RESORT = { green: "easy", blue: "intermediate", blueblack: "intermediate", black: "advanced", double: "expert" };
+const DNAME = { novice: "Easiest", easy: "Easier", intermediate: "More difficult", advanced: "Most difficult", expert: "Experts only", freeride: "Freeride" };
+const RANK = { open: 3, hold: 2, expected: 2, closed: 1, unknown: 0 };
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const CSS = `
+.m3d { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#dfe8f3, #eef2f8 45%); }
+.m3d canvas { display: block; cursor: grab; }
+.m3d canvas.drag { cursor: grabbing; }
+.m3d .lay { position: absolute; inset: 0; pointer-events: none; }
+/* a label that is new or goes away fades; labels that stay are not touched */
+.m3d .lab { animation: m3d-in .2s; }
+.m3d .lab.out { opacity: 0; transition: opacity .2s; }
+.m3d .lab.out * { pointer-events: none; }
+@keyframes m3d-in { from { opacity: 0; } }
+.m3d .lbl { font-family: -apple-system, "Segoe UI", sans-serif; font-size: 11px; letter-spacing: .07em; text-transform: uppercase;
+       paint-order: stroke; stroke: #fff; stroke-width: 3.2px; stroke-linejoin: round; pointer-events: auto; cursor: pointer; }
+.m3d .lbl.closed { stroke-width: 2.4px; }
+/* selected name: dark text on a white outline (readable on the yellow glow), thin orange glow around it */
+.m3d .hl .lbl { fill: #111827; stroke: #fff; stroke-width: 4.5px; font-weight: 800; filter: drop-shadow(0 0 1.5px #e8590c) drop-shadow(0 0 1px #e8590c); }
+.m3d .sign { pointer-events: auto; cursor: pointer; }
+.m3d .hl .sign :is(circle, rect, polygon) { stroke: #ffd43b; stroke-width: 3.5; }
+.m3d .lift-lbl { pointer-events: auto; cursor: pointer; }
+.m3d .pl text { font-family: -apple-system, "Segoe UI", sans-serif; paint-order: stroke; stroke: #fff; stroke-linejoin: round; }
+.m3d .pl.area text { font-size: 14px; font-style: italic; font-weight: 600; letter-spacing: .22em; text-transform: uppercase;
+                     fill: #34476b; stroke-width: 3.5px; opacity: .9; }
+.m3d .pl.peak text { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; fill: #2b3445; stroke-width: 3px; }
+.m3d .pl.peak text.ele { font-size: 9.5px; font-weight: 500; letter-spacing: 0; text-transform: none; fill: #5c6778; }
+/* bases as on the resort maps: a box on the village, big narrow capitals, a small second line */
+.m3d .pl.lot rect.p { fill: #1f63b8; stroke: #fff; stroke-width: 1.3; }
+.m3d .pl.lot text.p { font: 700 11px -apple-system, "Segoe UI", sans-serif; fill: #fff; stroke: none; }
+.m3d .pl.lot rect.n { fill: #fff; filter: drop-shadow(0 1px 1.5px #0004); }
+.m3d .pl.lot text.n { font: 700 10.5px "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif; letter-spacing: .02em;
+  text-transform: uppercase; fill: #1b2230; stroke: none; }
+.m3d .pl.base text { font-family: "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif; stroke: none; }
+.m3d .pl.base .t1 { font-size: 13.5px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+.m3d .pl.base .t2 { font-size: 10px; font-weight: 500; }
+.m3d .pl.base.light rect { fill: #fff; filter: drop-shadow(0 1px 2px #0004); }
+.m3d .pl.base.light text { fill: #111; }
+.m3d .pl.base.dark rect { fill: #161616; stroke: #fff; stroke-width: 1.2; filter: drop-shadow(0 1px 2px #0004); }
+.m3d .pl.base.dark text { fill: #fff; }
+.m3d .lift-lbl text { font-family: -apple-system, "Segoe UI", sans-serif; font-size: 10.5px; font-weight: 800; letter-spacing: .06em;
+                  text-transform: uppercase; fill: #fff; }
+.m3d .lift-lbl rect { stroke: #fff; stroke-width: 1.2; }
+.m3d .lift-lbl.hl rect { stroke: #ffd43b; stroke-width: 3.5; }
+.m3d .turn { position: absolute; right: 12px; top: 12px; background: #ffffffe8; border-radius: 12px; padding: 6px 9px;
+        box-shadow: 0 1px 6px #0002; display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.m3d .turn button { border: 0; background: #eef1f5; border-radius: 8px; height: 28px; min-width: 28px; font-size: 14px; cursor: pointer; }
+.m3d .turn .dir { width: 88px; color: #6b7684; }
+.m3d .turn svg { width: 32px; height: 32px; cursor: pointer; }
+.m3d .tip { position: absolute; pointer-events: none; background: #fff; border-radius: 8px; padding: 4px 8px; font-size: 12.5px;
+       box-shadow: 0 2px 8px #0003; white-space: nowrap; z-index: 3; }
+.m3d .tip .pill { margin-left: 6px; }
+.m3d .loading { position: absolute; inset: 0; display: grid; place-items: center; color: #6b7684; font-size: 14px; }
+.m3d .help { position: absolute; right: 12px; bottom: 12px; font-size: 11px; color: #6b7684; background: #ffffffc0;
+        border-radius: 8px; padding: 3px 8px; pointer-events: none; }
+`;
+
+export function createMap(container, { onSelect = () => {} } = {}) {
+  if (!document.getElementById("m3d-css")) { const s = document.createElement("style"); s.id = "m3d-css"; s.textContent = CSS; document.head.append(s); }
+  const root = document.createElement("div"); root.className = "m3d";
+  root.innerHTML = `
+    <svg class="lay"></svg>
+    <div class="turn">
+      <button data-t="-30" title="Turn left (Q)">⟲</button><button data-t="30" title="Turn right (E)">⟳</button>
+      <span class="dir"></span>
+      <svg viewBox="-20 -20 40 40" class="compass"><title>Back to the resort's usual view</title><circle r="18" fill="#fff" stroke="#d5dbe3"/>
+        <g class="needle"><path d="M0,-14 L5,2 L0,-1 L-5,2Z" fill="#e03131"/><path d="M0,14 L5,2 L0,-1 L-5,2Z" fill="#adb5bd"/>
+        <text y="-15.5" text-anchor="middle" font-size="7" font-weight="700" fill="#e03131">N</text></g></svg>
+    </div>
+    <div class="help">drag: move · scroll: zoom · ⌘ + drag: turn and tilt</div>
+    <div class="tip" hidden></div>
+    <div class="loading">Drawing the mountain…</div>`;
+  container.append(root);
+  const q = (s) => root.querySelector(s);
+  const ovEl = q(".lay"), tipEl = q(".tip"), needle = q(".needle"), dirEl = q(".dir");
+
+  let M = null, Hgrid = null, F = {}, shown = [], mats = [], key = null, PLACES = null, places = [];
+  const V = { tx: 0, tz: 0, ty: 0, bearing: 205, tilt: 38, mpp: 5 };   // view: target, bearing, tilt (deg), metres per pixel
+  // dirty: draw again; moved: the view changed; laid: labels and screen lines fit the view; round, cost: label layouts (count, ms)
+  const S = { sel: new Set(), hov: null, glow: [], items: [], dirty: true, moved: false, laid: false, round: 0, cost: 0, ids: 0, anim: 0, loading: 0 };
+  const drop = (objs) => { for (const o of objs) { scene.remove(o); o.geometry.dispose(); } return []; };
+
+  // keep the last frame: the map only redraws after a change, and the page may show the canvas again later
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(devicePixelRatio);
+  root.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera();
+  const EDGE_U = { tDepth: { value: null }, px: { value: new THREE.Vector2(1, 1) }, span: { value: 1 }, jump: { value: 50 } };
+  const DEPTH_U = { look: { value: new THREE.Vector3(0, -1, 0) }, dr: { value: new THREE.Vector2(0, 1) } };  // shared by terrain and trees
+  const JUMP = 1.2;
+  let depthRT = null, terrainMesh = null, treeMesh = null, glowMat = null;
+
+  /* ---------------- data ---------------- */
+  const wy = (h) => (h - M.hmin) * EXAG;                    // world up from a height in metres
+  function groundY(x, z) {                                   // terrain height (world units) under world x, z
+    const gx = (x - M.x0) / M.step, gy = (M.y1 + z) / M.step;   // z = -north
+    if (gx < 0 || gy < 0 || gx >= M.nx - 1 || gy >= M.ny - 1) return -1e9;
+    const i = Math.floor(gx), j = Math.floor(gy), fx = gx - i, fy = gy - j, n = M.nx;
+    const h = Hgrid[j * n + i] * (1 - fx) * (1 - fy) + Hgrid[j * n + i + 1] * fx * (1 - fy) + Hgrid[(j + 1) * n + i] * (1 - fx) * fy + Hgrid[(j + 1) * n + i + 1] * fx * fy;
+    return wy(h);
+  }
+
+  /* ---------------- scene ---------------- */
+  function terrain(cover) {
+    const { nx, ny, step, x0, y1 } = M;
+    const pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      pos[k * 3] = x0 + i * step; pos[k * 3 + 1] = wy(Hgrid[k]); pos[k * 3 + 2] = -(y1 - j * step);
+      uv[k * 2] = i / (nx - 1); uv[k * 2 + 1] = 1 - j / (ny - 1);
+    }
+    const idx = new Uint32Array((nx - 1) * (ny - 1) * 6); let t = 0;
+    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+      idx[t++] = a; idx[t++] = c; idx[t++] = b; idx[t++] = b; idx[t++] = c; idx[t++] = d;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeVertexNormals();
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { cover: { value: cover }, L: { value: new THREE.Vector3(0, 1, 0) }, size: { value: new THREE.Vector2(M.x1 - M.x0, M.y1 - M.y0) },
+                  ...DEPTH_U, ...EDGE_U },
+      vertexShader: `
+        uniform vec3 look; uniform vec2 dr;
+        varying vec3 vN; varying float vH; varying vec2 vUv; varying float vD;
+        void main() { vN = normal; vH = position.y / ${EXAG.toFixed(3)} + ${M.hmin.toFixed(1)}; vUv = uv;
+                      vD = clamp((dot(position, look) - dr.x) / (dr.y - dr.x), 0.0, 1.0);   // 0 = nearest, 1 = farthest
+                      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform sampler2D cover; uniform vec3 L; uniform vec2 size; uniform vec3 look;
+        uniform sampler2D tDepth; uniform vec2 px; uniform float span; uniform float jump;
+        float far_(vec2 o) { return texture2D(tDepth, (gl_FragCoord.xy + o) * px).r * span; }
+        varying vec3 vN; varying float vH; varying vec2 vUv; varying float vD;
+        float iso(float h, float step) { float v = h / step; float w = fwidth(v); return 1.0 - smoothstep(0.0, w * 1.2, abs(fract(v - 0.5) - 0.5)); }
+        void main() {
+          vec3 N = normalize(vN);
+          float lam = dot(N, L);
+          // light level: flat ground is a pale blue-grey, only slopes that face the sun are white
+          float t = smoothstep(0.15, 0.97, lam);
+          t = mix(t, (floor(t * 5.0) + smoothstep(0.3, 0.7, fract(t * 5.0))) / 5.0, 0.55);   // soft painted bands
+          vec3 snow = mix(vec3(0.55, 0.65, 0.84), vec3(1.0), t);
+          // height tint: the highest snow is brightest, lower snow a little bluer
+          snow *= mix(vec3(0.84, 0.89, 0.97), vec3(1.0), smoothstep(${(M.hmin + 300).toFixed(0)}.0, ${(M.hmax - 80).toFixed(0)}.0, vH));
+          vec3 wood = mix(vec3(0.27, 0.45, 0.52), vec3(0.52, 0.71, 0.68), t);
+          vec3 c = mix(snow, wood, texture2D(cover, vUv).r);
+          // the far side of a ridge (ground turning away from the viewer) darkens
+          float face = dot(N, -look);
+          c = mix(c, vec3(0.36, 0.46, 0.68), 0.55 * (1.0 - smoothstep(0.10, 0.32, face)));
+          // ink line on ridges: second difference of depth d(+o) + d(-o) - 2 d(0), zero on any plain slope
+          float me = gl_FragCoord.z * span, j = 0.0;
+          for (int k = 0; k < 4; k++) { float a = float(k) * 0.785398;
+            vec2 o = vec2(cos(a), sin(a)) * 2.0 * ${devicePixelRatio.toFixed(1)};
+            j = max(j, far_(o) + far_(-o) - 2.0 * me); }
+          c = mix(c, vec3(0.24, 0.33, 0.55), 0.85 * smoothstep(jump, jump * 2.5, j));
+          c = mix(c, vec3(0.80, 0.85, 0.92), 0.38 * smoothstep(0.15, 1.0, vD));                // haze far away
+          c = mix(c, vec3(0.43, 0.55, 0.78), 0.07 * iso(vH, 40.0) + 0.12 * iso(vH, 200.0));    // faint blue contours
+          vec2 e = min(vUv, 1.0 - vUv) * size;                                                    // soft fade at the edges
+          c = mix(vec3(0.933, 0.949, 0.973), c, smoothstep(0.0, 300.0, min(e.x, e.y)));
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    });
+    const m = new THREE.Mesh(g, mat);
+    m.layers.enable(1);                                   // layer 1 = terrain only, for the depth pass
+    return m;
+  }
+
+  function trees(arr) {
+    const n = arr.length / 3;
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const off = new Float32Array(n * 3), rnd = new Float32Array(n);
+    for (let i = 0; i < n; i++) { off[i * 3] = arr[i * 3]; off[i * 3 + 1] = wy(arr[i * 3 + 2]); off[i * 3 + 2] = -arr[i * 3 + 1]; rnd[i] = Math.random(); }
+    g.setAttribute("offset", new THREE.InstancedBufferAttribute(off, 3));
+    g.setAttribute("rnd", new THREE.InstancedBufferAttribute(rnd, 1));
+    g.instanceCount = n;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { right: { value: new THREE.Vector3(1, 0, 0) }, ...DEPTH_U },
+      vertexShader: `
+        attribute vec3 offset; attribute float rnd; uniform vec3 right; uniform vec3 look; uniform vec2 dr;
+        varying vec2 vUv; varying float vR; varying float vD;
+        void main() { vUv = position.xy; vR = rnd; float s = 0.8 + 0.45 * rnd;
+          vD = clamp((dot(offset, look) - dr.x) / (dr.y - dr.x), 0.0, 1.0);
+          vec3 p = offset + right * (position.x - 0.5) * 9.0 * s + vec3(0.0, 1.0, 0.0) * (position.y * 17.0 * s - 1.0);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+      fragmentShader: `
+        varying vec2 vUv; varying float vR; varying float vD;
+        void main() { float half_ = (1.0 - vUv.y) * 0.5; float dx = vUv.x - 0.5;
+          if (abs(dx) > half_) discard;
+          vec3 body = mix(vec3(0.141, 0.369, 0.392), vec3(0.18, 0.42, 0.40), vR);
+          vec3 lit = mix(vec3(0.275, 0.518, 0.494), vec3(0.36, 0.61, 0.54), vR);
+          vec3 c = dx < -half_ * 0.15 ? lit : body;
+          gl_FragColor = vec4(mix(c, vec3(0.80, 0.85, 0.92), 0.38 * smoothstep(0.15, 1.0, vD)), 1.0); }`,
+    });
+    const m = new THREE.Mesh(g, mat); m.frustumCulled = false;
+    return m;
+  }
+
+  function lineMat(color, width, opacity = 1) {
+    // all line layers in the transparent pass: three.js draws opaque objects first, so a mix would put the
+    // white edges on top of the coloured lines whatever the renderOrder
+    const m = new LineMaterial({ color, linewidth: width, transparent: true, opacity, depthWrite: false });
+    m.resolution.set(root.clientWidth || 1, root.clientHeight || 1);
+    mats.push(m);
+    return m;
+  }
+
+  /* run and lift features: geometry from lines.json, status and difficulty from the resort's items */
+  function buildFeatures(lines) {
+    F = {};
+    for (const [i, f] of Object.entries(lines)) {
+      const ft = { ...f, objs: [], pts: [], scr: [] };         // f.area: a glade drawn as an area (dashed outline)
+      const lift = f.kind === "lift";
+      for (const L of f.lines) {
+        const p = [];
+        for (let k = 0; k < L.length; k += 3) p.push(L[k], wy(L[k + 2] + (lift ? 9 : LINE_UP)), -L[k + 1]);
+        ft.pts.push(p);
+      }
+      if (ft.area) ft.fall = fallLine(ft.pts);
+      F[i] = ft;
+    }
+  }
+  function fallLine(pts) {                                   // of a glade area: mean of its highest and lowest 10% of points, and the middle
+    const all = []; for (const p of pts) for (let k = 0; k < p.length; k += 3) all.push(p.slice(k, k + 3));
+    all.sort((a, b) => b[1] - a[1]);
+    const n = Math.max(1, Math.round(all.length * 0.1)), avg = (v) => [0, 1, 2].map((c) => v.reduce((s, r) => s + r[c], 0) / v.length);
+    const top = avg(all.slice(0, n)), bot = avg(all.slice(-n)), x = (top[0] + bot[0]) / 2, z = (top[2] + bot[2]) / 2;
+    return { top, bot, at: [x, groundY(x, z) + 3, z] };
+  }
+  function applyItems() {
+    for (const f of Object.values(F)) { f.itemIdx = []; f.items = []; f.status = "unknown"; }
+    S.items.forEach((it, idx) => (it.osm || []).forEach((o) => {
+      const f = F[o]; if (!f) return;
+      f.itemIdx.push(idx); f.items.push(it);
+      if (RANK[it.status] > RANK[f.status]) f.status = it.status;
+    }));
+    for (const f of Object.values(F)) {
+      f.difficulty = f.osmDifficulty ?? (f.osmDifficulty = f.difficulty);
+      const rd = f.items.find((x) => x.difficulty && x.difficulty !== "park");
+      if (rd && FROM_RESORT[rd.difficulty]) { f.difficulty = FROM_RESORT[rd.difficulty]; f.sym = rd.difficulty === "blueblack" ? "blueblack" : f.difficulty; }
+      else f.sym = f.difficulty;
+      f.ex = f.items.some((x) => x.ex);
+      f.park = f.items.length > 0 && f.items.every((x) => x.difficulty === "park");
+      // one status item for the piece: use its name when it says more ("The Taco / Curecanti" -> "The Taco";
+      // "Village Way" -> "Village Way - Bowl", one part of a long run)
+      const one = f.items.length === 1 ? f.items[0].name : null;
+      f.label_name = one && (/ \/ | - /.test(f.name || "") || one.startsWith((f.name || "") + " - ")) ? one : f.name;
+      f.open = f.status === "open";
+      f.shown = f.items.length > 0 || !!f.show;     // show: on the resort map but not on its status list (data/edits.json)
+    }
+    shown = Object.values(F).filter((f) => f.shown);
+    const onLine = new Set(shown.filter((f) => !f.area).flatMap((f) => f.itemIdx));
+    for (const f of shown) if (f.area) f.lineToo = f.itemIdx.some((i) => onLine.has(i));      // the item also has a run line
+    buildLines(); findPlaces(); highlight();
+  }
+  function buildLines() {
+    for (const f of Object.values(F)) f.objs = drop(f.objs);
+    for (const m of mats) m.dispose(); mats = [];
+    const dashed = (color, width) => { const m = lineMat(color, width); m.dashed = true; m.dashSize = 16; m.gapSize = 10; return m; };
+    const areaMat = {}; for (const [d, c] of Object.entries(COLOR)) areaMat[d] = dashed(c, 2.4);
+    const areaClosed = dashed(0x8d97a3, 2);
+    const areaEdge = dashed(0xffffff, 5);              // white edge under the dashes: they stay visible on dark trees
+    const MAT = {
+      case: lineMat(0xffffff, 7, 1), caseClosed: lineMat(0xffffff, 3, 0.45),
+      closed: lineMat(0xa9b2bd, 1.5), lift: lineMat(0xe03131, 3), liftClosed: lineMat(0xa9b2bd, 1.6), park: lineMat(0xf2780c, 3.8),
+    };
+    glowMat = lineMat(0xffd43b, 11, 0.6);
+    const byDiff = {};
+    for (const [d, c] of Object.entries(COLOR)) byDiff[d] = lineMat(c, 3.8);
+    // only what is on the resort's list is drawn; closed first, open on top, lifts on top of runs
+    const z = (f) => (f.kind === "lift" ? 4 : 0) + (f.open ? 2 : 0);
+    let ro = 10;
+    for (const f of [...shown].sort((a, b) => z(a) - z(b))) {
+      if (f.area) { f.mats = [[areaEdge, ro], [f.open ? areaMat[f.difficulty] || areaClosed : areaClosed, ro + 1]]; drawLine(f, null); ro += 2; continue; }
+      const lift = f.kind === "lift";
+      const line = lift ? (f.open ? MAT.lift : MAT.liftClosed)
+                        : !f.open ? MAT.closed : f.park ? MAT.park : byDiff[f.difficulty] || MAT.closed;
+      f.mats = [[f.open ? MAT.case : MAT.caseClosed, ro], [line, ro + 1]];
+      drawLine(f, null);
+      ro += 2;
+    }
+  }
+  /* place names (web/places.json): peaks and bases at a point, areas in the middle of the area's runs */
+  function findPlaces() {
+    places = [];
+    const P = PLACES?.[key]; if (!P || !M) return;
+    const me = 111320 * Math.cos(M.center[0] * R), mn = 110540;
+    const at = (lat, lon) => { const x = (lon - M.center[1]) * me, z = -(lat - M.center[0]) * mn; return [x, groundY(x, z), z]; };
+    for (const b of P.bases || []) {
+      let pos = null;
+      if (b.lift) {                                  // the lowest station of this lift
+        for (const f of Object.values(F)) if (f.kind === "lift" && (f.name === b.lift || f.items.some((x) => x.name === b.lift)))
+          for (const p of f.pts) for (const k of [0, p.length - 3]) if (!pos || p[k + 1] < pos[1]) pos = [p[k], p[k + 1], p[k + 2]];
+        if (pos) pos[1] = groundY(pos[0], pos[2]);
+      } else pos = at(b.lat, b.lon);
+      if (pos) places.push({ kind: "base", name: b.name, sub: b.sub, style: P.baseStyle || "light", pos });
+    }
+    for (const p of P.peaks || []) places.push({ kind: "peak", name: p.name, ele: p.ele, pos: at(p.lat, p.lon) });
+    const byArea = {};                               // run points per feed area
+    for (const f of Object.values(F)) {
+      if (f.kind !== "run") continue;
+      for (const a of new Set(f.items.map((x) => x.area))) {
+        if (!a) continue;
+        const l = (byArea[a] ||= { x: [], z: [] });
+        for (const p of f.pts) for (let k = 0; k < p.length; k += 3) { l.x.push(p[k]); l.z.push(p[k + 2]); }
+      }
+    }
+    const med = (v) => { const s = [...v].sort((a, b) => a - b); return s[s.length >> 1]; };
+    for (const [a, l] of Object.entries(byArea)) {
+      const name = P.areas && a in P.areas ? P.areas[a] : a;
+      if (!name || l.x.length < 10) continue;
+      const x = med(l.x), z = med(l.z);
+      places.push({ kind: "area", name, pos: [x, groundY(x, z), z] });
+    }
+    for (const p of places) p.pos[1] += 3;
+  }
+  function isSeen(x, y, z) {                         // true when no terrain lies between the point and the viewer
+    const top = wy(M.hmax) + 5;
+    for (let t = 12; ; t += 12) {
+      const yy = y - E.ly * t; if (yy > top) return true;
+      if (groundY(x - E.lx * t, z - E.lz * t) > yy + 2) return false;
+    }
+  }
+
+  /* (Re)build the 3D lines of a run; hide[part][point] = true leaves a gap there (under its name) */
+  function drawLine(f, hide) {
+    f.objs = drop(f.objs); f.gap = hide && hide.map((h) => h.join("")).join("|");
+    f.pts.forEach((p, pi) => {
+      const h = hide?.[pi], runs = []; let cur = [];
+      for (let k = 0; k < p.length / 3; k++) {
+        if (h?.[k]) { if (cur.length >= 6) runs.push(cur); cur = []; }
+        else cur.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
+      }
+      if (cur.length >= 6) runs.push(cur);
+      for (const qq of runs) for (const [m, r] of f.mats) {
+        const g = new LineGeometry(); g.setPositions(qq);
+        const o = new Line2(g, m); o.renderOrder = r; if (m.dashed) o.computeLineDistances();
+        if (f.area) o.layers.set(2);                    // glade outlines: drawn over the trees (see draw())
+        scene.add(o); f.objs.push(o);
+      }
+    });
+    S.dirty = true;
+  }
+
+  /* ---------------- camera ---------------- */
+  // The view has no perspective: screen x runs along `right` (r), screen y along `up` (u), metres / V.mpp = pixels.
+  // E holds these directions, the direction of view (l) and the screen size for the current view.
+  const E = { w: 1, h: 1 };
+  const toScreen = (x, y, z) => [(x * E.rx + z * E.rz) / V.mpp + E.ox, E.oy - (x * E.ux + y * E.uy + z * E.uz) / V.mpp];
+  function updateCamera() {
+    if (!M) return;
+    const b = V.bearing * R, a = V.tilt * R, sb = Math.sin(b), cb = Math.cos(b), sa = Math.sin(a), ca = Math.cos(a);
+    const w = root.clientWidth, h = root.clientHeight, t = new THREE.Vector3(V.tx, V.ty, V.tz);
+    Object.assign(E, { w, h, rx: cb, rz: sb, ux: sb * sa, uy: ca, uz: -cb * sa, lx: sb * ca, ly: -sa, lz: -cb * ca });
+    E.ox = w / 2 - (t.x * E.rx + t.z * E.rz) / V.mpp; E.oy = h / 2 + (t.x * E.ux + t.y * E.uy + t.z * E.uz) / V.mpp;
+    const look = new THREE.Vector3(E.lx, E.ly, E.lz);
+    camera.left = -w / 2 * V.mpp; camera.right = w / 2 * V.mpp; camera.top = h / 2 * V.mpp; camera.bottom = -h / 2 * V.mpp;
+    camera.position.copy(t).addScaledVector(look, -8000); camera.lookAt(t);
+    camera.near = 1; camera.far = 20000; camera.updateProjectionMatrix();
+    // sun at the viewer's front-left, whatever the direction of view
+    terrainMesh.material.uniforms.L.value.set(-0.60 * cb - 0.30 * sb, 0.74, -0.60 * sb + 0.30 * cb).normalize();
+    treeMesh.material.uniforms.right.value.set(cb, 0, sb);
+    DEPTH_U.look.value.copy(look);
+    // haze runs from the near edge of the screen to well past the far edge, so it changes across any view
+    const dc = look.dot(t), half = (h / 2) * V.mpp / sa;
+    DEPTH_U.dr.value.set(dc - half, dc + half * 2.2);
+    EDGE_U.span.value = camera.far - camera.near;
+    EDGE_U.jump.value = JUMP * V.mpp;                   // metres of depth bend, scaled with zoom
+    treeMesh.visible = V.mpp < 2.6;                     // zoomed out: flat forest colour only (trees would be noise)
+    needle.setAttribute("transform", `rotate(${-V.bearing})`);
+    dirEl.textContent = "Looking " + ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(((V.bearing % 360) + 360) % 360 / 22.5) % 16];
+  }
+  function moved() {                                    // the view changed: drawn in the next frame, names checked soon
+    if (!M) return;
+    S.moved = S.dirty = true; S.laid = false; tipEl.hidden = true;
+    S.timer ||= setTimeout(() => { S.timer = 0; layout(); }, Math.max(120, S.cost * 5));   // at most 1/5 of the time goes to names
+  }
+  function fit() {
+    // frame what the resort lists (runs and lifts), not the whole elevation box
+    const xs = [], zs = [];
+    for (const f of shown) for (const p of f.pts) for (let k = 0; k < p.length; k += 3) { xs.push(p[k]); zs.push(p[k + 2]); }
+    const lo = (a) => a.reduce((m, v) => Math.min(m, v), Infinity), hi = (a) => a.reduce((m, v) => Math.max(m, v), -Infinity);
+    const [x0, x1, z0, z1] = xs.length ? [lo(xs), hi(xs), lo(zs), hi(zs)] : [M.x0, M.x1, -M.y1, -M.y0];
+    V.tx = (x0 + x1) / 2; V.tz = (z0 + z1) / 2; V.ty = wy((M.hmin + M.hmax) / 2) * 0.6;
+    // size on screen of the turned box: across = width along the screen's x, deep = along the view, foreshortened by the tilt
+    const b = V.bearing * R, dx = x1 - x0, dz = z1 - z0;
+    const across = Math.abs(dx * Math.cos(b)) + Math.abs(dz * Math.sin(b)), deep = Math.abs(dx * Math.sin(b)) + Math.abs(dz * Math.cos(b));
+    V.mpp = Math.max(across / root.clientWidth, (deep * Math.sin(V.tilt * R) + (M.hmax - M.hmin) * EXAG * Math.cos(V.tilt * R)) / root.clientHeight) * 1.12;
+  }
+  function groundAt(e) {                                // world x, z under the mouse, on the level plane through the target
+    const c = renderer.domElement.getBoundingClientRect(), b = V.bearing * R;
+    const across = (e.clientX - c.left - c.width / 2) * V.mpp, deep = (c.height / 2 - e.clientY + c.top) * V.mpp / Math.sin(V.tilt * R);
+    return { x: V.tx + across * Math.cos(b) + deep * Math.sin(b), z: V.tz + across * Math.sin(b) - deep * Math.cos(b) };
+  }
+  function holdGround(g, e) { const n = groundAt(e); V.tx += g.x - n.x; V.tz += g.z - n.z; moved(); }   // ground point g stays under the mouse
+
+  /* ---------------- names (SVG over the map) ----------------
+     Each label belongs to a ground point and keeps its size. While the map moves, follow() puts every label back
+     on its point in each frame and turns it with its run, so nothing is stretched. layout() runs a few times a
+     second during a move and once after it: a label that still fits stays where it is; only labels that no longer
+     fit fade out, and new ones fade in. */
+  const labels = new Map(), leaving = new Set();                           // key -> label on the map; labels fading out
+  const layer = { run: el("g", {}, ovEl), lift: el("g", {}, ovEl), place: el("g", {}, ovEl) };
+  const COND = '"Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif', SANS = '-apple-system, "Segoe UI", sans-serif';
+  const FS = 11, FL = 10.5;                                                 // text size of runs and lifts (px)
+  let grid = null, lots = [];
+
+  const ctx2 = document.createElement("canvas").getContext("2d"), widths = new Map();
+  function measure(text, font, spacing) {                                  // text width in px (each text is measured once)
+    const k = font + text;
+    if (!widths.has(k)) { ctx2.font = font; widths.set(k, ctx2.measureText(text).width + text.length * spacing); }
+    return widths.get(k);
+  }
+  const textW = (s, fs, weight) => measure(s.toUpperCase(), `${weight} ${fs}px ${SANS}`, 0.07 * fs);
+
+  function Grid(cell) {                                                     // taken circles [x, y, radius], for overlap tests
+    const m = new Map(), k = (x, y) => Math.floor(x / cell) * 4096 + Math.floor(y / cell);
+    return {
+      hit: (cs) => cs.some(([x, y, r]) => {
+        for (let dx = -cell; dx <= cell; dx += cell) for (let dy = -cell; dy <= cell; dy += cell)
+          for (const [u, v, s] of m.get(k(x + dx, y + dy)) || []) if (Math.hypot(u - x, v - y) < r + s) return true;
+        return false; }),
+      add(cs) { for (const c of cs) { const kk = k(c[0], c[1]); if (m.has(kk)) m.get(kk).push(c); else m.set(kk, [c]); } },
+    };
+  }
+  const claim = (cs) => !grid.hit(cs) && (grid.add(cs), true);             // take this place if it is free
+  const row = (x, y, w, r, step = r, ux = 1, uy = 0) => {                  // circles along a straight label of width w
+    const cs = []; for (let d = -w / 2; d < w / 2 + step; d += step) { const e = Math.min(d, w / 2); cs.push([x + ux * e, y + uy * e, r]); } return cs;
+  };
+
+  /* Lines on screen: points [screen x, y, world x, y, z, ...]; a "way" is an evenly spaced line with its distances */
+  const cum = (p) => { const s = [0]; for (let i = 1; i < p.length; i++) s.push(s[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); return s; };
+  const pathD = (pts) => "M" + pts.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join("L");
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t];
+  function pointAt({ p, s }, d) {
+    let lo = 1, hi = s.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (s[m] < d) lo = m + 1; else hi = m; }
+    return mix(p[lo - 1], p[lo], Math.max(0, Math.min(1, (d - s[lo - 1]) / (s[lo] - s[lo - 1] || 1))));
+  }
+  function stretch(way, a, b, step = 6) {                                   // the part between distances a and b
+    const n = Math.max(1, Math.round((b - a) / step)), out = [];
+    for (let i = 0; i <= n; i++) out.push(pointAt(way, a + (b - a) * i / n));
+    return out;
+  }
+  function toWay(p) {                                                       // even spacing removes tiny zig-zags of the 3D line
+    const raw = { p, s: cum(p) }, q = stretch(raw, 0, raw.s.at(-1)), s = cum(q);
+    return { p: q, s, len: s.at(-1) };
+  }
+  function bend(p, a = 0, b = p.length - 1) {                               // largest distance from the chord (px)
+    const ax = p[a][0], ay = p[a][1], dx = p[b][0] - ax, dy = p[b][1] - ay, c = Math.hypot(dx, dy) || 1;
+    let dev = 0; for (let i = a + 1; i < b; i++) dev = Math.max(dev, Math.abs(dy * (p[i][0] - ax) - dx * (p[i][1] - ay)) / c);
+    return dev;
+  }
+  function spots({ p, s, len }, L, maxBend) {    // where a name of length L fits: nearly straight, not steep, near the middle
+    const out = []; let b = 0;
+    for (let a = 0; a < p.length - 1; a++) {
+      while (b < p.length - 1 && s[b] - s[a] < L) b++;
+      if (s[b] - s[a] < L) break;
+      const k = bend(p, a, b) / L; if (k > maxBend) continue;
+      const dx = p[b][0] - p[a][0], dy = p[b][1] - p[a][1], mid = (s[a] + s[b]) / 2;
+      out.push({ mid, score: 4 * k + 0.35 * (1 - Math.abs(dx) / (Math.hypot(dx, dy) || 1)) + 0.4 * Math.abs(mid / len - 0.5) });
+    }
+    return out.sort((x, y) => x.score - y.score).slice(0, 12).map((o) => o.mid);
+  }
+  function oldSpot({ p, s }, old) {                                         // distance along the way where its label is now
+    if (!old) return null;
+    const [x, y] = toScreen(...old.at); let best = null, bd = 6;
+    for (let i = 1; i < p.length; i++) {
+      const ax = p[i - 1][0], ay = p[i - 1][1], dx = p[i][0] - ax, dy = p[i][1] - ay, L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)), d = Math.hypot(ax + t * dx - x, ay + t * dy - y);
+      if (d < bd) { bd = d; best = s[i - 1] + (s[i] - s[i - 1]) * t; }
+    }
+    return best;
+  }
+
+  /* angle on screen of a label's ground direction (from -> to); flat when it has none */
+  function angleOf(l) {
+    if (!l.from) return 0;
+    const a = toScreen(...l.from), b = toScreen(...l.to);
+    return Math.atan2(b[1] - a[1], b[0] - a[0]) / R;
+  }
+  const turnDiff = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+  /* true when text from a to b would read right to left; close to vertical the label keeps the side it has */
+  function backwards(a, b, old) {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    if (old?.from && Math.abs(dx) < 0.25 * Math.hypot(dx, dy)) return turnDiff(Math.atan2(dy, dx) / R, angleOf(old)) > 90;
+    return dx < 0;
+  }
+
+  const world = (p) => [p[2], p[3], p[4]];
+  function moveLabel(l) {
+    const [x, y] = toScreen(...l.at);
+    l.node.setAttribute("transform", `translate(${x.toFixed(2)},${y.toFixed(2)})` + (l.from ? ` rotate(${angleOf(l).toFixed(2)})` : ""));
+  }
+  function follow() { for (const l of labels.values()) moveLabel(l); for (const l of leaving) moveLabel(l); }
+  function leave(l) {
+    l.node.classList.add("out"); leaving.add(l);
+    setTimeout(() => { l.node.remove(); leaving.delete(l); }, 220);
+  }
+  function clearLabels() { for (const l of [...labels.values(), ...leaving]) l.node.remove(); labels.clear(); leaving.clear(); }
+
+  /* Show a label. new: {key, kind (layer), cls, sig (its look), at (ground point), from, to (direction), f, draw(node), shape(node)}
+     The label on the map is kept when it looks the same and is at the same place; else the two cross-fade. */
+  function put(l) {
+    const old = labels.get(l.key);
+    let keep = false;
+    if (old?.sig === l.sig) {
+      const a = toScreen(...old.at), b = toScreen(...l.at);
+      keep = Math.hypot(a[0] - b[0], a[1] - b[1]) < 8 && turnDiff(angleOf(old), angleOf(l)) < 20;
+    }
+    if (keep) l.node = old.node;
+    else {
+      if (old) leave(old);
+      l.node = el("g", { class: "lab " + l.cls }, layer[l.kind]);
+      l.draw(l.node);
+      if (l.f) hookLabel(l.node, l.f);
+    }
+    l.shape?.(l.node); moveLabel(l);
+    if (l.f) { l.f.label = l; l.node.classList.toggle("hl", isOn(l.f)); }
+    l.round = S.round; labels.set(l.key, l);
+  }
+
+  /* screen points of every drawn line, without the parts that the terrain hides. Hidden or not depends only on
+     the direction of view, so it is kept until the map turns or tilts */
+  function project() {
+    const dir = V.bearing + "," + V.tilt, fresh = dir !== S.dir; S.dir = dir;
+    for (const f of shown) {
+      if (fresh || !f.seen) f.seen = f.pts.map((p) => new Uint8Array(p.length / 3));     // 0 not known, 1 seen, 2 hidden
+      f.scr = [];
+      f.pts.forEach((p, part) => {
+        const seen = f.seen[part]; let cur = [];
+        const end = () => { if (cur.length > 1) f.scr.push(cur); cur = []; };
+        for (let k = 0; k < seen.length; k++) {
+          const x = p[k * 3], y = p[k * 3 + 1], z = p[k * 3 + 2], [sx, sy] = toScreen(x, y, z);
+          if (sx < -50 || sy < -50 || sx > E.w + 50 || sy > E.h + 50) { end(); continue; }
+          if (!seen[k]) seen[k] = isSeen(x, y, z) ? 1 : 2;
+          if (seen[k] === 1) cur.push([sx, sy, x, y, z, part, k]); else end();
+        }
+        end();
+      });
+      if (f.area) { const p = f.pts[0]; f.ring = []; for (let k = 0; k < p.length; k += 3) f.ring.push(toScreen(p[k], p[k + 1], p[k + 2])); }   // for "mouse inside the area"
+    }
+  }
+
+  function layout() {
+    if (!M || !root.clientWidth) return;
+    const t0 = performance.now();
+    updateCamera(); project();
+    grid = Grid(30); S.round++;
+    placeNames();                                        // bases, peaks and areas first: runs avoid them
+    const best = new Map();                              // one label per name: where it is now, else the longest visible line
+    for (const f of shown) {
+      f.label = null;
+      if (!f.label_name || !f.scr.length) continue;
+      f.ways = f.scr.map(toWay).sort((a, b) => b.len - a.len);
+      const key = (f.area ? "area" : f.kind) + ":" + f.label_name;        // a lift and a run may share a name (Corona)
+      const c = { f, key, old: labels.get(key), len: f.ways[0].len }; c.here = c.old?.f === f;
+      const b = best.get(key);
+      if (!b || (c.here !== b.here ? c.here : c.len > b.len)) best.set(key, c);
+    }
+    const rank = ({ f, old }) => (isSel(f) ? -100 : 0) + (f.kind === "lift" ? 0 : 10) + (f.open ? 0 : 2) + (old ? 0 : 1);
+    for (const c of [...best.values()].sort((a, b) => rank(a) - rank(b) || b.len - a.len)) {
+      if (c.f.kind === "lift") placeLift(c);
+      else if (!c.f.open && V.mpp > 3.2 && !isSel(c.f)) continue;         // zoomed out: only open runs are named
+      else if (c.f.area) placeArea(c);
+      else placeRun(c);
+    }
+    placeLots();                                         // parking lots last: they give way to everything
+    for (const l of [...labels.values()]) if (l.round !== S.round) { labels.delete(l.key); leave(l); }
+    for (const f of shown) if (f.gap && !f.label) drawLine(f, null);
+    S.laid = true; S.cost = performance.now() - t0;
+  }
+
+  /* what a run's label shows: difficulty sign + name */
+  function runLook(f) {
+    const sg = signShapes(f), nw = textW(f.label_name, FS, f.open ? 700 : 500), lead = sg ? sg.w + FS * 0.45 : 0;
+    return { sg, w: nw + lead, name: lead + nw / 2,      // total width; middle of the name from the label's left end
+      sig: [f.label_name, f.open, f.park, f.difficulty, f.sym, f.ex].join("|"),
+      text: { class: "lbl" + (f.open ? "" : " closed"), fill: !f.open ? "#a0a9b4" : f.park ? "#d9480f" : TEXT[f.difficulty] || "#333", "font-weight": f.open ? 700 : 500 } };
+  }
+  function placeRun({ f, key, old }) {                  // along the run, in its straightest free stretch
+    const k = runLook(f), L = k.w + 12, sel = isSel(f), limit = sel ? 0.2 : 0.07;
+    const tryAt = (way, d) => {
+      let w = stretch(way, d - L / 2, d + L / 2);
+      const cs = w.filter((_, i) => i % 2 === 0 || i === w.length - 1).map((p) => [p[0], p[1], FS * 0.72]);
+      if (!claim(cs)) return false;
+      if (backwards(w[0], w.at(-1), old)) w.reverse();
+      const at = pointAt(way, d), a = w[0], b = w.at(-1), g = Math.atan2(b[1] - a[1], b[0] - a[0]), c = Math.cos(g), s = Math.sin(g);
+      const flat = w.map(([x, y]) => [(x - at[0]) * c + (y - at[1]) * s, (y - at[1]) * c - (x - at[0]) * s, 0, 0, 0]);    // in the label's own frame
+      const own = { p: flat, s: cum(flat) }, start = (own.s.at(-1) - k.w) / 2, id = `m3d-p${S.ids++}`;
+      put({ key, f, kind: "run", cls: "run", sig: k.sig, at: world(at), from: world(a), to: world(b),
+        draw(n) {
+          el("path", { id, fill: "none" }, n);
+          const tp = el("textPath", { href: "#" + id, "text-anchor": "middle" }, el("text", k.text, n));
+          el("tspan", { dy: FS * 0.36 }, tp).textContent = f.label_name;
+          if (k.sg) el("g", { class: "sign" }, n).innerHTML = k.sg.svg;
+        },
+        shape(n) {
+          n.querySelector("path").setAttribute("d", pathD(flat));
+          n.querySelector("textPath").setAttribute("startOffset", (start + k.name).toFixed(1));
+          if (!k.sg) return;
+          const u = pointAt(own, start), v = pointAt(own, start + k.sg.w), m = pointAt(own, start + k.sg.w / 2);
+          n.querySelector(".sign").setAttribute("transform", `translate(${m[0].toFixed(1)},${m[1].toFixed(1)}) rotate(${(Math.atan2(v[1] - u[1], v[0] - u[0]) / R).toFixed(1)})`);
+        } });
+      cutGap(f, w, k.w);
+      return true;
+    };
+    for (const way of f.ways) {
+      const d = oldSpot(way, old);
+      if (d != null && d >= L / 2 && d <= way.len - L / 2 && bend(stretch(way, d - L / 2, d + L / 2)) / L <= Math.max(limit, 0.12) && tryAt(way, d)) return;
+    }
+    for (const way of f.ways) for (const d of spots(way, L, limit)) if (tryAt(way, d)) return;
+  }
+  /* a glade area: name and sign in its middle, along its fall line (from its highest to its lowest part, as the
+     resort maps write glade names), unless the same item also has a run line (that line is named) */
+  function placeArea({ f, key, old }) {
+    if (f.lineToo) return;
+    const { top, bot, at } = f.fall, k = runLook(f), [x, y] = toScreen(...at);
+    if (x < 0 || y < 0 || x > E.w || y > E.h || !isSeen(...at)) return;
+    const a = toScreen(...top), b = toScreen(...bot), long = Math.hypot(b[0] - a[0], b[1] - a[1]) > 25;
+    const dir = !long ? {} : backwards(a, b, old) ? { from: bot, to: top } : { from: top, to: bot };
+    const g = angleOf(dir) * R;
+    if (!claim(row(x, y, k.w, FS * 0.72, FS, Math.cos(g), Math.sin(g)))) return;
+    put({ key, f, kind: "run", cls: "run", sig: k.sig, at, ...dir, draw(n) {
+      el("text", { ...k.text, x: (k.name - k.w / 2).toFixed(1), y: (FS * 0.36).toFixed(1), "text-anchor": "middle" }, n).textContent = f.label_name;
+      if (k.sg) el("g", { class: "sign", transform: `translate(${((k.sg.w - k.w) / 2).toFixed(1)},0)` }, n).innerHTML = k.sg.svg;
+    } });
+  }
+  function placeLift({ f, key, old }) {                 // red block (grey when closed), centred on the drawn lift line
+    const way = f.ways[0], T = way.len, bw = textW(f.label_name, FL, 800) + 10, bh = FL * 1.7;
+    if (bw > T * 1.1) return;
+    const fit = (d) => Math.max(bw / 2, Math.min(T - bw / 2, d)), now = oldSpot(way, old);
+    const tries = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((t) => fit(t * T));
+    if (now != null && Math.abs(fit(now) - now) < 1) tries.unshift(now);
+    for (const d of tries) {
+      const at = pointAt(way, d); let a = pointAt(way, d - bw / 2), b = pointAt(way, d + bw / 2);
+      if (backwards(a, b, old)) [a, b] = [b, a];
+      const g = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      if (!claim(row(at[0], at[1], bw, bh * 0.55, bh * 0.6, Math.cos(g), Math.sin(g)))) continue;
+      put({ key, f, kind: "lift", cls: "lift-lbl", sig: f.label_name + f.open, at: world(at), from: world(a), to: world(b), draw(n) {
+        el("rect", { x: -bw / 2, y: -bh / 2, width: bw, height: bh, rx: 2.5, fill: f.open ? "#e03131" : "#a9b2bd" }, n);
+        el("text", { "text-anchor": "middle", dy: FL * 0.36 }, n).textContent = f.label_name;
+      } });
+      return;
+    }
+  }
+  /* an upright label at a fixed ground point: on screen and not behind a mountain */
+  function upright(key, at, margin) {
+    const [x, y] = toScreen(...at), m = labels.has(key) ? 0 : margin;      // one that is shown may ride to the edge
+    return x >= m && y >= m && x <= E.w - m && y <= E.h - m && isSeen(...at) ? [x, y] : null;
+  }
+  function placeNames() {                                // bases, peaks, areas (findPlaces sorts them)
+    for (const pl of places) {
+      const key = pl.kind + ":" + pl.name, at = pl.pos, xy = upright(key, at, 20); if (!xy) continue;
+      const [x, y] = xy, l = { key, kind: "place", cls: "pl " + pl.kind, sig: pl.name, at };
+      if (pl.kind === "area") {
+        if (!claim(row(x, y, textW(pl.name, 14, 600) + pl.name.length * 2.1, 10, 12))) continue;
+        l.draw = (n) => { el("text", { y: 5, "text-anchor": "middle" }, n).textContent = pl.name; };
+      } else if (pl.kind === "peak") {
+        if (!claim([[x, y, 7], ...row(x, y - 14, textW(pl.name, 10.5, 700), 8, 10)])) continue;
+        l.draw = (n) => {
+          el("polygon", { points: "0,-6 6,4 -6,4", fill: "#3b4658", stroke: "#fff", "stroke-width": 1.4 }, n);
+          el("text", { y: -10, "text-anchor": "middle" }, n).textContent = pl.name;
+          if (pl.ele) el("text", { y: 15, "text-anchor": "middle", class: "ele" }, n).textContent = Math.round(pl.ele * 3.28084).toLocaleString() + " ft";
+        };
+      } else {
+        const bw = Math.max(measure(pl.name.toUpperCase(), `700 13.5px ${COND}`, 0.27), pl.sub ? measure(pl.sub, `500 10px ${COND}`, 0) : 0) + 14;
+        const bh = pl.sub ? 31 : 20, dy = 4;             // the box sits on the village
+        if (!claim(row(x, y + dy, bw, bh / 2 + 2, 10))) continue;
+        l.cls += " " + pl.style;
+        l.draw = (n) => {
+          el("rect", { x: (-bw / 2).toFixed(1), y: dy - bh / 2, width: bw.toFixed(1), height: bh, rx: 1.5 }, n);
+          el("text", { class: "t1", y: dy + (pl.sub ? -2 : 4.8), "text-anchor": "middle" }, n).textContent = pl.name;
+          if (pl.sub) el("text", { class: "t2", y: dy + 10.5, "text-anchor": "middle" }, n).textContent = pl.sub;
+        };
+      }
+      put(l);
+    }
+  }
+  /* parking lots (base.json): a blue "P" sign, with the lot's name in a white box when OpenStreetMap has one.
+     Big lots first; unnamed lots only when bigger than 2500 m2; names only when zoomed in (under 3 m a pixel). */
+  function placeLots() {
+    lots.forEach((lot, i) => {
+      if (!lot.name && lot.area < 2500) return;
+      const [x, yN, h] = lot.at, at = [x, wy(h) + 2, -yN], key = "lot:" + i, xy = upright(key, at, 15); if (!xy) return;
+      const name = lot.name && V.mpp < 3 ? lot.name : "", nw = name ? measure(name.toUpperCase(), `700 10.5px ${COND}`, 0.2) + 10 : 0;
+      if (!claim(row(xy[0] + nw / 2, xy[1], 16 + nw, 9))) return;
+      put({ key, kind: "place", cls: "pl lot", sig: name, at, draw(n) {
+        if (name) {
+          el("rect", { class: "n", x: 4, y: -8, width: nw.toFixed(1), height: 16, rx: 1.5 }, n);
+          el("text", { class: "n", x: 10, y: 3.8 }, n).textContent = name;
+        }
+        el("rect", { class: "p", x: -8, y: -8, width: 16, height: 16, rx: 2.5 }, n);
+        el("text", { class: "p", y: 4, "text-anchor": "middle" }, n).textContent = "P";
+      } });
+    });
+  }
+  /* difficulty sign as small shapes, as tall as the capital letters; grey when closed; EX written inside */
+  function signShapes(f, forceOpen) {
+    if (f.park) return null;
+    const kinds = { easy: ["c"], novice: ["c"], intermediate: ["s"], advanced: ["d"], expert: ["d", "d"], freeride: ["d", "d"], blueblack: ["s", "d"] }[f.sym];
+    if (!kinds) return null;
+    const closed = !forceOpen && !f.open, h = 8.2 * (f.ex ? 1.15 : 1);
+    const col = (k) => closed ? "#b3bbc5" : k === "c" ? "#2f9e44" : k === "s" ? "#1c7ed6" : "#1b1f24";
+    const step = h * 0.92, w = h + step * (kinds.length - 1);
+    let svg = "", x = -w / 2 + h / 2;
+    kinds.forEach((k, i) => {
+      const st = `fill="${col(k)}" stroke="#fff" stroke-width="1.3" paint-order="stroke"`;
+      if (k === "c") svg += `<circle cx="${x}" cy="0" r="${h / 2}" ${st}/>`;
+      else if (k === "s") svg += `<rect x="${x - h * 0.44}" y="${-h * 0.44}" width="${h * 0.88}" height="${h * 0.88}" ${st}/>`;
+      else svg += `<polygon points="${x},${-h / 2 * 1.1} ${x + h / 2},0 ${x},${h / 2 * 1.1} ${x - h / 2},0" ${st}/>`;
+      if (f.ex) svg += `<text x="${x}" y="${h * 0.19}" text-anchor="middle" font-size="${h * 0.52}" font-weight="800" fill="#fff"
+                        font-family="-apple-system, sans-serif">${"EX"[i] || ""}</text>`;
+      x += step;
+    });
+    return { w, svg };
+  }
+  function cutGap(f, w, tw) {                    // the points of a run under its name are left out of its line
+    const s = cum(w), T = s[s.length - 1], cut = (T - tw - 6) / 2;
+    const span = w.filter((_, i) => s[i] >= cut && s[i] <= T - cut);
+    if (span.length < 2) return;
+    const hide = f.pts.map((p) => new Array(p.length / 3).fill(0));
+    for (const st of f.scr) for (const qq of st) {
+      for (let i = 1; i < span.length; i++) {
+        const [ax, ay] = span[i - 1], dx = span[i][0] - ax, dy = span[i][1] - ay, L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((qq[0] - ax) * dx + (qq[1] - ay) * dy) / L2));
+        if (Math.hypot(ax + t * dx - qq[0], ay + t * dy - qq[1]) < 5) { hide[qq[5]][qq[6]] = 1; break; }
+      }
+    }
+    if (f.gap !== hide.map((h) => h.join("")).join("|")) drawLine(f, hide);
+  }
+  function hookLabel(node, f) {
+    node.addEventListener("mouseenter", () => setHover(f));
+    node.addEventListener("mouseleave", () => setHover(null));
+    node.addEventListener("mousemove", moveTip);
+    node.addEventListener("click", (e) => { e.stopPropagation(); pickFeature(f); });
+  }
+
+  /* ---------------- highlight: the line glows and its name stands out ---------------- */
+  const isSel = (f) => f.itemIdx.some((i) => S.sel.has(i));
+  const isOn = (f) => f === S.hov || isSel(f);
+  function highlight() {
+    S.glow = drop(S.glow);
+    for (const l of labels.values()) if (l.f) l.node.classList.toggle("hl", isOn(l.f));
+    for (const f of shown) if (isOn(f)) for (const p of f.pts) {
+      if (p.length < 6) continue;
+      const g = new LineGeometry(); g.setPositions(p);
+      const o = new Line2(g, glowMat); o.renderOrder = 5; if (f.area) o.layers.set(2);
+      scene.add(o); S.glow.push(o);
+    }
+    S.dirty = true;
+  }
+  function tipHTML(f) {
+    const it = f.items[0];
+    const sg = f.kind === "run" ? signShapes(f, true) : null;
+    const kind = f.kind === "lift" ? esc(it?.type || "Lift")
+      : (sg ? `<svg width="${sg.w + 3}" height="11" viewBox="${-sg.w / 2 - 1.5} -5.5 ${sg.w + 3} 11" style="vertical-align:-1px">${sg.svg}</svg> ` : "") +
+        (f.park ? "Terrain park" : f.ex ? "Extreme terrain" : DNAME[f.difficulty] || "Run");
+    const names = [...new Set(f.items.map((x) => x.name))].join(" · ") || f.name;
+    return `<b>${esc(names)}</b><span class="pill ${f.status}">${f.items.length ? f.status : "not on status list"}</span>` +
+           `<div style="color:#6b7684;font-size:12px;margin-top:2px">${kind}${it?.hours ? " · " + esc(it.hours) : ""}` +
+           `${it?.night ? " · stopped for the night" : ""}</div>`;
+  }
+  function setHover(f) {
+    if (f === S.hov) return;
+    S.hov = f; tipEl.hidden = !f; if (f) tipEl.innerHTML = tipHTML(f);
+    renderer.domElement.style.cursor = f ? "pointer" : "";
+    highlight();
+  }
+  function moveTip(e) { const r = root.getBoundingClientRect(); tipEl.style.left = e.clientX - r.left + 14 + "px"; tipEl.style.top = e.clientY - r.top - 34 + "px"; }
+  function pick(e) {                               // the drawn line nearest to the mouse (screen px), if within 7 px
+    const c = renderer.domElement.getBoundingClientRect(), x = e.clientX - c.left, y = e.clientY - c.top;
+    let best = null, bd = 7;
+    for (const f of shown) for (const p of f.scr) for (let i = 1; i < p.length; i++) {
+      const [ax, ay] = p[i - 1], [bx, by] = p[i], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+      const d = Math.hypot(ax + t * dx - x, ay + t * dy - y);
+      if (d < bd || (d < bd + 1.5 && best && f.kind === "lift" && best.kind !== "lift")) { bd = d; best = f; }
+    }
+    if (!best) for (const f of shown) {                     // inside a glade area
+      if (!f.area || !f.ring) continue;
+      let c = false; const r = f.ring;
+      for (let i = 0, j = r.length - 1; i < r.length; j = i++)
+        if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+      if (c) { best = f; break; }
+    }
+    return best;
+  }
+  const pickFeature = (f) => onSelect(f ? f.itemIdx : []);     // a click on the map: tell the page which items
+  function selectItems(idx, zoom = true) {
+    S.sel = new Set(idx || []);
+    const fs = shown.filter(isSel);
+    highlight();
+    if (fs.length && zoom) {
+      const xs = [], zs = []; for (const f of fs) for (const p of f.pts) for (let k = 0; k < p.length; k += 3) { xs.push(p[k]); zs.push(p[k + 2]); }
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+      flyTo((x0 + x1) / 2, (z0 + z1) / 2, Math.max(1.2, Math.min(4, Math.max(x1 - x0, z1 - z0) / 450)));
+    } else if (fs.some((f) => !f.label)) layout();
+    return fs.length > 0;
+  }
+  // smooth move to a new centre and zoom; aims at the ground there (a high glade would sit at the screen's top)
+  const flyTo = (tx, tz, mpp) => animate({ tx, tz, ty: Math.max(groundY(tx, tz), 0), mpp }, 550);
+  function animate(to, ms = 450) {
+    const from = { ...V }, t0 = performance.now(), me = ++S.anim;          // a newer move or the mouse stops this one
+    const step = (t) => {
+      if (me !== S.anim) return;
+      const k = Math.max(0, Math.min(1, (t - t0) / ms)), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      for (const n in to) V[n] = n === "mpp" ? from.mpp * Math.pow(to.mpp / from.mpp, e) : from[n] + (to[n] - from[n]) * e;
+      moved(); if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  /* ---------------- controls ---------------- */
+  const cv = renderer.domElement;
+  const onMap = (e) => e.target === cv || ovEl.contains(e.target);   // the map and its names move the map
+  root.addEventListener("wheel", (e) => {
+    if (!M || !onMap(e)) return;
+    e.preventDefault();
+    S.anim++;
+    const g = groundAt(e);
+    V.mpp = Math.min(30, Math.max(0.35, V.mpp * Math.exp(e.deltaY * 0.0015)));
+    holdGround(g, e);
+  }, { passive: false });
+  let drag = null;
+  root.addEventListener("contextmenu", (e) => { if (onMap(e)) e.preventDefault(); });
+  root.addEventListener("mousedown", (e) => {
+    if (!M || !onMap(e)) return;
+    drag = { x: e.clientX, y: e.clientY, moved: false, turn: e.metaKey || e.ctrlKey || e.button === 2, v: { ...V }, g: groundAt(e) };
+    S.anim++;
+    cv.classList.add("drag");
+  });
+  addEventListener("mousemove", (e) => {
+    if (!drag) {
+      if (M && S.laid && e.target === cv) { const f = pick(e); setHover(f); if (f) moveTip(e); }
+      return;
+    }
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (drag.turn) {                         // ⌘ + drag: turn (left-right) and tilt (up-down)
+      V.bearing = drag.v.bearing - dx * 0.3;
+      V.tilt = Math.max(18, Math.min(80, drag.v.tilt + dy * 0.25));
+      moved();
+    } else holdGround(drag.g, e);            // drag: the ground point under the mouse follows the mouse
+  });
+  addEventListener("mouseup", () => {
+    if (!drag) return;
+    cv.classList.remove("drag");
+    if (drag.moved) {                        // a drag is not a click
+      const eat = (e) => e.stopPropagation();
+      addEventListener("click", eat, { capture: true, once: true });
+      setTimeout(() => removeEventListener("click", eat, { capture: true }), 0);
+    }
+    drag = null;
+  });
+  cv.addEventListener("click", (e) => { if (S.laid) pickFeature(pick(e)); });
+  const turnBy = (d) => M && animate({ bearing: V.bearing + d });
+  root.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => turnBy(+b.dataset.t)));
+  q(".compass").addEventListener("click", () => M && animate({ bearing: M.bearing + Math.round((V.bearing - M.bearing) / 360) * 360, tilt: 38 }));
+  addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT" || root.offsetParent === null) return;
+    if (e.key === "q" || e.key === "Q") turnBy(-30);
+    if (e.key === "e" || e.key === "E") turnBy(30);
+  });
+
+  function resize() {
+    const w = root.clientWidth, h = root.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h);
+    const dw = Math.round(w * devicePixelRatio), dh = Math.round(h * devicePixelRatio);
+    depthRT?.dispose();
+    depthRT = new THREE.WebGLRenderTarget(dw, dh, { depthTexture: new THREE.DepthTexture(dw, dh, THREE.FloatType) });
+    EDGE_U.tDepth.value = depthRT.depthTexture; EDGE_U.px.value.set(1 / dw, 1 / dh);
+    for (const m of [...mats, ...baseMats]) m.resolution.set(w, h);
+    ovEl.setAttribute("viewBox", `0 0 ${w} ${h}`); ovEl.setAttribute("width", w); ovEl.setAttribute("height", h);
+    moved();
+  }
+  new ResizeObserver(resize).observe(root);
+
+  /* passes: the terrain's depth alone (for the ridge lines), then the map; then glade outlines (layer 2) over
+     the trees: the depth is cleared and refilled from the terrain only, so only the mountain itself hides them */
+  const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
+  function draw() {
+    if (!M || !depthRT) return;
+    camera.layers.set(1); scene.overrideMaterial = depthOnly;
+    renderer.setRenderTarget(depthRT); renderer.clear(); renderer.render(scene, camera);
+    scene.overrideMaterial = null; camera.layers.set(0);
+    renderer.setRenderTarget(null); renderer.render(scene, camera);
+    renderer.autoClear = false; renderer.clearDepth();
+    camera.layers.set(1); scene.overrideMaterial = depthOnly; renderer.render(scene, camera);
+    scene.overrideMaterial = null; camera.layers.set(2); renderer.render(scene, camera);
+    camera.layers.set(0); renderer.autoClear = true;
+  }
+  const loop = () => {
+    if (S.dirty && root.offsetParent !== null) {
+      if (S.moved) { updateCamera(); follow(); S.moved = false; }
+      draw(); S.dirty = false;
+    }
+    requestAnimationFrame(loop);
+  };
+  loop();
+
+  /* ---------------- base areas: ski area boundary, roads, parking lots, buildings (base.json) ---------------- */
+  let baseObjs = [], baseMats = [];
+  function buildBase(b) {
+    baseObjs = drop(baseObjs);
+    for (const m of baseMats) m.dispose();
+    baseMats = []; lots = [];
+    if (!b) return;
+    const add = (o, layer) => { if (layer) o.layers.set(layer); scene.add(o); baseObjs.push(o); return o; };
+    const mat = (color, width, dash) => {
+      const m = new LineMaterial({ color, linewidth: width, transparent: true, depthWrite: false });
+      if (dash) { m.dashed = true; m.dashSize = dash[0]; m.gapSize = dash[1]; }
+      m.resolution.set(root.clientWidth || 1, root.clientHeight || 1); baseMats.push(m); return m;
+    };
+    const line = (p, up, m, ro, layer) => {
+      const q = []; for (let k = 0; k < p.length; k += 3) q.push(p[k], wy(p[k + 2] + up), -p[k + 1]);
+      const g = new LineGeometry(); g.setPositions(q); const o = new Line2(g, m); o.renderOrder = ro;
+      if (m.dashed) o.computeLineDistances(); return add(o, layer);
+    };
+    // roads: light grey band with a darker edge, under the runs
+    const roadEdge = mat(0x9ea6b0, 4.2), road = mat(0xf4f5f7, 2.4);
+    for (const p of b.roads) { line(p, 1.5, roadEdge, 2); line(p, 1.5, road, 3); }
+    // ski area boundary: red dashes on a white edge, over the trees (layer 2, like the glade outlines)
+    const bEdge = mat(0xffffff, 5, [26, 16]), bLine = mat(0xe03131, 2.4, [26, 16]);
+    for (const p of b.boundary) { line(p, 3, bEdge, 6, 2); line(p, 3, bLine, 7, 2); }
+    // parking lots: asphalt grey with a dark edge and white rows of cars, so they stand out from the snow
+    const pos = [], idx = []; const pEdge = mat(0x5f6874, 1.8), pRow = mat(0xffffff, 1.3);
+    lots = b.parking.sort((a, c) => c.area - a.area);
+    for (const lot of lots) {
+      const p = lot.p;
+      for (const r of lot.rows) line(r, 3, pRow, 4);       // above the lot surface (it is pulled forward by polygonOffset)
+      const n = p.length / 3, base = pos.length / 3, c = [];
+      for (let k = 0; k < n; k++) { c.push(new THREE.Vector2(p[k * 3], p[k * 3 + 1])); pos.push(p[k * 3], wy(p[k * 3 + 2] + 1.2), -p[k * 3 + 1]); }
+      for (const t of THREE.ShapeUtils.triangulateShape(c, [])) idx.push(base + t[0], base + t[1], base + t[2]);
+      line(p, 3, pEdge, 4);
+    }
+    if (pos.length) {
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+      add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x9aa3ae, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+    }
+    // buildings: blocks 1.5x their real height (as painted maps draw them), cream walls lit from the west, brown roofs
+    const P = [], C = [], I = [], L = new THREE.Vector2(-0.8, 0.6).normalize();
+    const roof = new THREE.Color(0x8f7769), wall = new THREE.Color(0xf3ede3), shade = new THREE.Color(0xb9ae9f);
+    for (const bd of b.buildings) {
+      const h0 = bd[0], H = bd[1] * 1.5, xy = [];
+      for (let k = 2; k < bd.length; k += 2) xy.push(new THREE.Vector2(bd[k], bd[k + 1]));
+      if (xy.length < 3) continue;
+      const ccw = THREE.ShapeUtils.area(xy) > 0, y0 = wy(h0 - 2), y1 = wy(h0) + H;
+      for (let k = 0; k < xy.length; k++) {                  // walls
+        const a = xy[k], c = xy[(k + 1) % xy.length], d = c.clone().sub(a);
+        const nrm = (ccw ? new THREE.Vector2(d.y, -d.x) : new THREE.Vector2(-d.y, d.x)).normalize();
+        const col = shade.clone().lerp(wall, 0.5 + 0.5 * nrm.dot(L)), v = P.length / 3;
+        P.push(a.x, y0, -a.y, c.x, y0, -c.y, c.x, y1, -c.y, a.x, y1, -a.y);
+        for (let j = 0; j < 4; j++) C.push(col.r, col.g, col.b);
+        I.push(v, v + 1, v + 2, v, v + 2, v + 3);
+      }
+      const v = P.length / 3;                                  // roof
+      for (const q of xy) { P.push(q.x, y1, -q.y); C.push(roof.r, roof.g, roof.b); }
+      for (const t of THREE.ShapeUtils.triangulateShape(xy, [])) I.push(v + t[0], v + t[1], v + t[2]);
+    }
+    if (P.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
+      add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    }
+    S.dirty = true;
+  }
+
+  /* ---------------- public ---------------- */
+  async function load(k, items) {
+    const me = ++S.loading;                          // a newer load wins
+    if (k === key) { setItems(items); return true; }
+    const get = (f, as) => fetch(f).then((r) => (r.ok ? r[as]() : null)).catch(() => null), base = `gen/${k}_3d/`;
+    q(".loading").hidden = false;
+    const [meta, hb, tb, lines, baseAreas, pl, cover] = await Promise.all([get(base + "meta.json", "json"), get(base + "height.bin", "arrayBuffer"),
+      get(base + "trees.bin", "arrayBuffer"), get(base + "lines.json", "json"), get(base + "base.json", "json"),
+      PLACES || get("places.json", "json"), new THREE.TextureLoader().loadAsync(base + "cover.png").catch(() => null)]);
+    if (me !== S.loading) return false;
+    q(".loading").hidden = true;
+    if (!meta || !hb || !tb || !lines || !cover) return false;
+    // drop the old resort
+    drop([terrainMesh, treeMesh].filter(Boolean)); terrainMesh?.material.uniforms.cover.value.dispose();
+    terrainMesh?.material.dispose(); treeMesh?.material.dispose();
+    for (const f of Object.values(F)) drop(f.objs);
+    clearLabels();
+    key = k; M = meta; PLACES = pl; Hgrid = new Float32Array(hb);
+    cover.colorSpace = THREE.NoColorSpace; cover.anisotropy = 4;
+    terrainMesh = terrain(cover); treeMesh = trees(new Float32Array(tb)); scene.add(terrainMesh, treeMesh);
+    buildBase(baseAreas); buildFeatures(lines);
+    S.items = items || []; S.sel = new Set(); S.hov = null; applyItems();
+    S.anim++; V.bearing = M.bearing; V.tilt = 38;
+    fit(); resize(); layout();
+    return true;
+  }
+  function setItems(items) { S.items = items || []; applyItems(); moved(); }
+  const itemsOnMap = () => new Set(shown.flatMap((f) => f.itemIdx));        // status items that have a drawn line
+  return { load, setItems, selectItems, itemsOnMap, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
+}

@@ -1,0 +1,10 @@
+# made by the programs
+__pycache__/
+_site/
+data/live_*.json
+data/dem/
+# the resorts' own painted maps: copyrighted, for use on this computer only
+trailmaps/
+# settings of this computer
+.claude/
+.DS_Store
