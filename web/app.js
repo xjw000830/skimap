@@ -70,6 +70,8 @@ function initTopo() {                            // made when first needed
   TP.group = L.layerGroup().addTo(TP.map);
   TP.hl = L.layerGroup().addTo(TP.map);
   TP.map.on("click", () => { if (S.sel) select(null); });
+  TP.map.on("dragstart", () => { ME.follow = false; renderMe(); });
+  TP.me = L.layerGroup().addTo(TP.map);
 }
 
 function featureInfo(key) {
@@ -163,6 +165,7 @@ function topoHighlight(js) {
 const selIdx = (sel) => (!sel ? [] : sel.item != null ? [sel.item] : sel.items ? sel.items : TP.info[sel.osm]?.items || []);
 function select(sel, zoom = true) {
   if (S.cur === "weather") return;
+  if (sel && small()) { $("#q").blur(); showPanel(false); }
   S.sel = sel;
   const view = curView(), its = items(), idx = selIdx(sel);
   if (view === "topo") TP.hl.clearLayers();
@@ -353,6 +356,7 @@ const WX_OLD = "The server still runs old code. In its terminal press Ctrl+C, th
 const oldWx = (w) => !!w?.hourly && !w.snow;                // data made by server code from before the 7-day forecast
 
 function renderWeatherTab() {
+  const left = $(".wxt")?.scrollLeft || 0;                  // a phone scrolls the graphs sideways: stay there
   const el = $("#weather"), keys = Object.keys(S.resorts);
   const all = keys.map((k) => S.live[k]?.weather).filter((w) => w?.hourly?.length), ws = all.filter((w) => !oldWx(w));
   if (!ws.length) { el.innerHTML = `<h2>Weather</h2><div class="${all.length ? "wxold" : "muted"}">${all.length ? WX_OLD : "Loading…"}</div>`; return; }
@@ -379,6 +383,7 @@ function renderWeatherTab() {
   sc.W = hd.clientWidth; sc.x = (t) => (t - t0) / (t1 - t0) * sc.W;
   hd.innerHTML = axisSVG(sc, ws[0].lat, ws[0].lon);
   for (const k of keys) fillWxRow(el.querySelector(`.wxr[data-k="${k}"]`), k, sc);
+  el.querySelector(".wxt").scrollLeft = left;
 }
 
 function daySegs(sc) {                                    // local days [start, end) inside the range
@@ -500,6 +505,138 @@ function fillWxRow(row, k, sc) {
   });
 }
 
+/* ================= my location (phones) =================
+   The phone gives a position about once a second. Everything is worked out here in the page; the position is not
+   sent anywhere. Button: on and centred -> (map dragged: no longer centred) -> centred again -> off. */
+const ME = { watch: null, pos: null, face: null, follow: false, first: false, far: false, note: "", at: 0 };
+const DECL = 8;                                  // compasses show magnetic north; in Colorado it lies about 8° east of true north
+const OLD_FIX = 30e3;                             // a position older than this (ms) is drawn grey
+
+function tapMe() {
+  if (ME.watch == null) {
+    Object.assign(ME, { follow: true, first: true, far: false, note: "Looking for GPS…", pos: null });
+    ME.watch = navigator.geolocation.watchPosition(gotPos, noPos, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    ME.timer = setInterval(() => { if (ME.pos) updateMe(); }, 10e3);                                // turn grey when no news comes
+    const D = window.DeviceOrientationEvent;                                                      // iPhone asks once for the compass
+    if (D?.requestPermission) D.requestPermission().then((r) => { if (r === "granted") addEventListener("deviceorientation", turned); }).catch(() => {});
+    loadGeo(S.cur).then(updateMe).catch(() => {});
+  } else if (!ME.follow && !ME.far) { ME.follow = true; ME.first = true; updateMe(); }
+  else {
+    navigator.geolocation.clearWatch(ME.watch); clearInterval(ME.timer); removeEventListener("deviceorientation", turned);
+    Object.assign(ME, { watch: null, pos: null, face: null, compass: null, follow: false, note: "" }); updateMe();
+  }
+  renderMe();
+}
+function gotPos(p) {
+  const c = p.coords;
+  ME.pos = { lat: c.latitude, lon: c.longitude, acc: c.accuracy }; ME.at = Date.now();
+  if (ME.compass == null && c.speed > 1 && c.heading != null && !Number.isNaN(c.heading)) ME.face = c.heading;    // no compass: the way you move
+  updateMe();
+}
+function noPos(e) {
+  if (e.code === 1) { tapOff("Location is blocked. On iPhone: Settings › Privacy &amp; Security › Location Services › Safari Websites › While Using."); return; }
+  if (!ME.pos) { ME.note = "No GPS yet. It works best outside."; renderMe(); }
+}
+function tapOff(note) { ME.follow = true; tapMe(); ME.note = note; renderMe(); setTimeout(() => { if (ME.note === note) { ME.note = ""; renderMe(); } }, 12e3); }
+function turned(e) {
+  if (e.webkitCompassHeading == null || e.webkitCompassAccuracy < 0) return;
+  const h = (e.webkitCompassHeading + DECL) % 360;
+  ME.compass = h;
+  if (ME.pos && (ME.face == null || Math.abs((h - ME.face + 540) % 360 - 180) > 3)) { ME.face = h; drawMe(); }       // small shakes are left out
+}
+
+/* nearest named run or lift (with a resort status): { f, fi, d } with d in metres, 0 inside a glade area */
+function nearest(lat, lon) {
+  const geo = S.geo[S.cur], info = featureInfo(S.cur), kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540;
+  let best = null;
+  geo.forEach((f, j) => {
+    if (!info[j].items.length) return;
+    for (const line of f.lines) {
+      let d = Infinity, inside = false;
+      for (let i = 1; i < line.length; i++) {                // me = (0, 0); a, b = ends of this piece
+        const ax = (line[i - 1][1] - lon) * kx, ay = (line[i - 1][0] - lat) * ky, bx = (line[i][1] - lon) * kx, by = (line[i][0] - lat) * ky;
+        const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+        d = Math.min(d, Math.hypot(ax + t * dx, ay + t * dy));
+        if ((ay > 0) !== (by > 0) && 0 < (bx - ax) * -ay / (by - ay) + ax) inside = !inside;
+      }
+      if (f.area && inside) d = Math.min(d, 5);                // a line closer than 5 m wins from the area around it
+      if (!best || d < best.d) best = { fi: info[j], f, d };
+    }
+  });
+  return best;
+}
+
+function drawMe() {                                        // the dot on the map that is shown; returns the ground height (m) or null
+  const p = ME.pos && { ...ME.pos, face: ME.face, old: Date.now() - ME.at > OLD_FIX };
+  TP.me?.clearLayers();
+  if (curView() === "3d") return M3?.setHere(p) ?? null;
+  if (p && TP.map) {
+    const col = p.old ? "#868e96" : "#1a73e8", opt = { pane: "feat", renderer: TP.canvas, interactive: false };
+    L.circle([p.lat, p.lon], { ...opt, radius: p.acc, weight: 1, color: col, fillOpacity: 0.15 }).addTo(TP.me);
+    L.circleMarker([p.lat, p.lon], { ...opt, radius: 8, weight: 3, color: "#fff", fillColor: col, fillOpacity: 1 }).addTo(TP.me);
+  }
+  return null;
+}
+function updateMe() {
+  if (S.cur === "weather") return;
+  const h = drawMe(), p = ME.pos;
+  if (p && S.geo[S.cur]) {
+    const n = nearest(p.lat, p.lon), it = n && items()[n.fi.items[0]], old = Date.now() - ME.at > OLD_FIX;
+    const gps = old ? `position is ${Math.round((Date.now() - ME.at) / 60e3) || "<1"} min old` : `GPS ±${Math.round(p.acc)} m`;
+    const on = n && n.d < 2000;                              // farther than 2 km from every run: not at this resort
+    if (!on) ME.note = `You are ${n ? Math.round(n.d / 1609) + " miles" : "far"} from ${esc(shortName(S.cur))}`;
+    else ME.note = (n.d <= Math.max(40, p.acc) ? `<b>${esc(it.name)}</b> <span class="pill ${n.fi.status}">${n.fi.status}</span>` : `${Math.round(n.d)} m from <b>${esc(it.name)}</b>`) +
+      `<br><small>${h ? Math.round(h * 3.28084).toLocaleString() + " ft · " : ""}${gps}</small>`;
+    ME.far = !on;
+    if (!on) { ME.follow = false; ME.first = false; }
+    else if (ME.follow) {
+      if (curView() === "3d") M3.goHere(ME.first);
+      else TP.map.setView([p.lat, p.lon], ME.first ? Math.max(TP.map.getZoom(), 16) : TP.map.getZoom());
+      ME.first = false;
+    }
+  }
+  renderMe();
+}
+function renderMe() {
+  $("#me").className = ME.watch == null ? "" : ME.follow ? "on follow" : "on";
+  $("#here").hidden = !ME.note; $("#here").innerHTML = ME.note;
+}
+
+/* ================= use without signal (sw.js keeps the files) ================= */
+const SAVED = "skiprep.saved";
+function initOffline() {
+  if (!("serviceWorker" in navigator) || location.port === "8765") return;       // not while working on the code (server.py)
+  const sw = navigator.serviceWorker, known = !!sw.controller; let newer = false;
+  sw.register("sw.js").then((r) => document.addEventListener("visibilitychange", () => { if (!document.hidden) r.update().catch(() => {}); }))
+    .catch((e) => console.warn("no offline copy:", e));
+  // a newer page is saved: show it now when this one was just opened, else when the user leaves it for a moment
+  const reload = () => { if (newer && ME.watch == null) location.reload(); };
+  sw.addEventListener("controllerchange", () => { newer = known; if (performance.now() < 15e3) reload(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) reload(); });
+  const b = $("#save"), label = () => {
+    const t = localStorage.getItem(SAVED);
+    b.innerHTML = t ? `✓ Maps saved on this phone <small>${fmt(+t, { month: "short", day: "numeric" })} · tap to update</small>`
+      : "⤓ Save all maps on this phone <small>about 17 MB · then they work without signal</small>";
+  };
+  b.hidden = !(navigator.maxTouchPoints > 0); label();
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const c = await caches.open("maps"), urls = ["places.json"];
+      for (const [k, r] of Object.entries(S.resorts)) {
+        urls.push(`api/geo/${k}.json`);
+        if (r.has3d) for (const f of ["meta.json", "height.bin", "trees.bin", "lines.json", "base.json", "cover.png"]) urls.push(`gen/${k}_3d/${f}`);
+      }
+      let n = 0;
+      for (const u of urls) { b.textContent = `Saving… ${Math.round(100 * n++ / urls.length)}%`; await c.add(u); }
+      await Promise.all(Object.keys(S.resorts).map((k) => loadLive(k)));      // status and weather of now (sw.js keeps them)
+      navigator.storage?.persist?.();
+      localStorage.setItem(SAVED, Date.now()); label();
+    } catch (e) { b.textContent = "Not saved: no connection? Tap to try again."; console.warn(e); }
+    b.disabled = false;
+  };
+}
+
 /* ================= view switching ================= */
 function renderTabs() {
   const all = [["weather", "Weather"], ...Object.keys(S.resorts).map((k) => [k, shortName(k)])];
@@ -524,13 +661,16 @@ function showMapView() {
   renderKey();
 }
 
-/* the right column (numbers, weather, run list) can be hidden so the map gets the full width */
+/* the right column (numbers, weather, run list) can be hidden so the map gets the full width. On a phone it is a
+   sheet under the map: closed at the start, and closed again when a run is chosen, so the run can be seen */
+const SMALL = matchMedia("(max-width: 700px), (max-height: 500px)"), small = () => SMALL.matches;
 function showPanel(on) {
   $("#panel").hidden = !on;
-  $("#side").innerHTML = on ? "›" : "‹<span>Runs &amp; lifts</span>";
+  $("#side").innerHTML = small() ? (on ? "▾<span>Hide list</span>" : "▴<span>Runs &amp; lifts</span>") : on ? "›" : "‹<span>Runs &amp; lifts</span>";
   $("#side").title = (on ? "Hide" : "Show") + " the list (L)";
   $("#side").setAttribute("aria-expanded", on);
-  localStorage.setItem("skiprep.panel", on ? "1" : "0");
+  if (!small()) localStorage.setItem("skiprep.panel", on ? "1" : "0");
+  if (!on) $("#panel").classList.remove("tall");
   if (TP.map) TP.map.invalidateSize();                    // the 3D map follows its own size
 }
 
@@ -556,7 +696,8 @@ async function show(key, refresh = false) {
   renderStats(key); renderWxLine(key); renderUpdated();
   // 3D map when its data exist, else the topo map
   if (curView() === "3d") {
-    M3 ||= (await import("./map3d.js")).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? { items: idx } : null, false) });
+    M3 ||= (await import("./map3d.js")).createMap($("#m3d"), {
+      onSelect: (idx) => select(idx.length ? { items: idx } : null, false), onDrag: () => { ME.follow = false; renderMe(); } });
     const ok = await M3.load(key, items()).catch((e) => { console.error(e); return false; });
     if (S.cur !== key) return;
     if (!ok) { S.resorts[key].has3d = false; await loadGeo(key); }
@@ -565,12 +706,13 @@ async function show(key, refresh = false) {
   showMapView();
   if (curView() === "topo") drawTopo(key);
   renderList();
+  if (ME.watch != null) { ME.first = ME.follow; await loadGeo(key); updateMe(); }
 }
 
 async function refresh() {
-  const b = $("#refresh");
-  b.classList.add("spin"); b.textContent = "↻ Updating…";
-  try { await show(S.cur, true); } finally { b.classList.remove("spin"); b.textContent = "↻ Refresh"; }
+  const b = $("#refresh"), t = b.querySelector("span");
+  b.classList.add("spin"); t.textContent = "Updating…";
+  try { await show(S.cur, true); } finally { b.classList.remove("spin"); t.textContent = "Refresh"; }
 }
 
 async function start() {
@@ -601,7 +743,16 @@ async function start() {
     if (e.key === "Escape") select(null);
   });
   $("#side").onclick = () => showPanel($("#panel").hidden);
-  showPanel(localStorage.getItem("skiprep.panel") !== "0");
+  const firstPanel = () => showPanel(!small() && localStorage.getItem("skiprep.panel") !== "0");
+  firstPanel(); SMALL.addEventListener("change", firstPanel);
+  $("#q").addEventListener("focus", () => { if (small()) $("#panel").classList.add("tall"); });     // room for the keyboard
+  $("#me").hidden = !(navigator.geolocation && navigator.maxTouchPoints > 0);
+  $("#me").onclick = tapMe;
+  initOffline();
+  document.addEventListener("visibilitychange", () => {           // back to the page after a while: newer status
+    const t = S.live[S.cur === "weather" ? Object.keys(S.resorts)[0] : S.cur]?.fetched;
+    if (!document.hidden && t && Date.now() - new Date(t) > 15 * 60e3) refresh();
+  });
   const last = localStorage.getItem("skiprep.cur");
   let resizeT = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.cur === "weather") renderWeatherTab(); }, 150); });

@@ -6,7 +6,7 @@
 PREVIOUS (environment, optional) = address of the page that is online now. When a feed fails, its last good
 data are taken from there, and the page says how old they are.
 """
-import json, os, shutil, sys
+import hashlib, json, os, shutil, sys
 from pathlib import Path
 
 import server
@@ -17,6 +17,14 @@ from sources import get_json
 def write(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, separators=(",", ":")))
+
+
+def version(folder, files):
+    """Short code that changes when one of the files changes."""
+    h = hashlib.sha256()
+    for f in sorted(files):
+        h.update(str(f.relative_to(folder)).encode() + f.read_bytes())
+    return h.hexdigest()[:12]
 
 
 def main(out):
@@ -40,6 +48,12 @@ def main(out):
         print(f"{key}: {sum(i['status'] == 'open' for i in its)} of {len(its)} open, "
               f"{len(d.get('weather', {}).get('hourly', []))} hours of weather, errors: {d['errors'] or 'none'}", flush=True)
         good += not d["errors"]
+    # sw.js (use without signal) must know when the page or the maps change
+    files = [f for f in out.rglob("*") if f.is_file() and "live" not in f.parts]
+    maps = [f for f in files if "gen" in f.parts or "geo" in f.parts or f.name == "places.json"]
+    sw = out / "sw.js"
+    text = sw.read_text().replace("__PAGE__", version(out, set(files) - set(maps))).replace("__MAPS__", version(out, maps))
+    sw.write_text(text)
     if not good:
         sys.exit("Every feed failed: nothing is published, the old page stays.")
 

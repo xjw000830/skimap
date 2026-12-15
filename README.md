@@ -37,6 +37,23 @@ It also runs after each push to `main`. GitHub may start a timed job late, so lo
 warns when its data are more than 3 hours old. Here the Refresh button loads the newest published data.
 GitHub switches timed jobs off when the repository has no activity for 60 days; switch them on again under "Actions".
 
+## On a phone
+
+- Put it on the home screen: in Safari, Share › Add to Home Screen. Open it from there, then tap "Save all maps on this
+  phone" under the run list (the home-screen app and Safari keep separate copies; Safari may delete its copy after
+  7 days without a visit).
+- One finger moves the 3D map; two fingers zoom, turn (twist) and tilt (both up or down). Tap a run for its status.
+- Arrow button: blue dot = you, light circle = accuracy, small pointer = the direction you face (iPhone compass, else
+  the direction you move). The box at the top names the nearest run or lift, its status and the ground height. Tap once
+  more to turn it off. Dragging the map stops the centring; tap the button to centre again. Grey dot = no news for 30 s.
+- The position is used only inside the page and is sent nowhere. The page cannot follow you while the phone is locked.
+- In a test with made-up positions on Copper's runs (8 m GPS error), the named run was right 94% of the time; the
+  others were mostly near crossings or between runs side by side.
+- Without signal: `web/sw.js` serves the saved page, maps and last status (the page shows the age). The background of
+  the topo maps (A-Basin, Steamboat) is not saved; their runs and lifts are.
+- `sw.js` runs only on the public page, not on port 8765, so edits show at once there. `build_site.py` writes the
+  versions into it; phones then load only what changed.
+
 ## Data sources
 
 | Data | Source |
@@ -60,6 +77,7 @@ GitHub switches timed jobs off when the repository has no activity for 60 days; 
   placed by hand. The program does not read them.
 - `web/app.js` – the page: tabs, weather graphs, list, topo map (Leaflet; leaflet-rotate for the rotation)
 - `web/map3d.js` – the 3D map (three.js); loaded only when a resort with 3D data is opened
+- `web/sw.js` – keeps the page and maps on the phone for use without signal
 - `web/places.json` – peaks, bases and area names on the 3D map
 
 ## Trail map sources

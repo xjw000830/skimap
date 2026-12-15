@@ -7,7 +7,7 @@
  *   names     SVG over the canvas: names in the straightest free stretch of each run, red blocks for lifts
  *
  * Use:
- *   const map = createMap(container, { onSelect(itemIdx[]) });
+ *   const map = createMap(container, { onSelect(itemIdx[]), onDrag() });
  *   await map.load(resortKey, items)     -> false when the resort has no 3D data
  *   map.setItems(items)                  after a refresh
  *   map.selectItems([i, ...], zoom)      highlight (and fly to) the runs of these status items
@@ -26,12 +26,13 @@ const TEXT = { novice: "#2b8a3e", easy: "#2b8a3e", intermediate: "#1864ab", adva
 const FROM_RESORT = { green: "easy", blue: "intermediate", blueblack: "intermediate", black: "advanced", double: "expert" };
 const DNAME = { novice: "Easiest", easy: "Easier", intermediate: "More difficult", advanced: "Most difficult", expert: "Experts only", freeride: "Freeride" };
 const RANK = { open: 3, hold: 2, expected: 2, closed: 1, unknown: 0 };
+const TOUCH = navigator.maxTouchPoints > 0;
 const NS = "http://www.w3.org/2000/svg";
 const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 const CSS = `
-.m3d { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#dfe8f3, #eef2f8 45%); }
+.m3d { position: absolute; inset: 0; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; background: linear-gradient(#dfe8f3, #eef2f8 45%); }
 .m3d canvas { display: block; cursor: grab; }
 .m3d canvas.drag { cursor: grabbing; }
 .m3d .lay { position: absolute; inset: 0; pointer-events: none; }
@@ -81,9 +82,19 @@ const CSS = `
 .m3d .loading { position: absolute; inset: 0; display: grid; place-items: center; color: #6b7684; font-size: 14px; }
 .m3d .help { position: absolute; right: 12px; bottom: 12px; font-size: 11px; color: #6b7684; background: #ffffffc0;
         border-radius: 8px; padding: 3px 8px; pointer-events: none; }
+/* "you are here": blue dot, accuracy on the ground, and a pointer for the direction you face */
+.m3d .me { pointer-events: none; }
+.m3d .me .acc { fill: #1a73e8; fill-opacity: .16; stroke: #1a73e8; stroke-opacity: .45; }
+.m3d .me .dot { fill: #1a73e8; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 1px 2px #0007); }
+.m3d .me .face { fill: #1a73e8; stroke: #fff; stroke-width: 1.5; }
+.m3d .me.old .dot, .m3d .me.old .face { fill: #868e96; }
+@media (max-width: 700px) {
+  .m3d .turn { padding: 5px; } .m3d .turn button, .m3d .turn .dir { display: none; } .m3d .turn svg { width: 40px; height: 40px; }
+  .m3d .help { top: 70px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); font-size: 12px; white-space: nowrap; background: #ffffffe8; }
+}
 `;
 
-export function createMap(container, { onSelect = () => {} } = {}) {
+export function createMap(container, { onSelect = () => {}, onDrag = () => {} } = {}) {
   if (!document.getElementById("m3d-css")) { const s = document.createElement("style"); s.id = "m3d-css"; s.textContent = CSS; document.head.append(s); }
   const root = document.createElement("div"); root.className = "m3d";
   root.innerHTML = `
@@ -95,7 +106,7 @@ export function createMap(container, { onSelect = () => {} } = {}) {
         <g class="needle"><path d="M0,-14 L5,2 L0,-1 L-5,2Z" fill="#e03131"/><path d="M0,14 L5,2 L0,-1 L-5,2Z" fill="#adb5bd"/>
         <text y="-15.5" text-anchor="middle" font-size="7" font-weight="700" fill="#e03131">N</text></g></svg>
     </div>
-    <div class="help">drag: move · scroll: zoom · ⌘ + drag: turn and tilt</div>
+    <div class="help">${TOUCH ? "1 finger: move · 2 fingers: zoom, turn, tilt" : "drag: move · scroll: zoom · ⌘ + drag: turn and tilt"}</div>
     <div class="tip" hidden></div>
     <div class="loading">Drawing the mountain…</div>`;
   container.append(root);
@@ -105,12 +116,15 @@ export function createMap(container, { onSelect = () => {} } = {}) {
   let M = null, Hgrid = null, F = {}, shown = [], mats = [], key = null, PLACES = null, places = [];
   const V = { tx: 0, tz: 0, ty: 0, bearing: 205, tilt: 38, mpp: 5 };   // view: target, bearing, tilt (deg), metres per pixel
   // dirty: draw again; moved: the view changed; laid: labels and screen lines fit the view; round, cost: label layouts (count, ms)
-  const S = { sel: new Set(), hov: null, glow: [], items: [], dirty: true, moved: false, laid: false, round: 0, cost: 0, ids: 0, anim: 0, loading: 0 };
+  const S = { sel: new Set(), hov: null, glow: [], items: [], dirty: true, moved: false, laid: false, round: 0, cost: 0, ids: 0, anim: 0, loading: 0,
+    dragged: false, touched: -1e9 };                     // dragged: this press moved the map; touched: time of the last touch (ms)
+  const byTouch = () => performance.now() - S.touched < 800;   // the browser sends false mouse events after a touch
   const drop = (objs) => { for (const o of objs) { scene.remove(o); o.geometry.dispose(); } return []; };
 
   // keep the last frame: the map only redraws after a change, and the page may show the canvas again later
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(devicePixelRatio);
+  const DPR = TOUCH ? Math.min(devicePixelRatio, 2) : devicePixelRatio;   // phones: 2 is sharp enough and saves battery
+  renderer.setPixelRatio(DPR);
   root.prepend(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera();
@@ -315,8 +329,7 @@ export function createMap(container, { onSelect = () => {} } = {}) {
   function findPlaces() {
     places = [];
     const P = PLACES?.[key]; if (!P || !M) return;
-    const me = 111320 * Math.cos(M.center[0] * R), mn = 110540;
-    const at = (lat, lon) => { const x = (lon - M.center[1]) * me, z = -(lat - M.center[0]) * mn; return [x, groundY(x, z), z]; };
+    const at = ground;
     for (const b of P.bases || []) {
       let pos = null;
       if (b.lift) {                                  // the lowest station of this lift
@@ -523,10 +536,41 @@ export function createMap(container, { onSelect = () => {} } = {}) {
     const [x, y] = toScreen(...l.at);
     l.node.setAttribute("transform", `translate(${x.toFixed(2)},${y.toFixed(2)})` + (l.from ? ` rotate(${angleOf(l).toFixed(2)})` : ""));
   }
-  function follow() { for (const l of labels.values()) moveLabel(l); for (const l of leaving) moveLabel(l); }
+  function follow() { drawHere(); for (const l of labels.values()) moveLabel(l); for (const l of leaving) moveLabel(l); }
   function leave(l) {
     l.node.classList.add("out"); leaving.add(l);
     setTimeout(() => { l.node.remove(); leaving.delete(l); }, 220);
+  }
+  /* ---------------- "you are here" ---------------- */
+  let here = null;                                       // { at: ground point, acc: metres, face: compass degrees or null }
+  const hereEl = el("g", { class: "me", visibility: "hidden" }, ovEl);
+  const accEl = el("ellipse", { class: "acc" }, hereEl), faceEl = el("path", { class: "face", d: "M0,-21 L6.5,-11 L-6.5,-11Z" }, hereEl);
+  el("circle", { class: "dot", r: 7.5 }, hereEl);
+  const ground = (lat, lon) => { const x = (lon - M.center[1]) * 111320 * Math.cos(M.center[0] * R), z = -(lat - M.center[0]) * 110540; return [x, groundY(x, z), z]; };   // lat, lon -> point on the terrain
+  function drawHere() {
+    const on = M && here && here.at[1] > -1e8;             // -1e9 = outside this map
+    hereEl.setAttribute("visibility", on ? "visible" : "hidden");
+    if (!on) return;
+    const [x, y, z] = here.at, [sx, sy] = toScreen(x, y, z), r = here.acc / V.mpp;
+    hereEl.setAttribute("transform", `translate(${sx.toFixed(1)},${sy.toFixed(1)})`);
+    accEl.setAttribute("rx", r.toFixed(1)); accEl.setAttribute("ry", (r * Math.sin(V.tilt * R)).toFixed(1));   // a circle lying on the ground
+    faceEl.setAttribute("visibility", here.face == null ? "hidden" : "inherit");
+    if (here.face != null) {
+      const a = here.face * R, p = toScreen(x + 100 * Math.sin(a), y, z - 100 * Math.cos(a));
+      faceEl.setAttribute("transform", `rotate(${(Math.atan2(p[0] - sx, sy - p[1]) / R).toFixed(1)})`);
+    }
+  }
+  /* p: { lat, lon, acc, face, old } or null; returns the height of the ground there (m), or null outside this map */
+  function setHere(p) {
+    here = M && p ? { at: ground(p.lat, p.lon), acc: p.acc, face: p.face } : null;
+    hereEl.classList.toggle("old", !!p?.old); drawHere();
+    return here && here.at[1] > -1e8 ? here.at[1] / EXAG + M.hmin : null;
+  }
+  function goHere(near) {                                // move the map to the dot; near = also zoom in
+    if (!here || here.at[1] < -1e8) return;
+    const [x, y] = toScreen(...here.at);
+    if (!near && Math.hypot(x - E.w / 2, y - E.h / 2) < Math.min(E.w, E.h) * 0.2) return;    // still near the middle: do not move (saves battery)
+    flyTo(here.at[0], here.at[2], near ? Math.min(V.mpp, 2.4) : V.mpp);
   }
   function clearLabels() { for (const l of [...labels.values(), ...leaving]) l.node.remove(); labels.clear(); leaving.clear(); }
 
@@ -793,15 +837,15 @@ export function createMap(container, { onSelect = () => {} } = {}) {
            `${it?.night ? " · stopped for the night" : ""}</div>`;
   }
   function setHover(f) {
-    if (f === S.hov) return;
+    if (f === S.hov || (f && byTouch())) return;
     S.hov = f; tipEl.hidden = !f; if (f) tipEl.innerHTML = tipHTML(f);
     renderer.domElement.style.cursor = f ? "pointer" : "";
     highlight();
   }
   function moveTip(e) { const r = root.getBoundingClientRect(); tipEl.style.left = e.clientX - r.left + 14 + "px"; tipEl.style.top = e.clientY - r.top - 34 + "px"; }
-  function pick(e) {                               // the drawn line nearest to the mouse (screen px), if within 7 px
+  function pick(e) {                               // the drawn line nearest to the mouse (screen px), if close enough
     const c = renderer.domElement.getBoundingClientRect(), x = e.clientX - c.left, y = e.clientY - c.top;
-    let best = null, bd = 7;
+    let best = null, bd = byTouch() ? 18 : 7;        // a finger is less exact
     for (const f of shown) for (const p of f.scr) for (let i = 1; i < p.length; i++) {
       const [ax, ay] = p[i - 1], [bx, by] = p[i], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
@@ -825,7 +869,7 @@ export function createMap(container, { onSelect = () => {} } = {}) {
     if (fs.length && zoom) {
       const xs = [], zs = []; for (const f of fs) for (const p of f.pts) for (let k = 0; k < p.length; k += 3) { xs.push(p[k]); zs.push(p[k + 2]); }
       const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
-      flyTo((x0 + x1) / 2, (z0 + z1) / 2, Math.max(1.2, Math.min(4, Math.max(x1 - x0, z1 - z0) / 450)));
+      flyTo((x0 + x1) / 2, (z0 + z1) / 2, Math.max(1.2, Math.min(4, Math.max(x1 - x0, z1 - z0) / Math.min(450, root.clientWidth * 0.85))));
     } else if (fs.some((f) => !f.label)) layout();
     return fs.length > 0;
   }
@@ -844,20 +888,24 @@ export function createMap(container, { onSelect = () => {} } = {}) {
 
   /* ---------------- controls ---------------- */
   const cv = renderer.domElement;
+  const limitZoom = (m) => Math.min(30, Math.max(0.35, m));
   const onMap = (e) => e.target === cv || ovEl.contains(e.target);   // the map and its names move the map
   root.addEventListener("wheel", (e) => {
     if (!M || !onMap(e)) return;
     e.preventDefault();
     S.anim++;
     const g = groundAt(e);
-    V.mpp = Math.min(30, Math.max(0.35, V.mpp * Math.exp(e.deltaY * 0.0015)));
+    V.mpp = limitZoom(V.mpp * Math.exp(e.deltaY * 0.0015));
     holdGround(g, e);
   }, { passive: false });
   let drag = null;
+  // a drag is not a click (S.dragged is cleared when the next press starts)
+  root.addEventListener("click", (e) => { if (S.dragged && onMap(e)) e.stopPropagation(); }, true);
   root.addEventListener("contextmenu", (e) => { if (onMap(e)) e.preventDefault(); });
   root.addEventListener("mousedown", (e) => {
-    if (!M || !onMap(e)) return;
-    drag = { x: e.clientX, y: e.clientY, moved: false, turn: e.metaKey || e.ctrlKey || e.button === 2, v: { ...V }, g: groundAt(e) };
+    if (!M || !onMap(e) || byTouch()) return;
+    S.dragged = false;
+    drag = { x: e.clientX, y: e.clientY, turn: e.metaKey || e.ctrlKey || e.button === 2, v: { ...V }, g: groundAt(e) };
     S.anim++;
     cv.classList.add("drag");
   });
@@ -867,22 +915,65 @@ export function createMap(container, { onSelect = () => {} } = {}) {
       return;
     }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (Math.abs(dx) + Math.abs(dy) > 3 && !S.dragged) { S.dragged = true; onDrag(); }
     if (drag.turn) {                         // ⌘ + drag: turn (left-right) and tilt (up-down)
       V.bearing = drag.v.bearing - dx * 0.3;
-      V.tilt = Math.max(18, Math.min(80, drag.v.tilt + dy * 0.25));
-      moved();
+      setTilt(drag.v.tilt + dy * 0.25);
     } else holdGround(drag.g, e);            // drag: the ground point under the mouse follows the mouse
   });
   addEventListener("mouseup", () => {
-    if (!drag) return;
-    cv.classList.remove("drag");
-    if (drag.moved) {                        // a drag is not a click
-      const eat = (e) => e.stopPropagation();
-      addEventListener("click", eat, { capture: true, once: true });
-      setTimeout(() => removeEventListener("click", eat, { capture: true }), 0);
+    cv.classList.remove("drag"); drag = null;
+  });
+
+  /* touch: one finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). The ground under
+     the fingers stays under them. g: the gesture since the number of fingers last changed */
+  const fingers = new Map(); let g = null;
+  const setTilt = (t) => { V.tilt = Math.max(18, Math.min(80, t)); moved(); };
+  const pair = () => {
+    const [a, b] = [...fingers.values()], dx = b.clientX - a.clientX, dy = b.clientY - a.clientY;
+    return { a, b, clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2, d: Math.hypot(dx, dy) || 1, turn: Math.atan2(dy, dx) / R };
+  };
+  function startTouch() {
+    if (!fingers.size) { g = null; return; }
+    const p = fingers.size > 1 ? pair() : [...fingers.values()][0];
+    g = { p, v: { ...V }, ground: groundAt(p), mode: null, off: 0 };
+  }
+  root.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" || !M || !onMap(e)) return;
+    S.touched = performance.now(); S.anim++;
+    if (!fingers.size) S.dragged = false;
+    if (fingers.size < 2) { fingers.set(e.pointerId, e); startTouch(); }
+    if (fingers.size > 1) S.dragged = true;
+  });
+  root.addEventListener("pointermove", (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, e); S.touched = performance.now();
+    if (fingers.size === 1) {
+      if (!S.dragged) {                                  // a tap may shake a little
+        if (Math.hypot(e.clientX - g.p.clientX, e.clientY - g.p.clientY) < 8) return;
+        S.dragged = true; onDrag(); startTouch(); q(".help").hidden = true;
+      }
+      root.setPointerCapture(e.pointerId);               // keep the finger although the name under it may go away
+      holdGround(g.ground, e);
+      return;
     }
-    drag = null;
+    const p = pair(), o = g.p, ya = p.a.clientY - o.a.clientY, yb = p.b.clientY - o.b.clientY;
+    const zoom = Math.abs(p.d / o.d - 1), twist = (p.turn - o.turn + 540) % 360 - 180;
+    if (!g.mode) {                                       // both fingers up or down together = tilt; anything else = zoom and turn
+      if (Math.max(Math.abs(ya), Math.abs(yb)) < 8 && zoom < 0.06 && Math.abs(twist) < 6) return;
+      g.mode = ya * yb > 0 && Math.min(Math.abs(ya), Math.abs(yb)) > 3 && zoom < 0.1 && Math.abs(twist) < 8 &&
+        Math.abs(p.clientY - o.clientY) > 1.5 * Math.abs(p.clientX - o.clientX) ? "tilt" : "zoom";
+      for (const id of fingers.keys()) root.setPointerCapture(id);
+    }
+    if (g.mode === "tilt") { setTilt(g.v.tilt + (p.clientY - o.clientY) * 0.25); return; }
+    if (!g.off && Math.abs(twist) > 10) g.off = Math.sign(twist) * 10;   // a small twist while zooming does not turn the map
+    V.mpp = limitZoom(g.v.mpp * o.d / p.d);
+    if (g.off) V.bearing = g.v.bearing - (twist - g.off);
+    holdGround(g.ground, p);
+  });
+  for (const t of ["pointerup", "pointercancel"]) addEventListener(t, (e) => {
+    if (!fingers.delete(e.pointerId)) return;
+    S.touched = performance.now(); startTouch();
   });
   cv.addEventListener("click", (e) => { if (S.laid) pickFeature(pick(e)); });
   const turnBy = (d) => M && animate({ bearing: V.bearing + d });
@@ -898,7 +989,7 @@ export function createMap(container, { onSelect = () => {} } = {}) {
     const w = root.clientWidth, h = root.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h);
-    const dw = Math.round(w * devicePixelRatio), dh = Math.round(h * devicePixelRatio);
+    const dw = Math.round(w * DPR), dh = Math.round(h * DPR);
     depthRT?.dispose();
     depthRT = new THREE.WebGLRenderTarget(dw, dh, { depthTexture: new THREE.DepthTexture(dw, dh, THREE.FloatType) });
     EDGE_U.tDepth.value = depthRT.depthTexture; EDGE_U.px.value.set(1 / dw, 1 / dh);
@@ -907,6 +998,7 @@ export function createMap(container, { onSelect = () => {} } = {}) {
     moved();
   }
   new ResizeObserver(resize).observe(root);
+  cv.addEventListener("webglcontextrestored", resize);       // a phone may drop the drawing while the page is in the background
 
   /* passes: the terrain's depth alone (for the ridge lines), then the map; then glade outlines (layer 2) over
      the trees: the depth is cleared and refilled from the terrain only, so only the mountain itself hides them */
@@ -1015,7 +1107,7 @@ export function createMap(container, { onSelect = () => {} } = {}) {
     terrainMesh?.material.dispose(); treeMesh?.material.dispose();
     for (const f of Object.values(F)) drop(f.objs);
     clearLabels();
-    key = k; M = meta; PLACES = pl; Hgrid = new Float32Array(hb);
+    setHere(null); key = k; M = meta; PLACES = pl; Hgrid = new Float32Array(hb);
     cover.colorSpace = THREE.NoColorSpace; cover.anisotropy = 4;
     terrainMesh = terrain(cover); treeMesh = trees(new Float32Array(tb)); scene.add(terrainMesh, treeMesh);
     buildBase(baseAreas); buildFeatures(lines);
@@ -1026,5 +1118,5 @@ export function createMap(container, { onSelect = () => {} } = {}) {
   }
   function setItems(items) { S.items = items || []; applyItems(); moved(); }
   const itemsOnMap = () => new Set(shown.flatMap((f) => f.itemIdx));        // status items that have a drawn line
-  return { load, setItems, selectItems, itemsOnMap, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
+  return { load, setItems, selectItems, itemsOnMap, setHere, goHere, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
 }
