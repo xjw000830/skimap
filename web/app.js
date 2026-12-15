@@ -231,13 +231,12 @@ function markQ(name, q) {
 
 /* ================= weather tab: one graph per resort, all on one time line ================= */
 // All parameters share one plot: clouds = grey area, snow = bars, wind = band (steady to gust), temperature = line with dots.
-const WX = { H: 136, TOP: 18, BOT: 130 };
+const WX = { H: 142, TOP: 25, BOT: 136 };      // the resort name stands above TOP, so the graph has the full width
 const WX_PARTS = [["snow", "Snow", "in per 6 h"], ["temp", "Temperature", "°F"], ["wind", "Wind to gusts", "mph"], ["sky", "Clouds", "%"]];
 const wxOn = Object.assign({ snow: true, temp: true, wind: true, sky: true }, JSON.parse(localStorage.getItem("skiprep.wx") || "{}"));
 
 function renderWeatherTab() {
-  const left = $(".wxt")?.scrollLeft || 0;                  // a phone scrolls the graphs sideways: stay there
-  const el = $("#weather"), keys = Object.keys(S.resorts);
+  const el = $("#weather"), at = [el.scrollLeft, el.scrollTop], keys = Object.keys(S.resorts);
   const ws = keys.map((k) => S.live[k]?.weather).filter((w) => w?.hourly?.length);
   if (!ws.length) { el.innerHTML = `<h2>Weather</h2><div class="muted">Loading…</div>`; return; }
   const t0 = Math.min(...ws.map((w) => +new Date(w.hourly[0].t)));
@@ -250,20 +249,20 @@ function renderWeatherTab() {
   el.innerHTML = `<div class="wxhead"><h2>Weather</h2>
       <div class="sws">${WX_PARTS.map(([p, n, u]) => `<button class="swb ${p}" data-p="${p}" aria-pressed="${wxOn[p]}"><i></i>${n} <small>${u}</small></button>`).join("")}</div>
       <span class="muted">Snow number = total for that whole 6-hour bar</span></div>
-    <div class="wxt"><div class="wxr hd"><div></div><div class="plot"></div></div>
+    <div class="wxt"><div class="wxr hd"><div class="plot"></div></div>
     ${keys.map((k) => `<div class="wxr" data-k="${k}"><div class="inf"></div><div class="plot"></div><div class="det" hidden></div></div>`).join("")}</div>`;
   el.querySelector(".sws").onclick = (e) => {
     const b = e.target.closest(".swb"); if (!b) return;
     wxOn[b.dataset.p] = !wxOn[b.dataset.p];
     localStorage.setItem("skiprep.wx", JSON.stringify(wxOn));
     renderWeatherTab();
-    el.querySelector(`.swb[data-p="${b.dataset.p}"]`).focus();
+    el.querySelector(`.swb[data-p="${b.dataset.p}"]`).focus({ preventScroll: true });
   };
   const hd = el.querySelector(".wxr.hd .plot");
   sc.W = hd.clientWidth; sc.x = (t) => (t - t0) / (t1 - t0) * sc.W;
   hd.innerHTML = axisSVG(sc, ws[0].lat, ws[0].lon);
   for (const k of keys) fillWxRow(el.querySelector(`.wxr[data-k="${k}"]`), k, sc);
-  el.querySelector(".wxt").scrollLeft = left;
+  el.scrollTo(...at);                                       // a phone scrolls the graphs sideways and down: stay there
 }
 
 function daySegs(sc) {                                    // local days [start, end) inside the range
@@ -293,10 +292,10 @@ function fillWxRow(row, k, sc) {
   const d = S.live[k], w = d?.weather, plot = row.querySelector(".plot"), ok = w?.hourly?.length;
   const tot = ok ? snowTotal(w, sc.t0) : 0;
   row.querySelector(".inf").innerHTML = `<button class="rn" title="Open the map">${esc(shortName(k))}</button>` +
-    (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small class="muted">7 days</small></div>` : "");
+    (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small class="muted">in 7 days</small></div>` : "");
   row.querySelector(".rn").onclick = () => show(k);
   if (!ok) {
-    plot.innerHTML = `<div class="muted" style="padding:20px">${d?.errors?.weather ? "No forecast: " + esc(d.errors.weather) : "Loading…"}</div>`;
+    plot.innerHTML = `<div class="muted" style="padding:34px 12px 20px">${d?.errors?.weather ? "No forecast: " + esc(d.errors.weather) : "Loading…"}</div>`;
     return;
   }
   const { x, W } = sc, { H, TOP, BOT } = WX, dx = x(sc.t0 + HR) - x(sc.t0), bl = blocks(w, sc.t0);
@@ -316,7 +315,7 @@ function fillWxRow(row, k, sc) {
     if (b.in < 0.1) continue;
     const xa = Math.max(0, x(b.a)), xz = Math.min(W, x(b.z)), y = Math.min(BOT - 3, yS(b.in));
     g += `<rect x="${xa + 1}" y="${y}" width="${Math.max(2, xz - xa - 2)}" height="${BOT - y}" rx="2" class="snow"/>`;
-    labels.push({ x: (xa + xz) / 2, ys: [y - 4, y - 16], t: `${b.in.toFixed(1)}"`, c: "snow" });
+    labels.push({ x: (xa + xz) / 2, ys: [y - 4, ...(BOT - y > 15 ? [y + 12] : []), y - 16, y - 28], t: `${b.in.toFixed(1)}"`, c: "snow", must: true });
   }
   if (wxOn.wind) {                                         // band: lower edge = steady wind, upper edge = gusts
     const gust = (h) => yW(Math.max(h.gust_mph || 0, h.wind_mph));
@@ -326,7 +325,7 @@ function fillWxRow(row, k, sc) {
       .reduce((p, h) => ((h.gust_mph || 0) > (p?.gust_mph || 0) ? h : p), null)).filter((h) => h?.gust_mph >= 25);
     const kept = [];
     for (const m of peaks.sort((p, q) => q.gust_mph - p.gust_mph)) if (!kept.some((q) => Math.abs(q.cx - m.cx) < 50)) kept.push(m);
-    for (const m of kept) labels.push({ x: m.cx, ys: [gust(m) - 5, gust(m) + 14], t: `${m.gust_mph}`, c: "wind" });
+    for (const m of kept) labels.push({ x: m.cx, ys: [gust(m) - 5, gust(m) + 14, gust(m) - 17], t: `${m.gust_mph}`, c: "wind" });
   }
   if (wxOn.temp) {
     g += `<path d="${path((h) => yT(h.temp_f))}" class="temp"/>` +
@@ -335,14 +334,16 @@ function fillWxRow(row, k, sc) {
       const ph = hs.filter((h) => h.ms >= +new Date(p.start) && h.ms < +new Date(p.end));
       if (ph.length < 6) continue;
       const e = ph.reduce((m, h) => ((p.day ? h.temp_f > m.temp_f : h.temp_f < m.temp_f) ? h : m)), y = yT(e.temp_f);
-      labels.unshift({ x: e.cx, ys: p.day ? [y - 7, y + 16] : [y + 16, y - 7], t: `${e.temp_f}°`, c: "temp" });
+      labels.push({ x: e.cx, ys: p.day ? [y - 7, y + 16, y - 19] : [y + 16, y - 7, y + 28], t: `${e.temp_f}°`, c: "temp" });
     }
   }
-  // labels: temperature first, then snow and wind; each tries two places and is left out if both are taken (hover has every value)
-  const put = [];
-  for (const l of labels) {
-    const hw = l.t.length * 3.6 + 2, lx = Math.max(hw, Math.min(W - hw, l.x));
-    const y = l.ys.find((v) => v > 10 && v < BOT - 1 && !put.some((q) => Math.abs(q.x - lx) < q.hw + hw && Math.abs(q.y - v) < 12));
+  // labels: snow first (every bar gets its number), then temperature and wind; each takes the first free place.
+  // Temperature and wind are left out if all their places are taken (hover has every value).
+  const name = row.querySelector(".inf").getBoundingClientRect().width;
+  const put = [{ x: name / 2, y: 17, hw: name / 2 }], rank = { snow: 0, temp: 1, wind: 2 };
+  for (const l of labels.sort((p, q) => rank[p.c] - rank[q.c])) {
+    const hw = [...l.t].reduce((s, c) => s + (c >= "0" && c <= "9" ? 7 : c === "." ? 3.2 : 5.2), 0) / 2 + 1, lx = Math.max(hw, Math.min(W - hw, l.x));
+    const y = l.ys.find((v) => v > 10 && v < BOT - 1 && !put.some((q) => Math.abs(q.x - lx) < q.hw + hw && Math.abs(q.y - v) < 12)) ?? (l.must ? l.ys[0] : null);
     if (y == null) continue;
     put.push({ x: lx, y, hw });
     g += `<text x="${lx.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" class="l ${l.c}">${l.t}</text>`;
