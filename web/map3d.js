@@ -1117,6 +1117,6 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {} } 
     return true;
   }
   function setItems(items) { S.items = items || []; applyItems(); moved(); }
-  const itemsOnMap = () => new Set(shown.flatMap((f) => f.itemIdx));        // status items that have a drawn line
+  const itemsOnMap = (k) => (k === key ? new Set(shown.flatMap((f) => f.itemIdx)) : null);   // status items with a drawn line (null: map of k not loaded yet)
   return { load, setItems, selectItems, itemsOnMap, setHere, goHere, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
 }

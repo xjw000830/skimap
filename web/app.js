@@ -308,7 +308,7 @@ function renderWxLine(key) {
 
 function renderList() {
   const its = items(), q = S.q.trim().toLowerCase(), view = curView();
-  const drawn3d = view === "3d" ? M3?.itemsOnMap() : null, sel = new Set(selIdx(S.sel));
+  const drawn3d = view === "3d" ? M3?.itemsOnMap(S.cur) : null, sel = new Set(selIdx(S.sel));
   const onMap = (i) => (drawn3d ? drawn3d.has(i) : its[i].osm.length > 0);
   const shown = its.map((it, i) => ({ it, i }))
     .filter(({ it }) => (q || S.filter === "all" ? true : it.status === "open") && matches(it.name, q));
@@ -694,7 +694,7 @@ async function show(key, refresh = false) {
     await Promise.all([curView() === "topo" ? loadGeo(key) : null, refresh || !S.live[key]?.items ? loadLive(key, refresh) : null]);
   } catch (e) { $("#errors").innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; }
   if (S.cur !== key) return;
-  renderStats(key); renderWxLine(key); renderUpdated();
+  renderStats(key); renderWxLine(key); renderUpdated(); renderList();       // the list first: a map can take a while to load
   // 3D map when its data exist, else the topo map
   if (curView() === "3d") {
     M3 ||= (await import("./map3d.js")).createMap($("#m3d"), {
