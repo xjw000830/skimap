@@ -42,7 +42,7 @@ button { font: inherit; cursor: pointer; }
 .upd svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 #refresh.spin { opacity: .55; pointer-events: none; }
 #refresh.spin svg { animation: turn 1s linear infinite; } @keyframes turn { to { transform: rotate(360deg); } }
-#where, #towx, #tabs small { display: none; }               /* only on a phone */
+#tabs small, #refresh small { display: none; }              /* only on a phone */
 #errors:empty { display: none; }
 #errors { padding: 6px 18px 0; }
 #errors .err { padding: 6px 10px; border-radius: 8px; background: #fff4e5; color: #8a4b00; font-size: 12px; margin-bottom: 4px; }
@@ -163,6 +163,8 @@ main { flex: 1; min-height: 0; }
 .wxr .inf { position: sticky; left: 0; z-index: 1; width: max-content; height: 0; padding: 0 8px; display: flex; align-items: baseline; gap: 7px; white-space: nowrap; line-height: 22px; }
 .wxr .inf b { font-size: 14px; }
 .wxr .rn { border: 0; background: none; padding: 0; font-size: 14px; font-weight: 700; color: var(--ink); text-align: left; }
+.wxr .rn i { font-style: normal; color: var(--accent); margin-left: 4px; }
+.wxr .rn { position: relative; } .wxr .rn::after { content: ""; position: absolute; inset: -6px -8px -10px; }   /* easier to tap */
 .wxr .rn:hover { color: var(--accent); text-decoration: underline; }
 .wxs { cursor: crosshair; }
 .wxr.hd .night { fill: #dde5f3; }
@@ -201,24 +203,17 @@ main { flex: 1; min-height: 0; }
 @media (max-width: 700px) {
   body { height: 100dvh; touch-action: manipulation; background: var(--panel);
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  /* top bar: the place as a title (tap: list of the places), weather, refresh */
-  .top { position: relative; z-index: 1001; height: 56px; gap: 10px; padding: 0 10px 0 16px; }
-  .brand, #updated { display: none; }
-  #where { display: block; flex: 1; min-width: 0; border: 0; background: none; padding: 6px 0; text-align: left; color: var(--ink); }
-  #where b { display: flex; align-items: center; gap: 8px; font-size: 20px; line-height: 24px; font-weight: 700; letter-spacing: -.01em; }
-  #where b::after { content: ""; width: 7px; height: 7px; margin-top: -4px; border: solid var(--muted); border-width: 0 2.2px 2.2px 0; transform: rotate(45deg); transition: transform .2s; }
-  #where[aria-expanded="true"] b::after { transform: translateY(4px) rotate(225deg); }
-  #where small { display: block; font-size: 12px; line-height: 15px; color: var(--muted); }
-  #towx, #refresh { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: #eef2f7; color: var(--accent); }
-  .upd svg { width: 21px; height: 21px; stroke-width: 1.9; } #refresh span { display: none; }
-  #tabs { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--panel); border-top: 1px solid var(--line);
-    border-radius: 0 0 18px 18px; padding: 8px 8px 12px; box-shadow: 0 12px 24px #0f1f3a2e; }
-  #tabs.open { display: block; animation: drop .18s ease-out; } @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
-  #tabs button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 50px; padding: 0 14px; border-radius: 12px;
-    font-size: 17px; font-weight: 600; color: var(--ink); }
-  #tabs button small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); } #tabs button small b { color: var(--snow); font-weight: 650; }
-  #tabs button.on { font-weight: 700; }
-  #shade { position: fixed; inset: 0; z-index: 1000; background: #0f1f3a52; }
+  /* top bar: the places slide sideways under the fixed refresh button; a name cut at the edge shows that there are more */
+  .top { height: 58px; gap: 0; padding: 0; }
+  .brand, #updated, #refresh span { display: none; }
+  #tabs { align-self: stretch; gap: 0; padding: 0 22px 0 6px; scrollbar-width: none; overscroll-behavior-x: contain;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+  #tabs::-webkit-scrollbar { display: none; }
+  #tabs button { flex: none; padding: 2px 11px 0; border-radius: 0; border-bottom: 3px solid transparent; font-size: 16px; line-height: 20px; font-weight: 600; color: #4a5465; }
+  #tabs button small { display: block; font-size: 11.5px; line-height: 15px; font-weight: 500; color: var(--muted); }
+  #tabs button.on { background: none; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+  #refresh { flex-direction: column; justify-content: center; gap: 2px; min-width: 58px; height: 100%; padding: 0 6px; border: 0; border-radius: 0; }
+  #refresh svg { width: 20px; height: 20px; stroke-width: 2; } #refresh small { display: block; font-size: 10.5px; line-height: 13px; font-weight: 500; color: var(--muted); }
   #errors { padding: 4px 8px 0; }
 
   #resort { flex-direction: column; }

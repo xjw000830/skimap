@@ -291,7 +291,7 @@ function axisSVG(sc, lat, lon) {                          // day names, hours, n
 function fillWxRow(row, k, sc) {
   const d = S.live[k], w = d?.weather, plot = row.querySelector(".plot"), ok = w?.hourly?.length;
   const tot = ok ? snowTotal(w, sc.t0) : 0;
-  row.querySelector(".inf").innerHTML = `<button class="rn" title="Open the map">${esc(shortName(k))}</button>` +
+  row.querySelector(".inf").innerHTML = `<button class="rn" title="Open the map">${esc(shortName(k))}<i>›</i></button>` +
     (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small class="muted">in 7 days</small></div>` : "");
   row.querySelector(".rn").onclick = () => show(k);
   if (!ok) {
@@ -463,22 +463,19 @@ function initOffline() {
 }
 
 /* ================= view switching ================= */
-/* The places: a row of buttons on a wide screen. On a phone (style.css) the title #where shows the place, and a tap
-   on it opens the same buttons as a list, with the open lifts and the new snow of each resort */
+/* The places: one row of buttons. A phone shows the open lifts under each name; the row slides sideways there */
 function renderTabs() {
   const line = (k) => {
-    if (k === "weather") return "7 days, all resorts";
-    const lifts = (S.live[k]?.items || []).filter((i) => i.kind === "lift"), snow = S.live[k]?.summary?.new_24h_in;
-    return lifts.length ? `${lifts.filter((i) => i.status === "open").length}/${lifts.length} lifts${snow ? ` · <b>${snow}" new</b>` : ""}` : "";
+    if (k === "weather") return "7 days";
+    const lifts = (S.live[k]?.items || []).filter((i) => i.kind === "lift");
+    return lifts.length ? `${lifts.filter((i) => i.status === "open").length}/${lifts.length} lifts` : "&nbsp;";
   };
   const all = [["weather", "Weather"], ...Object.keys(S.resorts).map((k) => [k, shortName(k)])];
-  $("#tabs").innerHTML = all.map(([k, n]) => `<button data-k="${k}" class="${S.cur === k ? "on" : ""}">${esc(n)}<small>${line(k)}</small></button>`).join("");
-  $("#where b").textContent = S.cur === "weather" ? "Weather" : shortName(S.cur);
-  $("#towx").hidden = S.cur === "weather";
+  $("#tabs").innerHTML = all.map(([k, n]) => `<button data-k="${k}"${S.cur === k ? ' class="on" aria-current="page"' : ""}>${esc(n)}<small>${line(k)}</small></button>`).join("");
 }
-function openPlaces(on) {
-  $("#tabs").classList.toggle("open", on); $("#shade").hidden = !on; $("#where").setAttribute("aria-expanded", on);
-  if (on) for (const k of Object.keys(S.resorts)) if (!S.live[k]?.items) loadLive(k).then(() => { renderTabs(); return freshen(k); }).then((x) => x && renderTabs()).catch(() => {});
+function tabInView() {                                      // the chosen tab goes to the middle, so its neighbours can be seen
+  const row = $("#tabs"), b = row.querySelector(".on");
+  row.scrollTo({ left: b.offsetLeft - row.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: "smooth" });
 }
 
 function renderUpdated() {
@@ -486,7 +483,8 @@ function renderUpdated() {
   const ts = keys.map(stamp).filter(Boolean).sort((a, b) => new Date(a) - new Date(b));
   const age = ts.length ? (Date.now() - new Date(ts[0])) / HR : 0, clock = { hour: "numeric", minute: "2-digit" };
   renderTabs();
-  $("#where small").textContent = $("#updated").textContent = ts.length ? `Updated ${fmt(ts[0], age > 12 ? { weekday: "short", ...clock } : clock)}` : "Loading…";
+  const when = ts.length ? fmt(ts[0], age > 12 ? { weekday: "short", ...clock } : clock) : "";
+  $("#updated").textContent = when ? `Updated ${when}` : "Loading…"; $("#refresh small").textContent = when;
   const errs = keys.flatMap((k) => Object.entries(S.live[k]?.errors || {}).map(([p, e]) => `${S.resorts[k].name} ${p}: ${e}`));
   if (age > 3) errs.unshift(`These data are ${Math.round(age)} hours old. ${S.cur === "weather" ? "The forecast" : "Lifts and runs"} may have changed.`);
   $("#errors").innerHTML = errs.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join("");
@@ -505,10 +503,9 @@ function showPanel(on) {
 }
 
 async function show(key, refresh = false) {
-  openPlaces(false);
   S.cur = key; S.sel = null; S.q = ""; $("#q").value = ""; showInfo(null);
   localStorage.setItem("skiprep.cur", key);
-  renderTabs();
+  renderTabs(); tabInView();
   const wx = key === "weather";
   $("#weather").hidden = !wx; $("#resort").hidden = wx;
   if (wx) {
@@ -553,9 +550,6 @@ async function refresh() {
 async function start() {
   S.resorts = await getJSON("api/resorts.json");
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); });
-  $("#where").onclick = () => openPlaces(!$("#tabs").classList.contains("open"));
-  $("#shade").onclick = () => openPlaces(false);
-  $("#towx").onclick = () => show("weather");
   $("#refresh").addEventListener("click", refresh);
   $("#info").addEventListener("click", (e) => { if (e.target.closest(".x")) select(null); });
   $("#listSeg").addEventListener("click", (e) => {
@@ -578,7 +572,7 @@ async function start() {
       if ((e.key === "l" || e.key === "L") && !e.metaKey && !e.ctrlKey) showPanel($("#panel").hidden);
     }
     if (e.key === "r" || e.key === "R") refresh();
-    if (e.key === "Escape") { openPlaces(false); select(null); }
+    if (e.key === "Escape") select(null);
   });
   $("#side").onclick = () => showPanel($("#panel").hidden);
   const firstPanel = () => showPanel(!small() && localStorage.getItem("skiprep.panel") !== "0");
@@ -594,6 +588,7 @@ async function start() {
   let resizeT = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.cur === "weather") renderWeatherTab(); }, 150); });
   await show(last && (last === "weather" || S.resorts[last]) ? last : "weather");
+  for (const k of Object.keys(S.resorts)) if (!S.live[k]?.items) loadLive(k).then(renderTabs).catch(() => {});       // lifts under the other names
   initOffline();                                            // after the first view, so that saving does not slow it
 }
 start();
