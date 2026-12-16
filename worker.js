@@ -1,10 +1,11 @@
 /* Small server at Cloudflare (settings: wrangler.jsonc). Cloudflare serves the files of the page by itself; this program
- * answers only three kinds of address:
+ * answers only four kinds of address:
  *   now/<resort>     the newest status and weather of one resort in one small answer, so that a phone does not have to ask
  *                    4 sources itself. It is read with the page's own program web/direct.js, from the same sources.
  *   relay/<resort>   Eldora, Copper, Aspen Snowmass and Loveland do not answer web pages of others: their lifts, runs and
  *                    snow reports (Loveland: its public report page), passed on unchanged.
- *   count            counts a visit (web/count.js). It only takes: the numbers are read in the Cloudflare dashboard.
+ *   count            counts a visit (web/count.js). It only takes.
+ *   numbers          the visitor numbers, only for the owner: the question must bring the secret key STATS_KEY, else "Not found".
  * An answer is kept for 2 minutes, so many visitors still mean few questions to the sources. When this server or a
  * source fails, the page asks the sources itself, and else shows its last data with their age. */
 import "./web/direct.js";                                              // -> globalThis.Direct
@@ -66,10 +67,24 @@ async function count(request, env) {
   return new Response(null, { status: 204 });
 }
 
+/* The owner's own page (a file on the owner's computer) sends the key in the body, so it is in no address and no log. The key is a
+ * secret in the Cloudflare settings of this server; without one there, nobody gets an answer. */
+async function numbers(request, env) {
+  const open = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };       // a file has no address of its own; the key is the lock
+  const hash = async (t) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).join();
+  const key = env.STATS_KEY || "", given = (await request.text()).slice(0, 200);
+  if (key.length < 20 || await hash(given) !== await hash(key)) return new Response("Not found", { status: 404, headers: open });
+  const all = (table) => env.VISITS.prepare(`SELECT * FROM ${table} ORDER BY period DESC LIMIT 400`).all().then((r) => r.results, (e) => { if (/no such table/.test(e.message)) return []; throw e; });
+  const [days, weeks, total] = await Promise.all([all("days"), all("weeks"), all("total")]);
+  return Response.json({ today: new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), days, weeks, total: total[0] || null }, { headers: open });
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === "POST" && new URL(request.url).pathname === "/count")
       return count(request, env).catch((e) => { console.error("count", e.message); return new Response("Not counted", { status: 503 }); });
+    if (request.method === "POST" && new URL(request.url).pathname === "/numbers")
+      return numbers(request, env).catch((e) => { console.error("numbers", e.message); return new Response("Failed", { status: 503, headers: { "Access-Control-Allow-Origin": "*" } }); });
     const [, kind, key] = new URL(request.url).pathname.match(/^\/(relay|now)\/([a-z]+)$/) || [];
     try {
       const text = request.method !== "GET" ? null : kind === "now" ? await now(key, request, env, ctx) : kind ? await relay(key) : null;

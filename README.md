@@ -61,8 +61,8 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 
 ## Visitor numbers
 
-`web/count.js` counts visits; the page shows nothing of it, and no web address gives the numbers out. Only the owner reads them:
-Cloudflare dashboard › Storage & databases › D1 › `visits` › tables `days`, `weeks`, `total`. Days and weeks (Monday to Sunday) follow Denver time.
+`web/count.js` counts visits; the page shows nothing of it. Only the owner reads the numbers: `worker.js` gives them out only for
+the key `STATS_KEY` (a secret in the Cloudflare settings of the server), or in the Cloudflare dashboard › Storage & databases › D1 › `visits` › tables `days`, `weeks`, `total`. Days and weeks (Monday to Sunday) follow Denver time.
 
 | Column | Meaning |
 |---|---|

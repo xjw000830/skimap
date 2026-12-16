@@ -5,7 +5,7 @@ let now; const RealDate = Date;
 class FakeDate extends RealDate { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } }
 globalThis.Date = FakeDate;
 const worker = (await import(new URL("worker.js", root))).default, db = new DatabaseSync(":memory:");
-const VISITS = { prepare: (q) => ({ q, v: [], bind(...v) { return { q, v }; } }), batch: async (all) => { for (const { q, v } of all) db.prepare(q).run(...v); } };
+const VISITS = { prepare: (q) => ({ q, v: [], bind(...v) { return { q, v }; }, all: async () => ({ results: db.prepare(q).all() }) }), batch: async (all) => { for (const { q, v } of all) db.prepare(q).run(...v); } };
 const post = (body, origin = HOME, method = "POST") => worker.fetch(new Request(HOME + "/count", { method, headers: { Origin: origin }, ...(method === "POST" && { body }) }), { VISITS }, {});
 const tick = () => new Promise((r) => setTimeout(r, 15));
 function device({ app = false, before = false, signal = true } = {}) {
@@ -38,3 +38,8 @@ is("all time: 4 devices, 2 came back", "total", "all time", "4 2 2 1 4 9");
 for (const o of [{ host: "localhost" }, { bot: true }]) { const d = device(); await d.open("2026-12-21T18:00Z", o); assert.equal(d.sent, 0); } console.log("ok: test computers and programs are not counted");
 assert.equal((await post('{"visit":true}', "https://other.example")).status, 404); assert.equal((await post("x")).status, 400); assert.equal((await post('{"visit":"1; DROP"}')).status, 400);
 assert.equal((await post("", HOME, "GET")).status, 404); is("wrong questions change nothing, and nobody can read the numbers", "total", "all time", "4 2 2 1 4 9");
+
+const ask = (body, env) => worker.fetch(new Request(HOME + "/numbers", { method: "POST", body }), { VISITS, ...env }, {}), KEY = "k".repeat(32);
+for (const [body, env] of [["", {}], [KEY, {}], ["", { STATS_KEY: "" }], ["short", { STATS_KEY: "short" }], [KEY + "x", { STATS_KEY: KEY }]]) assert.equal((await ask(body, env)).status, 404);
+const got = await (await ask(KEY, { STATS_KEY: KEY })).json(); assert.equal(got.days.length, 3); assert.equal(got.days[0].period, "2026-12-21"); assert.equal(got.total.people, 4);
+console.log("ok: the numbers come only with the right key");
