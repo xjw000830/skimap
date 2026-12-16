@@ -714,15 +714,22 @@ function renderUpdated() {
 
 /* the right column (numbers, weather, run list) can be hidden so the map gets the full width.
    On an upright phone it is a sheet that lies over the map; the map itself never moves. It stands at one of three places: "low" (grip
-   and numbers), "half", "full" (only here the list scrolls). It is low at the start, and again when a run is chosen, so the run can be seen */
+   and numbers), "half", "full"; at half and full the list scrolls. It is low at the start, and again when a run is chosen, so the run can be seen */
 const SMALL = matchMedia("(max-width: 700px), (max-height: 500px)"), small = () => SMALL.matches;
 const UPRIGHT = matchMedia("(max-width: 700px)"), sheet = () => UPRIGHT.matches;
 const listOpen = () => (sheet() ? $("#panel").dataset.at !== "low" : !$("#panel").hidden);
 function putSheet(at) {                                     // the places themselves are in style.css; the sheet glides there
   const p = $("#panel");
   p.hidden = false; p.dataset.at = at; p.classList.remove("drag"); p.style.transform = "";
-  if (at !== "full") { $("#list").scrollTop = 0; $("#q").blur(); }
+  if (at === "low") $("#list").scrollTop = 0;
+  if (at !== "full") $("#q").blur();
+  clearTimeout(fitT); if (at === "half" && $("#list").clientHeight > p.offsetHeight * .5) fitT = setTimeout(fitList, 330); else fitList();      // from the top: only after the glide, so no gap shows below
   $("#grip").setAttribute("aria-expanded", at !== "low");
+}
+/* At half the lower part of the sheet is below the screen. The list must end at the edge of the screen, else its last rows could not be reached */
+let fitT = 0;
+function fitList(half = $("#panel").dataset.at === "half") {
+  const p = $("#panel"); p.style.paddingBottom = half && sheet() ? `${p.offsetHeight * .46 - $("#offline").offsetHeight}px` : "";
 }
 function dragSheet() {                                      // the sheet follows the finger; let go: it glides to the nearest place, or on in the direction of a quick push
   const p = $("#panel"), list = $("#list"), places = () => {
@@ -738,11 +745,11 @@ function dragSheet() {                                      // the sheet follows
     if (!d) return;
     const t = e.touches[0], dy = t.clientY - d.y;
     if (!d.on) {
-      const scrolls = p.dataset.at === "full" && d.inList && (dy < 0 || list.scrollTop > 0);      // the finger moves the list, not the sheet
+      const scrolls = p.dataset.at !== "low" && d.inList && (dy < 0 ? p.dataset.at === "full" || list.scrollHeight > list.clientHeight + 1 : list.scrollTop > 0);      // the finger moves the list, not the sheet
       if (dy && !scrolls && e.cancelable) e.preventDefault();
       if (Math.hypot(dy, t.clientX - d.x) < 6) return;
       if (scrolls || Math.abs(t.clientX - d.x) > Math.abs(dy)) { d = null; return; }
-      d.on = true; d.y = t.clientY; p.classList.add("drag");
+      d.on = true; d.y = t.clientY; p.classList.add("drag"); clearTimeout(fitT); fitList(false);
     }
     if (e.cancelable) e.preventDefault();
     const want = d.from + t.clientY - d.y;
@@ -898,7 +905,7 @@ async function start() {
   });
   const last = localStorage.getItem("skiprep.cur");
   let resizeT = 0;
-  window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.cur === "weather") renderWeatherTab(); }, 150); });
+  window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { fitList(); if (S.cur === "weather") renderWeatherTab(); }, 150); });
   // what this device saved last time is on the screen at once; newer data follow
   if (!SERVER) await Promise.all(Object.keys(S.resorts).map(async (k) => { const d = await savedLive(k); if (d?.items) { d.wx_fetched ||= d.fetched; S.live[k] = d; } }));
   await show(Object.hasOwn(S.resorts, go ?? "") ? go : !read(asked).length && last && mine().includes(last) ? last : "weather");       // the link first, then the last page

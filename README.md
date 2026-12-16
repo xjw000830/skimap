@@ -228,7 +228,7 @@ Notes:
   while the page stays still (anywhere else it scrolls), at the edge of the screen the graphs scroll on; the next tap anywhere closes it. With a mouse:
   point to read an hour, click for the forecast text.
 - Phone list: a sheet over the map. Its low part (grip, lifts and runs open, new snow, base) is always visible; pull it up to half or
-  full height, push it down, or tap the grip. Only at full height the list scrolls. The map does not move while the sheet does.
+  full height, push it down, or tap the grip. At half and full height the list scrolls; the grip and the rows above the list move the sheet. The map does not move while the sheet does.
 - Parking lots: grey with a dark edge and white rows of cars; a blue "P" sign with the OSM name when zoomed in.
 - Copper's Upper/Lower Enchanted Forest follow the painted map (one above the other between Hallelujah Ridge and
   Wheeler Creek), not OSM: the "region" placement in data/trace_spec.json.

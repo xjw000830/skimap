@@ -265,8 +265,11 @@ main { flex: 1; min-height: 0; }
 
 /* ---------- phone: the map fills the screen, the list is a sheet under it ---------- */
 @media (max-width: 700px) {
-  html { background: var(--bar); }      /* iPhone: the same colour behind the clock */
-  body { height: 100dvh; touch-action: manipulation; background: linear-gradient(var(--bar) 50%, var(--panel) 50%) var(--bar);
+  /* Safari colours its bars like the page: the bottom one like html and body, the one behind the clock like a sticky row at the top
+     edge. (Older iPhones: theme-color in index.html.) On the home screen there are no bars; there html and body are behind the clock */
+  html { --edge-low: var(--raised); background: var(--edge-low); } html:has(#weather:not([hidden])) { --edge-low: var(--panel); }
+  .top { position: sticky; top: 0; z-index: 960; background: var(--bar); } .top::before { grid-area: 2 / 1 / 3 / 3; background: var(--panel); }
+  body { height: 100dvh; touch-action: manipulation; background: linear-gradient(var(--bar) 50%, var(--panel) 50%) var(--edge-low);
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
     --foot: env(safe-area-inset-bottom, 0px); }      /* height of the iPhone's own line at the bottom: graphs and map go under it, buttons stay above it */
   main, #errors { background: var(--panel); } main { overflow: clip; }      /* the sheet reaches below the screen: nothing may scroll the page down to it */
@@ -299,7 +302,8 @@ main { flex: 1; min-height: 0; }
   .panel .card { border: 0; border-radius: 0; box-shadow: none; background: none; padding: 0 14px; }
   #stats { min-height: 43px; } #stats > .muted { padding: 0 2px; } .stats { margin-bottom: 12px; }
   .card.grow { flex: 1; height: auto; min-height: 0; padding-top: 6px !important; }
-  #list { overflow: hidden; } .panel[data-at="full"] #list { overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
+  .panel[data-at="half"] #list { padding-bottom: calc(var(--foot) + 10px); }
+  #list { overflow: hidden; } .panel:not([data-at="low"]) #list { overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
   #offline { flex: none; padding: 6px 0 calc(8px + var(--foot) * .7); }
   .panel[data-at="low"]:not(.drag) :is(#stats > .muted, .grow, #offline) { opacity: 0; } .panel :is(#stats > .muted, .grow, #offline) { transition: opacity .2s; }      /* only the numbers while it is low */
   .row { padding: 10px 8px; font-size: 15px; }
@@ -317,6 +321,7 @@ main { flex: 1; min-height: 0; }
   .wxr .det, .own, .wxr .inf { position: sticky; left: 0; width: calc(100vw - 22px); } .wxr .inf { grid-template-columns: 1fr 87px 102px; }
 }
 @media (max-width: 860px) { .wxhead .swb em { display: none; } .wxhead .swb, .wxhead .rf { white-space: nowrap; } }
+@media (max-width: 700px) and (display-mode: standalone) { html, body { background-color: var(--bar); } }
 /* small phones: smaller logo */
 @media (max-width: 380px) { #pass button { width: 50px; } }
 @media (max-width: 350px) { #pass button { width: 45px; } #pass { gap: 4px; } .brand { font-size: 28px; } .wxhead .swb { font-size: 12px; gap: 4px; }
