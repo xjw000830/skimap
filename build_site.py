@@ -49,7 +49,7 @@ def look_like_test(out):
     for f in (server.ROOT / "test_look").iterdir():
         shutil.copy(f, out / f.name)
     for name, pairs in {
-        "index.html": [('app-title" content="We Skiing"', 'app-title" content="Ski TEST"'), ("<title>", "<title>TEST · "),
+        "index.html": [('app-title" content="We Skiing"', 'app-title" content="Ski TEST"'), ("<title>", "<title>TEST · "), ('"icon-180.png?v=2"', '"icon-180.png?v=test2"'),
                        ('<svg class="sign"><use href="#sign"/></svg>', '<img src="icon-180.png" alt="" style="height:1em;border-radius:.2em">')],
         "app.js": [("<b>We Skiing</b>", "<b>Ski TEST</b>")],
         "manifest.json": [('"name": "We Skiing"', '"name": "Ski TEST"'), ('"short_name": "We Skiing"', '"short_name": "Ski TEST"')],
