@@ -8,6 +8,7 @@
   --green: #1fa463;
   --blue: #1f6fe5;
   --black: #111827;
+  --run-k: #111827; --sign-edge: transparent;      /* logo: black board, edge */
   --park: #f2780c;
   --lift: #d0213a;
   --closed: #a3acb9;
@@ -25,7 +26,7 @@
 }
 /* night version: follows the setting of the phone or computer. The mountain itself keeps its daylight colours, so its names do too */
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #10151d; --panel: #18202b; --ink: #e8edf4; --muted: #9aa7b8; --line: #2a3441; --accent: #82b6ff; --lift: #f0435c; --closed: #7d8897; --snow: #74b8ff;
+  :root { --bg: #10151d; --panel: #18202b; --ink: #e8edf4; --muted: #9aa7b8; --line: #2a3441; --accent: #82b6ff; --lift: #f0435c; --closed: #7d8897; --snow: #74b8ff; --run-k: #05070b; --sign-edge: #fff;
     --ink2: #c3ccd8; --soft: #253040; --hover: #212b38; --raised: #222c39; --glass: #18202bf2; --edge: #3b4757; --grid: #465365;
     --on: #22395a; --sel: #4d431a; --mark: #7a6410; --dim: #8492a4; --head: #1c2531; --night: #2b3a55; --halo: #18202b; --sky: linear-gradient(#0f1622, #1a2433 45%);
     --warn-bg: #3d2c14; --warn: #ffc98a; --open-bg: #123b28; --open: #7fe0ab; --hold-bg: #43360f; --hold: #ffd772;
@@ -43,7 +44,9 @@ button { font: inherit; cursor: pointer; }
   height: 54px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 18px;
   background: var(--panel); border-bottom: 1px solid var(--line);
 }
-.brand { font-size: 16px; white-space: nowrap; }
+/* logo: the sign reaches from the top of the W to the base line of "Skiing"; its white edge is for dark only (there the edge counts too) */
+.brand { flex: none; display: flex; align-items: center; gap: .18em; font-size: 36px; }
+.brand svg { display: block; height: 1em; } .brand .sign { height: .8276em; margin-bottom: .065em; aspect-ratio: 107 / 62; overflow: visible; } .brand .name { aspect-ratio: 5123 / 2036; }
 #tabs { display: flex; gap: 2px; flex: 1; overflow-x: auto; }
 #tabs button {
   border: 0; background: none; color: var(--muted); padding: 8px 12px; border-radius: 8px; font-weight: 500; white-space: nowrap;
@@ -73,12 +76,15 @@ main { flex: 1; min-height: 0; }
 #resort { height: 100%; display: flex; }
 
 /* all 10 places on a computer: the bar is full, so the less important words make room */
-@media (min-width: 701px) and (max-width: 1560px) {
+@media (min-width: 701px) and (max-width: 1690px) {
   .top:has([data-p="all"][aria-pressed="true"]) { gap: 12px; padding: 0 12px;
-    .brand b, #pass span, #updated { display: none; }
+    #pass span, #updated { display: none; }
     #tabs { gap: 0; } #tabs button { padding: 8px; } #tabs button[data-first] { margin-left: 9px; } #tabs button[data-first]::before { left: -5px; }
     #refresh { padding: 4px 9px; flex-wrap: wrap; max-width: 96px; column-gap: 5px; row-gap: 0; justify-content: center; line-height: 1.2; } #refresh small { display: block; font-weight: 500; font-size: 10.5px; color: var(--muted); }
   }
+}
+@media (min-width: 701px) and (max-width: 1380px) {
+  .top:has([data-p="all"][aria-pressed="true"]) { #pass button { padding: 5px 8px; } #tabs button { padding: 8px 5px; } }
 }
 
 /* ---------- map ---------- */
@@ -172,7 +178,6 @@ main { flex: 1; min-height: 0; }
 /* ---------- weather tab ---------- */
 #weather { height: 100%; overflow: auto; padding: 14px 20px 24px; }
 .wxhead { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; margin-bottom: 10px; }
-.wxhead h2 { margin: 0; font-size: 20px; }
 .wxhead > span { font-size: 12.5px; }
 .sws { display: flex; gap: 6px; flex-wrap: wrap; }
 .swb { display: flex; align-items: center; gap: 7px; border: 1px solid var(--edge); background: var(--raised); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; color: var(--ink); }
@@ -241,10 +246,11 @@ main { flex: 1; min-height: 0; }
   /* top bar: the places slide sideways under the fixed refresh button; a name cut at the edge shows that there are more */
   /* two rows: pass, then places; the refresh button stands beside both */
   .top { height: 88px; gap: 0; padding: 0; display: grid; grid-template: 36px 1fr / minmax(0, 1fr) auto; }
-  #pass { background: none; padding: 4px 6px 0 8px; gap: 5px; } #pass span { padding: 0 3px 0 4px; font-size: 13px; }
+  #pass { grid-area: 1 / 1; background: none; padding: 4px 2px 0 146px; gap: 4px; }
   #pass button { flex: 1; max-width: 84px; padding: 5px 4px; border-radius: 999px; background: var(--soft); font-size: 14px; line-height: 20px; }
   .upd { grid-area: 1 / 2 / 3 / 3; }
-  .brand, #updated, #refresh span { display: none; }
+  .brand { grid-area: 1 / 1; align-self: start; padding: 5px 0 0 11px; font-size: 31px; }
+  #pass span, #updated, #refresh span { display: none; }
   #tabs { grid-area: 2 / 1; align-self: stretch; gap: 0; padding: 0 22px 0 6px; scrollbar-width: none; overscroll-behavior-x: contain;
     mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
   #tabs::-webkit-scrollbar { display: none; }
@@ -271,15 +277,19 @@ main { flex: 1; min-height: 0; }
   .info { bottom: 54px; width: calc(100% - 20px); max-width: none; } .info .x { font-size: 24px; padding: 4px 8px; top: 0; right: 0; }
 
   #weather { padding: 10px; }
-  .wxhead h2 { flex-basis: 100%; } .swb { padding: 7px 11px; } .swb small { display: none; }
+  .swb { padding: 7px 11px; } .swb small { display: none; }
   /* #weather scrolls both ways, so the date row can stay at the top and the names at the left */
   #weather { overscroll-behavior: contain; } .wxhead { position: sticky; left: 0; width: calc(100vw - 20px); }
   .wxt { width: 860px; min-width: 0; } .wxr.hd { top: -10px; }
   .wxr .det { position: sticky; left: 0; width: calc(100vw - 22px); }
 }
+/* small phones: smaller logo, then the sign alone */
+@media (max-width: 370px) { .brand { font-size: 26px; padding-top: 7px; } #pass { padding-left: 125px; } }
+@media (max-width: 345px) { .brand { font-size: 31px; padding-top: 5px; } .brand .name { display: none; } #pass { padding-left: 64px; } }
 
 /* ---------- night version: single parts (the colours are at the top) ---------- */
 @media (prefers-color-scheme: dark) {
+  .brand .sign { transform: scale(.923); }
   .g.mid { color: #ff9a5c; } .g.hi { color: #ff7b7b; }
   /* black signs get a white edge */
   .ln.black, .sym.black, .sym.blueblack { outline: 1.5px solid #dfe5ee; }

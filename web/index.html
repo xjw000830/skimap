@@ -13,18 +13,25 @@
 <title>Where We Skiing · Colorado</title>
 <meta name="description" content="Lifts, runs and snow for 10 Colorado ski resorts: live status, 7-day weather and 3D maps. Choose your pass: Ikon or Epic.">
 <!-- what a chat shows for a shared link -->
-<meta property="og:title" content="Where We Skiing?"><meta property="og:type" content="website"><meta property="og:url" content="https://whereweskiing.com/">
+<meta property="og:title" content="Where We Skiing"><meta property="og:type" content="website"><meta property="og:url" content="https://whereweskiing.com/">
 <meta property="og:description" content="Lifts, runs and snow for 10 Colorado ski resorts: live status, 7-day weather and 3D maps. Choose your pass: Ikon or Epic.">
-<meta property="og:image" content="https://whereweskiing.com/icon-512.png">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛷</text></svg>">
+<meta property="og:image" content="https://whereweskiing.com/share.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Where We Skiing: a road sign with a green, a blue and a black board">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
 { "imports": { "three": "./lib/three-0.160.0/three.module.min.js", "three/addons/": "./lib/three-0.160.0/" } }
 </script>
 </head>
 <body>
+<!-- logo: road sign and name; the name is drawn as shapes, so no font is loaded (letters: Anybody, SIL Open Font License) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="sign" viewBox="-45 -31 107 62" overflow="visible"><g stroke-width="4" stroke-linejoin="round"><path d="M12.3 -29L46 -29L60 -16.6L46 -4.3L5.5 -4.3ZM3.1 4.3L46 4.3L60 16.6L46 29L-3.7 29ZM3.7 -29L-20.5 -29L-43 0L-20.5 29L-12.3 29ZM3.7 -29L12.3 -29L-3.7 29L-12.3 29Z" style="fill:var(--sign-edge);stroke:var(--sign-edge)" stroke-width="9.2"/><path d="M3.7 -29L-20.5 -29L-43 0L-20.5 29L-12.3 29Z" fill="#1f6fe5" stroke="#1f6fe5"/><path d="M12.3 -29L46 -29L60 -16.6L46 -4.3L5.5 -4.3Z" fill="#1fa463" stroke="#1fa463"/><path d="M3.1 4.3L46 4.3L60 16.6L46 29L-3.7 29Z" style="fill:var(--run-k);stroke:var(--run-k)"/></g></symbol>
+  <symbol id="name" viewBox="0 115 5123 2036"><path d="M101 900H396L466 358H468L539 900H833L938 225H730L673 760H672L590 225H344L263 760H261L207 225H0ZM973 900H1166V115H973ZM1328 900H1520V584Q1520 461 1484 381Q1447 301 1333 301Q1215 301 1142 377Q1069 454 1069 538L1163 571Q1163 507 1190 470Q1217 433 1257 433Q1294 433 1311 463Q1328 493 1328 592ZM1861 905V781Q1812 781 1784 748Q1755 717 1755 603Q1755 489 1783 457Q1812 424 1859 424Q1906 424 1932 453Q1949 477 1954 544H1738V660H2145Q2148 634 2148 602Q2148 467 2094 383Q2039 299 1858 299Q1682 299 1625 382Q1567 464 1567 602Q1567 738 1625 822Q1681 905 1861 905ZM1861 781V905Q1953 905 2003 888Q2053 871 2087 836Q2122 802 2131 737L1956 697Q1946 725 1936 745Q1925 765 1908 773Q1890 781 1861 781ZM2543 605H2735Q2735 451 2700 376Q2665 301 2546 301Q2443 301 2377 355Q2311 410 2311 501L2384 536Q2384 496 2407 464Q2431 433 2470 433Q2505 433 2524 462Q2543 491 2543 605ZM2193 900H2385V399L2340 306H2193ZM3070 905V781Q3021 781 2992 748Q2963 717 2963 603Q2963 489 2992 457Q3020 424 3067 424Q3115 424 3140 453Q3157 477 3163 544H2946V660H3354Q3357 634 3357 602Q3357 467 3303 383Q3248 299 3067 299Q2890 299 2833 382Q2776 464 2776 602Q2776 738 2833 822Q2890 905 3070 905ZM3070 781V905Q3162 905 3212 888Q3262 871 3296 836Q3330 802 3340 737L3164 697Q3155 725 3145 745Q3134 765 3116 773Q3099 781 3070 781ZM3694 900H3988L4059 358H4061L4131 900H4425L4531 225H4322L4266 760H4264L4183 225H3937L3856 760H3854L3800 225H3593ZM4835 905V781Q4787 781 4758 748Q4729 717 4729 603Q4729 489 4758 457Q4786 424 4833 424Q4881 424 4906 453Q4923 477 4929 544H4712V660H5120Q5123 634 5123 602Q5123 467 5069 383Q5014 299 4833 299Q4656 299 4599 382Q4542 464 4542 602Q4542 738 4599 822Q4656 905 4835 905ZM4835 781V905Q4928 905 4978 888Q5027 871 5062 836Q5096 802 5106 737L4930 697Q4921 725 4911 745Q4900 765 4882 773Q4865 781 4835 781ZM1367 1215C897 1173 124 1182 124 1390C124 1531 475 1556 694 1598C849 1622 979 1643 967 1689C934 1772 507 1814 0 1889L0 1914C723 1959 1336 1905 1340 1697C1342 1539 1095 1494 812 1448C642 1423 478 1410 478 1373C478 1298 1034 1265 1367 1240ZM1871 1646 2080 1910H2347L2034 1527ZM1480 1910H1725V1759L1881 1647L2033 1537L2332 1324H2022L1725 1531V1125H1480ZM2539 1304L2717 1616L2539 1928L2362 1616ZM2929 1304L3107 1616L2929 1928L2752 1616ZM3206 1910H3453V1430L3401 1324H3206ZM3823 1910H4070V1617Q4070 1458 3981 1388Q3891 1318 3740 1318Q3550 1318 3435 1427Q3320 1536 3320 1602L3439 1678Q3439 1595 3506 1537Q3572 1479 3659 1479Q3739 1479 3781 1515Q3823 1552 3823 1636ZM4651 2151Q4793 2151 4886 2122Q4979 2093 5051 2023Q5123 1954 5123 1836V1324H4944L4875 1469V1877Q4875 1945 4816 1976Q4756 2008 4664 2008Q4610 2008 4565 1998Q4520 1989 4493 1970Q4466 1952 4460 1926H4218Q4242 2047 4370 2099Q4499 2151 4651 2151ZM4580 1915Q4747 1915 4863 1852Q4978 1789 4978 1754L4875 1642Q4875 1680 4806 1717Q4737 1755 4651 1755Q4555 1755 4501 1718Q4447 1681 4447 1617Q4447 1552 4501 1516Q4555 1479 4651 1479Q4737 1479 4806 1516Q4875 1553 4875 1590L4977 1480Q4977 1445 4860 1382Q4743 1319 4576 1319Q4415 1319 4305 1390Q4195 1461 4195 1615Q4195 1770 4307 1842Q4420 1915 4580 1915Z" fill="currentColor"/><circle cx="2539" cy="1170" r="100" fill="#1fa463"/><path d="M2837 1078h184v184h-184z" fill="#1f6fe5"/></symbol>
+</svg>
 <header class="top">
-  <div class="brand">⛷ <b>Where We Skiing</b></div>
+  <div class="brand" role="img" aria-label="Where We Skiing"><svg class="sign"><use href="#sign"/></svg><svg class="name"><use href="#name"/></svg></div>
   <div id="pass" role="group" aria-label="Season pass"></div>
   <nav id="tabs"></nav>
   <div class="upd">
