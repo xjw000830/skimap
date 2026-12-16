@@ -252,7 +252,10 @@ const WX = { H: 118, TOP: 15, BOT: 112 };      // TOP: room for a number above t
 const WX_PARTS = [["snow", "Snow", "in per 6 h"], ["temp", "Temp<em>erature</em>", unit], ["wind", "Wind<em> to gusts</em>", "mph"], ["sky", "Clouds", "%"]];
 const wxOn = Object.assign({ snow: true, temp: true, wind: true, sky: true }, JSON.parse(localStorage.getItem("skiprep.wx") || "{}"));
 
+let touch = false;                                         // was the last press a finger? Kept for the whole page: the graphs are drawn again now and then
+document.addEventListener("pointerdown", (e) => { touch = e.pointerType !== "mouse"; }, true);
 function renderWeatherTab() {
+  if (S.slide) { S.later = true; return; }                 // a finger holds the line: draw when it lets go
   const el = $("#weather"), at = [el.scrollLeft, el.scrollTop], keys = mine();
   const ws = keys.map((k) => S.live[k]?.weather).filter((w) => w?.hourly?.length);
   if (!ws.length) { el.innerHTML = `<div class="muted">${keys.length ? "Loading…" : "All passes are off. Switch one on at the top."}</div>`; return; }
@@ -284,10 +287,16 @@ function renderWeatherTab() {
   el.scrollTo(...at);                                       // a phone scrolls the graphs sideways and down: stay there
 }
 
+/* The text of weather.gov gives temperatures without a unit ("a high near 28. Wind chill values as low as -5."). In each sentence, the
+   numbers after a temperature word get °F, or are changed to °C; numbers with their own unit (mph, %, 5pm) stay. Inches become ", as in the rest of the page: "1 to 3 inches" = 1 to 3" */
+const withUnits = (text) => text.replace(/\b(?:high|low|temperatures?|wind chill|heat index)\b[^.]*/gi, (part) =>
+  part.replace(/(^|[^\d.:-])(-?\d+)(?![\d:]|\s?(?:mph|%|percent|inch|feet|ft|am\b|pm\b))/g, (_, before, n) => before + deg(+n) + (celsius ? "C" : "F")))
+  .replace(/\b(?:a )?half (?:an |a )?inch\b/gi, '0.5"').replace(/\b(?:one|an) inch\b/gi, '1"').replace(/(\d) ?inch(?:es)?\b/gi, '$1"');
 let wxScale = null;
 function wxRow(k) {                                        // only this resort has new data: draw its graph again, with the scale of the others
   const row = $(`#weather .wxr[data-k="${k}"]`);
   if (S.cur !== "weather") return;
+  if (S.slide) { S.later = true; return; }
   if (row && wxScale) fillWxRow(row, k, wxScale); else renderWeatherTab();
 }
 /* The details of one hour, under its graph: { k: resort, ms: hour, touch }. A finger gets the numbers and the forecast text, and
@@ -398,11 +407,11 @@ function fillWxRow(row, k, sc) {
     if (b) { blk.setAttribute("x", xa); blk.setAttribute("width", Math.min(W, x(b.z)) - xa); }
   };
   const head = (h) => `<b>${fmt(h.ms, { weekday: "short", hour: "numeric" })}</b> · ${esc(h.short || skyWord(h.sky))}`;
-  const parts = (h) => { const b = snowAt(h); return [["temp", `${deg(h.temp_f).slice(0, -1)}${unit()}, feels ${deg(h.feel_f ?? h.temp_f)}`], ["wind", `${h.wind_mph} mph ${h.dir}${h.gust_mph ? `, gusts ${h.gust_mph} mph` : ""}`],
-    ["sky", h.sky != null ? `${h.sky}% clouds` : "no cloud data"], ...(b ? [["snow", `${b.in.toFixed(1)}" total, ${hm(b.a)}–${hm(b.z)}`]] : [])]; };
-  /* A finger: the first tap opens the line; then it follows a finger that slides sideways anywhere on this graph (touch-action in
-     style.css keeps the page still), and near the edge of the screen the graphs scroll on. Up and down still scrolls the page */
-  let touch = false, from = null, slid = false, fx = 0;
+  const parts = (h) => { const b = (w.snow || []).map((q) => ({ in: q.in, a: +new Date(q.t), z: +new Date(q.t) + q.h * HR })).find((q) => h.ms >= q.a && h.ms < q.z); return [["temp", `${deg(h.temp_f).slice(0, -1)}${unit()}, feels ${deg(h.feel_f ?? h.temp_f)}`], ["wind", `${h.wind_mph} mph ${h.dir}${h.gust_mph ? `, gusts ${h.gust_mph} mph` : ""}`],
+    ["sky", h.sky != null ? `${h.sky}% clouds` : "no cloud data"], ["snow", b ? `${b.in >= 0.1 ? b.in.toFixed(1) : 0}" snow, ${hm(b.a)}–${hm(b.z)}` : "no snow data"]]; };
+  /* A finger: the first tap opens the line; then it follows a finger that slides anywhere on this graph. The page stays still in all
+     directions meanwhile (touch-action in style.css, and touchmove here); near the edge of the screen the graphs scroll on */
+  let from = null, slid = false, fx = 0;
   const slide = () => {
     const ms = sc.t0 + (fx - svg.getBoundingClientRect().left) / W * (sc.t1 - sc.t0), h = hs.find((q) => ms < q.ms + HR) || hs.at(-1);
     if (S.hour?.k === k && h.ms !== S.hour.ms) { S.hour = { k, ms: h.ms, touch: true }; row.draw(); }
@@ -413,21 +422,25 @@ function fillWxRow(row, k, sc) {
     if (over) { el.scrollLeft += over / 7; slide(); }
     requestAnimationFrame(edge);
   };
-  svg.addEventListener("pointerdown", (e) => { touch = e.pointerType !== "mouse"; slid = false; from = touch && e.isPrimary && S.hour?.k === k ? e.clientX : null; });
+  svg.addEventListener("pointerdown", (e) => { slid = false; from = e.pointerType !== "mouse" && e.isPrimary && S.hour?.k === k ? e.clientX : null; });
   svg.addEventListener("pointermove", (e) => {
     if (from == null || !e.isPrimary) return;
     fx = e.clientX;
-    if (!slid) { if (Math.abs(fx - from) < 6) return; slid = true; svg.setPointerCapture(e.pointerId); edge(); }
+    if (!slid) { if (Math.abs(fx - from) < 6) return; slid = S.slide = true; svg.setPointerCapture(e.pointerId); edge(); }
     slide();
   });
-  for (const end of ["pointerup", "pointercancel"]) svg.addEventListener(end, () => { from = null; });
-  svg.addEventListener("mousemove", (e) => {
-    if (touch) return;                                     // a tap also sends this
+  for (const end of ["pointerup", "pointercancel"]) svg.addEventListener(end, () => {
+    from = null;
+    if (S.slide) setTimeout(() => { S.slide = false; if (S.later) { S.later = false; if (S.cur === "weather") renderWeatherTab(); } }, 80);      // after the click that ends the slide
+  });
+  svg.addEventListener("touchmove", (e) => { if (S.hour?.k === k && S.hour.touch && e.cancelable) e.preventDefault(); }, { passive: false });
+  svg.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse") return;                 // the box beside the line is only for a mouse
     const h = at(e); mark(h); tip.hidden = !h; if (!h) return;
     tip.innerHTML = head(h) + parts(h).map(([c, t]) => `<div><i class="${c}"></i>${t}</div>`).join("");
     tip.style.left = `${h.cx + 14 + 200 > W ? h.cx - 14 - 200 : h.cx + 14}px`;
   });
-  svg.addEventListener("mouseleave", () => { if (!touch) { mark(null); tip.hidden = true; } });
+  svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { mark(null); tip.hidden = true; } });
   const period = (ms) => w.periods.find((q) => ms >= +new Date(q.start) && ms < +new Date(q.end));
   svg.addEventListener("click", (e) => {
     const h = at(e), o = S.hour;
@@ -442,7 +455,7 @@ function fillWxRow(row, k, sc) {
     svg.classList.toggle("slide", !!(h && o.touch)); knob.setAttribute("visibility", h && o.touch ? "visible" : "hidden");
     if (h) knob.setAttribute("transform", `translate(${h.cx} ${BOT - 4})`);
     if (h) det.innerHTML = (o.touch ? `<div class="hr">${head(h)}</div><div class="nums">${parts(h).map(([c, t]) => `<span><i class="${c}"></i>${t}</span>`).join("")}</div>` : "")
-      + (p ? `<div class="txt"><b>${esc(p.name)}:</b> ${esc(p.detail)} <a href="${w.link}" target="_blank" rel="noopener">weather.gov ↗</a>${celsius ? ' <span class="muted">(text in °F)</span>' : ""}</div>` : "") + '<button class="x" title="Close">×</button>';
+      + (p ? `<div class="txt"><b>${esc(p.name)}:</b> ${esc(withUnits(p.detail))} <a href="${w.link}" target="_blank" rel="noopener">weather.gov ↗</a></div>` : "") + '<button class="x" title="Close">×</button>';
   };
   row.draw();                                              // drawn again while open (new data, other unit): it stays open
 }

@@ -4,7 +4,8 @@
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,        // the address skimap.<account>.workers.dev is on
-  "preview_urls": false,
+  "preview_urls": true,       // a branch that is not main gets a test page: <branch>-skimap.<account>.workers.dev
+  "previews": {},             // the test page has no visitor numbers, so it needs no database
   "assets": { "directory": "./_site", "binding": "ASSETS" },
   "d1_databases": [{ "binding": "VISITS", "database_name": "visits" }],   // visitor numbers; the first deploy makes it
   "observability": { "enabled": true }

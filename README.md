@@ -54,6 +54,9 @@ It also passes on the data of Eldora, Copper, Loveland, Snowmass and Aspen (`rel
 do not answer other web pages. The page asks for newer data itself when it is opened, so no timer is needed.
 Settings at Cloudflare (Workers Builds, connected to this repository): build command `python3 build_site.py`, deploy command
 `npx wrangler deploy`. Every push to `main` builds and publishes again.
+A push to the branch `test` (preview command `npx wrangler preview`) makes a test page at its own address and does not touch the public
+page. It is called "Ski TEST" and has an orange icon with a wrench (`test_look/`, put in by `build_site.py` for every branch except `main`), so both
+can be on a home screen. When the test is good, `test` is merged into `main`.
 The list of lifts and runs and the lines on the map come from the last build: when a resort adds a run, it shows after the next push.
 The old address https://xjw000830.github.io/skimap/ only sends visitors on, with their chosen pass (`forward/`; its `sw.js`
 deletes the copy that phones saved there). `.github/workflows/publish.yml` publishes it when `forward/` changes.
@@ -221,8 +224,8 @@ Notes:
 - Refresh: the resorts on the screen are asked first, each one is drawn when its answer arrives, and the button counts them.
   On a map only the numbers change; the map, the search and the chosen run stay. The other resorts follow without a sign.
   When the page opens, the copy saved on the device is shown at once, then newer data.
-- A tap on a weather graph opens the numbers of that hour under the graph; sliding a finger sideways on that graph moves the
-  line, at the edge of the screen the graphs scroll on; the next tap anywhere closes it. With a mouse:
+- A tap on a weather graph opens the numbers of that hour under the graph; sliding a finger on that graph moves the
+  line while the page stays still, at the edge of the screen the graphs scroll on; the next tap anywhere closes it. With a mouse:
   point to read an hour, click for the forecast text.
 - Phone list: a sheet over the map. Its low part (grip, lifts and runs open, new snow, base) is always visible; pull it up to half or
   full height, push it down, or tap the grip. Only at full height the list scrolls. The map does not move while the sheet does.

@@ -2,7 +2,8 @@
 
     python3 build_site.py [out folder, default _site]
 
-Cloudflare runs this after each push to main and publishes the result (README.md, "Public page").
+Cloudflare runs this after each push to main and publishes the result (README.md, "Public page"). For any other branch it makes a
+test page at its own address; WORKERS_CI_BRANCH (set by Cloudflare) tells which branch it is, and the test page gets its own name and icon.
 PREVIOUS (environment, optional) = address of the page that is online now (default: whereweskiing.com). When a feed fails, its last good
 data are taken from there, and the page says how old they are.
 """
@@ -43,9 +44,28 @@ def number():
         return "unknown"
 
 
+def look_like_test(out):
+    """Another name and icon, so the test page and the real one can both be on a home screen."""
+    for f in (server.ROOT / "test_look").iterdir():
+        shutil.copy(f, out / f.name)
+    for name, pairs in {
+        "index.html": [('app-title" content="We Skiing"', 'app-title" content="Ski TEST"'), ("<title>", "<title>TEST · "),
+                       ('<svg class="sign"><use href="#sign"/></svg>', '<img src="icon-180.png" alt="" style="height:1em;border-radius:.2em">')],
+        "app.js": [("<b>We Skiing</b>", "<b>Ski TEST</b>")],
+        "manifest.json": [('"name": "We Skiing"', '"name": "Ski TEST"'), ('"short_name": "We Skiing"', '"short_name": "Ski TEST"')],
+    }.items():
+        text = (out / name).read_text()
+        for old, new in pairs:
+            assert text.count(old) == 1, f"{name}: {old}"
+            text = text.replace(old, new)
+        (out / name).write_text(text)
+
+
 def main(out):
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(server.ROOT / "web", out)
+    if os.environ.get("WORKERS_CI_BRANCH", "main") != "main":
+        look_like_test(out)
     page, mark = out / "index.html", '<meta name="version" content="test">'
     assert mark in page.read_text()
     num = number()
