@@ -1,9 +1,10 @@
 /* Small server at Cloudflare (settings: wrangler.jsonc). Cloudflare serves the files of the page by itself; this program
- * answers only two kinds of address:
+ * answers only three kinds of address:
  *   now/<resort>     the newest status and weather of one resort in one small answer, so that a phone does not have to ask
  *                    4 sources itself. It is read with the page's own program web/direct.js, from the same sources.
  *   relay/<resort>   Eldora, Copper, Aspen Snowmass and Loveland do not answer web pages of others: their lifts, runs and
  *                    snow reports (Loveland: its public report page), passed on unchanged.
+ *   count            counts a visit (web/count.js). It only takes: the numbers are read in the Cloudflare dashboard.
  * An answer is kept for 2 minutes, so many visitors still mean few questions to the sources. When this server or a
  * source fails, the page asks the sources itself, and else shows its last data with their age. */
 import "./web/direct.js";                                              // -> globalThis.Direct
@@ -45,8 +46,30 @@ async function now(key, { url }, env, ctx) {                           // -> JSO
   return text;
 }
 
+/* Visitor numbers: 3 tables (days, weeks, total) with 1 row per day, per week, and for all time. The page sends yes/no marks;
+ * each yes adds 1. Nothing else is kept, so nobody can be recognised. */
+const COLS = ["people", "new_people", "returning_people", "home_screen_app", "newly_saved", "visits"];
+async function count(request, env) {
+  const { origin } = new URL(request.url);
+  if (request.headers.get("Origin") !== origin) return new Response("Not found", { status: 404 });
+  let m; try { m = JSON.parse((await request.text()).slice(0, 500)); } catch { /* not ours */ }
+  if (!m || (m.visit !== true && m.saved !== true)) return new Response("Bad request", { status: 400 });
+  const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), mon = new Date(day + "T12:00Z");
+  mon.setUTCDate(mon.getUTCDate() - (mon.getUTCDay() + 6) % 7);
+  const yes = (...v) => v.map((x) => +(x === true)), fresh = m.fresh === true;
+  const rows = [["days", day, yes(m.day, fresh, m.day === true && !fresh, m.app_day, m.saved, m.visit)],
+    ["weeks", `from ${mon.toISOString().slice(0, 10)}`, yes(m.week, fresh, m.week === true && !fresh, m.app_week, m.saved, m.visit)],
+    ["total", "all time", yes(m.ever, fresh, m.back, m.app_ever, m.saved, m.visit)]];      // returning here: came on 2 days or more
+  await env.VISITS.batch(rows.flatMap(([table, period, n]) => [
+    env.VISITS.prepare(`CREATE TABLE IF NOT EXISTS ${table} (period TEXT PRIMARY KEY, ${COLS.map((c) => `${c} INTEGER NOT NULL`).join(", ")})`),
+    env.VISITS.prepare(`INSERT INTO ${table} VALUES (?, ${COLS.map(() => "?").join(", ")}) ON CONFLICT (period) DO UPDATE SET ${COLS.map((c) => `${c} = ${c} + excluded.${c}`).join(", ")}`).bind(period, ...n)]));
+  return new Response(null, { status: 204 });
+}
+
 export default {
   async fetch(request, env, ctx) {
+    if (request.method === "POST" && new URL(request.url).pathname === "/count")
+      return count(request, env).catch((e) => { console.error("count", e.message); return new Response("Not counted", { status: 503 }); });
     const [, kind, key] = new URL(request.url).pathname.match(/^\/(relay|now)\/([a-z]+)$/) || [];
     try {
       const text = request.method !== "GET" ? null : kind === "now" ? await now(key, request, env, ctx) : kind ? await relay(key) : null;

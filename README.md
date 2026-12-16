@@ -56,6 +56,24 @@ The old address https://xjw000830.github.io/skimap/ only sends visitors on, with
 deletes the copy that phones saved there). `.github/workflows/publish.yml` publishes it when `forward/` changes.
 Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site` compares the page's answers with `sources.py`.
 
+## Visitor numbers
+
+`web/count.js` counts visits; the page shows nothing of it, and no web address gives the numbers out. Only the owner reads them:
+Cloudflare dashboard › Storage & databases › D1 › `visits` › tables `days`, `weeks`, `total`. Days and weeks (Monday to Sunday) follow Denver time.
+
+| Column | Meaning |
+|---|---|
+| `people` | different devices in this period |
+| `new_people` | of these, here for the first time |
+| `returning_people` | of these, here before (table `total`: came on 2 days or more) |
+| `home_screen_app` | opened it from the icon on the home screen |
+| `newly_saved` | devices that got the copy that works without signal |
+| `visits` | how often it was opened (again within 30 minutes = the same visit) |
+
+The device remembers when it was counted and sends only yes/no marks, so the database holds no name, address or device number. A browser
+and the home-screen icon of one iPhone count as two devices, and a phone that deleted the page's data counts as new again.
+Visits without signal are not counted. Test: `node tools/check_count.mjs`.
+
 ## On a phone
 
 - **⋮ › Add to Home Screen** (top right, phones only): Android asks at once; an iPhone does not let a page do this, so
