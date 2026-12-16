@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Where We Skiing has moved</title>
+<link rel="canonical" href="https://whereweskiing.com/">
+<script>
+  // the old address (GitHub Pages): go to the new one and take the chosen pass along
+  let pass = new URLSearchParams(location.search).get("pass");
+  try { pass ||= localStorage.getItem("skiprep.pass"); } catch {}
+  location.replace("https://whereweskiing.com/" + (["ikon", "epic", "other"].includes(pass) ? "?pass=" + pass : ""));
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=https://whereweskiing.com/"></noscript>
+</head>
+<body style="font: 18px/1.5 system-ui, sans-serif; padding: 40px 20px; text-align: center">
+  <p>This page has moved to <a href="https://whereweskiing.com/">whereweskiing.com</a>.</p>
+</body>
+</html>

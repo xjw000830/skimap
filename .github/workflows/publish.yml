@@ -1,12 +1,10 @@
-# Fetch lift, run and weather data and publish the page with GitHub Pages.
+# The old address (GitHub Pages): publish the small page in forward/, which sends visitors to https://whereweskiing.com/
 name: Publish
 on:
   push:
     branches: [main]
+    paths: ["forward/**", ".github/workflows/publish.yml"]
   workflow_dispatch:
-  schedule:                            # UTC; Denver is 7 h behind in winter, 6 h in summer
-    - cron: "4,19,34,49 13-23 * * *"   # every 15 min, about 6 AM to 5 PM
-    - cron: "19 0-12 * * *"            # every hour at night
 permissions:
   contents: read
   pages: write
@@ -23,13 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-        id: pages
-      - run: python3 build_site.py
-        env:
-          PREVIOUS: ${{ steps.pages.outputs.base_url }}
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: _site
+          path: forward
       - run: sleep 10                    # the uploaded page is not always in GitHub's list at once ("Found 0 artifacts")
       - uses: actions/deploy-pages@v4
         id: deploy

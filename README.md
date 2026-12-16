@@ -1,6 +1,6 @@
 # Where We Skiing
 
-**https://whereweskiing.com/** (at Cloudflare, see "At Cloudflare")
+**https://whereweskiing.com/** (see "Public page")
 
 A web page for the 10 Colorado resorts that people from Denver and Boulder use most:
 
@@ -40,19 +40,14 @@ Then open http://localhost:8765. Only Python 3 is needed (no extra packages). Th
 
 ## Public page
 
-https://xjw000830.github.io/skimap/ is the same page as plain files. A GitHub job (`.github/workflows/publish.yml`)
-runs `build_site.py` every 15 minutes by day and every hour at night, then publishes the result with GitHub Pages.
-It also runs after each push to `main`. GitHub may start a timed job late, so look at the "Updated" time. The page
-warns when its data are more than 3 hours old. Here the Refresh button loads the newest published data.
-GitHub switches timed jobs off when the repository has no activity for 60 days; switch them on again under "Actions".
-
-## At Cloudflare
-
-`wrangler.jsonc` and `worker.js` run the page at Cloudflare: it serves the files that `build_site.py` makes, and the small
+https://whereweskiing.com/ runs at Cloudflare. `wrangler.jsonc` and `worker.js` run the page at Cloudflare: it serves the files that `build_site.py` makes, and the small
 server `worker.js` passes on the data of Eldora, Copper and Loveland (`relay/eldora`, `relay/copper`, `relay/loveland`), which
-do not answer other web pages. The page then asks every source itself when it is opened, so no timer and no Mac helper are needed.
+do not answer other web pages. The page then asks every source itself when it is opened, so no timer is needed.
 Settings at Cloudflare (Workers Builds, connected to this repository): build command `python3 build_site.py`, deploy command
 `npx wrangler deploy`. Every push to `main` builds and publishes again.
+The list of lifts and runs and the lines on the map come from the last build: when a resort adds a run, it shows after the next push.
+The old address https://xjw000830.github.io/skimap/ only sends visitors on, with their chosen pass (`forward/`; its `sw.js`
+deletes the copy that phones saved there). `.github/workflows/publish.yml` publishes it when `forward/` changes.
 Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site` compares the page's answers with `sources.py`.
 
 ## On a phone
@@ -155,15 +150,13 @@ Notes:
 - Traced runs are hand placed, so they are about right, not exact. Not on the painted maps, so not drawn:
   Copper's Bucksaw, Kid's Arena, Tubing Hill, Easy Road Traverse; Eldora's Caribou Crossing; A-Basin's Black Forest,
   Upper and Middle Columbine; Steamboat's Bonanza and Easy Rider carpets.
-- Live data on the public page: the files api/live/*.json are made by GitHub's timer, which may be late or not run at
-  all. So web/direct.js also asks the sources from the browser when a part is older than 5 minutes: weather.gov for all
-  resorts, mtnpowder.com for Winter Park, A-Basin and Steamboat, and the Ski Run Scraper project for the Epic resorts. The
-  servers of Eldora, Copper and Loveland do not answer other web pages, so there their lift status is as old as the file. direct.js repeats rules of sources.py; check both with
+- Live data on the public page: the files api/live/*.json are only as new as the last build, so web/direct.js asks the sources
+  itself when a part is older than 5 minutes: weather.gov for all resorts, mtnpowder.com for Winter Park, A-Basin and
+  Steamboat, the Ski Run Scraper project for the Epic resorts, and `worker.js` for Eldora, Copper and Loveland, whose servers do
+  not answer other web pages. direct.js repeats rules of sources.py; check both with
   `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`.
-- GitHub's timer did not start once on the first day (2026-12-15). Backup: `tools/mac_update.sh install` lets a Mac start
-  the update every 15 minutes from 5 AM to 6 PM Denver time, when the online data are older than 12 minutes. It needs the
-  GitHub program `gh`, signed in, and works only while the Mac is awake. Log: ~/Library/Logs/skimap-update.log.
-  `tools/mac_update.sh remove` takes it away again. After a change of the script, install it again.
+- `tools/mac_update.sh` started the updates of the old GitHub page from a Mac. It is no longer needed;
+  `tools/mac_update.sh remove` takes it away from a Mac where it is installed.
 - Night lift status: after the lifts stop, the word in the feed changes. Winter Park writes "Closed" for every lift;
   A-Basin and Steamboat write "Scheduled" for lifts that run the next day. The number StatusId is the dot on the
   resorts' own pages: 0 = green (stopped for the night), 1 = red (closed all day). Green lifts count as open, with a

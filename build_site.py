@@ -2,8 +2,8 @@
 
     python3 build_site.py [out folder, default _site]
 
-.github/workflows/publish.yml runs this on a timer and publishes the result with GitHub Pages.
-PREVIOUS (environment, optional) = address of the page that is online now. When a feed fails, its last good
+Cloudflare runs this after each push to main and publishes the result (README.md, "Public page").
+PREVIOUS (environment, optional) = address of the page that is online now (default: whereweskiing.com). When a feed fails, its last good
 data are taken from there, and the page says how old they are.
 """
 import hashlib, json, os, shutil, sys
@@ -30,7 +30,7 @@ def version(folder, files):
 def main(out):
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(server.ROOT / "web", out)
-    prev = os.environ.get("PREVIOUS", "").rstrip("/")
+    prev = os.environ.get("PREVIOUS", "https://whereweskiing.com").rstrip("/")
     if prev:
         for key in RESORTS:
             try:
