@@ -232,7 +232,7 @@ function markQ(name, q) {
 
 /* ================= weather tab: one graph per resort, all on one time line ================= */
 // All parameters share one plot: clouds = grey area, snow = bars, wind = band (steady to gust), temperature = line with dots.
-const WX = { H: 142, TOP: 25, BOT: 136 };      // the resort name stands above TOP, so the graph has the full width
+const WX = { H: 148, TOP: 37, BOT: 142 };      // lines and their numbers stay below the row of the resort name (22 px)
 const WX_PARTS = [["snow", "Snow", "in per 6 h"], ["temp", "Temp<em>erature</em>", "°F"], ["wind", "Wind<em> to gusts</em>", "mph"], ["sky", "Clouds", "%"]];
 const wxOn = Object.assign({ snow: true, temp: true, wind: true, sky: true }, JSON.parse(localStorage.getItem("skiprep.wx") || "{}"));
 
@@ -342,11 +342,10 @@ function fillWxRow(row, k, sc) {
   }
   // labels: snow first (every bar gets its number), then temperature and wind; each takes the first free place.
   // Temperature and wind are left out if all their places are taken (hover has every value).
-  const name = row.querySelector(".inf").getBoundingClientRect().width;
-  const put = [{ x: name / 2, y: 17, hw: name / 2 }], rank = { snow: 0, temp: 1, wind: 2 };
+  const put = [], rank = { snow: 0, temp: 1, wind: 2 };
   for (const l of labels.sort((p, q) => rank[p.c] - rank[q.c])) {
     const hw = [...l.t].reduce((s, c) => s + (c >= "0" && c <= "9" ? 7 : c === "." ? 3.2 : 5.2), 0) / 2 + 1, lx = Math.max(hw, Math.min(W - hw, l.x));
-    const y = l.ys.find((v) => v > 10 && v < BOT - 1 && !put.some((q) => Math.abs(q.x - lx) < q.hw + hw && Math.abs(q.y - v) < 12)) ?? (l.must ? l.ys[0] : null);
+    const y = l.ys.find((v) => v > 29 && v < BOT - 1 && !put.some((q) => Math.abs(q.x - lx) < q.hw + hw && Math.abs(q.y - v) < 12)) ?? (l.must ? l.ys[0] : null);
     if (y == null) continue;
     put.push({ x: lx, y, hw });
     g += `<text x="${lx.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" class="l ${l.c}">${l.t}</text>`;
@@ -516,6 +515,7 @@ const ICON = {
   down: '<svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   lines: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+  page: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="10" rx="2.5"/><path d="M4 17h16M4 21h10"/></svg>',
   again: '<svg viewBox="0 0 24 24"><path d="M19 13a7 7 0 1 1-7-7h2M11 2.5 14.5 6 11 9.5"/></svg>',
   tabs: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5.5 15A2.5 2.5 0 0 1 3 12.5V5.5A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5"/></svg>',
   dots: '<svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></svg>',
@@ -528,12 +528,14 @@ window.addEventListener("appinstalled", () => { question = null; renderMore(); }
 const canAdd = () => (IPHONE || /Android/.test(UA)) && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches;
 function addSteps() {                                       // as few words as possible
   const add = `Tap ${ICON.add} <b>Add to Home Screen</b><small>Not there? Tap ${ICON.down} <b>View More</b> or scroll down.</small>`;
-  // Safari's own bar as iOS 26.3 draws it, so nobody takes our "⋮" for it. The user may choose another bar; a page cannot read which
-  const bar = `<span class="bar" aria-hidden="true"><i>${ICON.back}</i><i><b>${ICON.lines}</b><span>whereweskiing.com</span>${ICON.again}</i><i>${ICON.tabs}</i></span><small>Another bar? Tap ${ICON.share} or ${ICON.dots} there.</small>`;
+  // Safari has two bars (seen on two iPhones in December 2026): the menu is "..." at the right, or three lines in the address.
+  // A page cannot read which one it is, so both are drawn, with a ring around the button
+  const bar = (left, right) => `<span class="bar" aria-hidden="true"><i>${ICON.back}</i><i>${left}<span>whereweskiing.com</span>${ICON.again}</i>${right}</span>`;
+  const bars = bar(ICON.page, `<b>${ICON.dots}</b>`) + `<small class="or">or</small>` + bar(`<b>${ICON.lines}</b>`, `<i>${ICON.tabs}</i>`);
   if (/MicroMessenger|FBA[NV]|Instagram|Line\//.test(UA)) return [`Tap ${ICON.dots} at the top right`, `Tap <b>Open in ${IPHONE ? "Safari" : "Browser"}</b>`, `Tap ${ICON.dotsUp} there again`];      // a chat app cannot add a page
   if (!IPHONE) return [`Tap ${ICON.dotsUp} in the browser`, "Tap <b>Add to Home screen</b> or <b>Install</b>"];
   // Safari 26 and later has the share button behind "..."; before that, and in Chrome, it is on the screen
-  return [/Version\/(2[6-9]|[3-9]\d)/.test(UA) && /iPhone/.test(UA) ? `In <b>Safari's bar</b>, tap ${ICON.lines}, then ${ICON.share} <b>Share</b>${bar}` : `In the <b>browser's own bar</b>, tap ${ICON.share} <b>Share</b>`, add, "Tap <b>Add</b>"];
+  return [/Version\/(2[6-9]|[3-9]\d)/.test(UA) && /iPhone/.test(UA) ? `In Safari's bar, tap ${ICON.dots} or ${ICON.lines}<br>Then tap ${ICON.share} <b>Share</b>${bars}` : `In the <b>browser's own bar</b>, tap ${ICON.share} <b>Share</b>`, add, "Tap <b>Add</b>"];
 }
 /* The button at the right end of the top bar, on every page. A phone's browser: "⋮" with Share and Add to Home Screen.
    When only Share is left (a computer, or opened from the home screen), the button is Share itself */
@@ -571,6 +573,7 @@ function tabInView() {                                      // the chosen tab go
 function renderRefresh() {
   for (const b of document.querySelectorAll(".rf")) {
     b.classList.toggle("spin", !!S.busy);
+    b.classList.toggle("day", /^[A-Z]/.test(S.when || ""));          // old data: the time starts with a day, so it is wider
     b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6"/></svg><span>${S.busy ? "Updating…" : S.when ? `<i>Updated </i>${S.when}` : "Refresh"}</span>`;
   }
 }
