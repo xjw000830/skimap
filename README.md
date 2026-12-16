@@ -34,6 +34,15 @@ It also runs after each push to `main`. GitHub may start a timed job late, so lo
 warns when its data are more than 3 hours old. Here the Refresh button loads the newest published data.
 GitHub switches timed jobs off when the repository has no activity for 60 days; switch them on again under "Actions".
 
+## At Cloudflare
+
+`wrangler.jsonc` and `worker.js` run the page at Cloudflare: it serves the files that `build_site.py` makes, and the small
+server `worker.js` passes on the data of Eldora and Copper (`relay/eldora`, `relay/copper`), which do not answer other web
+pages. The page then asks every source itself when it is opened, so no timer and no Mac helper are needed.
+Settings at Cloudflare (Workers Builds, connected to this repository): build command `python3 build_site.py`, deploy command
+`npx wrangler deploy`. Every push to `main` builds and publishes again.
+Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site` compares the page's answers with `sources.py`.
+
 ## On a phone
 
 - Put it on the home screen: in Safari, Share › Add to Home Screen, and open it once from there with signal. It then

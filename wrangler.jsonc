@@ -1,0 +1,8 @@
+// Cloudflare: the page (made by build_site.py in _site) and the small server worker.js
+{
+  "name": "skimap",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./_site" },
+  "observability": { "enabled": true }
+}
