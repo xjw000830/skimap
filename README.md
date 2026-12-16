@@ -32,6 +32,10 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
 - **Side bar** weather: one line (now, wind, snow next 7 days) and a button to the Weather tab.
 - **Updated 9:20 PM** button (on the Weather tab and in the corner of the map; or key `R`) fetches new data now. Otherwise data are cached for 10 minutes.
 
+- **Info page**: a tap on the name (top left) opens a small window with two tabs. "About": why this page exists, and two pixel skiers on a slope.
+  "Data & safety": the warning (signs, ropes and ski patrol count, not this page), "not connected to the passes or resorts", and all data
+  sources with links and licenses. `×`, `Esc` or a tap outside closes it. The small © notes stay on the maps.
+
 - **⋮** (top right): menu with Share, Add to Home Screen (phones, until it is added), Temperature in °F or °C (kept on the device; snow stays in inches) and the version, for example "1.30".
   When a newer version is saved on the device, a dot shows on ⋮ and the menu offers "Update to 1.31": one tap loads it.
   The second number counts the commits, `build_site.py` writes it by itself; the 1 is changed by hand (`number()`) for a big step.
@@ -88,6 +92,9 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
   The phone keeps the name and icon of that day; everything else updates by itself. Open it once from there with signal. It then
   saves itself and all maps (about 7 MB); "✓ Saved on this device" under the run list says it is ready. The home-screen
   app and Safari keep separate copies; Safari may delete its copy after 7 days without a visit.
+- One line at the top of the Weather page ("Save to your Home Screen") and a ring around **⋮** point to this. They show only in a
+  phone's browser, after the first map or from the second day on. × or a tap on Add to Home Screen ends them for good on that phone.
+  An iPhone does not tell a page that it was already added, so the line may show once more in Safari.
 - One finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). Tap a run for its status.
 - Arrow button: blue dot = you, light circle = accuracy, small pointer = the direction you face (iPhone compass, else
   the direction you move). The box at the top names the nearest run or lift, its status and the ground height. Tap once
@@ -128,6 +135,10 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
 - `trailmaps/<resort>/<map>/source.*` (only on the owner's computer; copyrighted, so not in the repository) – the resorts' own painted maps (PDF or image), only to look at when a run is
   placed by hand. The program does not read them.
 - `web/app.js` – the page: tabs, weather graphs, list, my location
+- `web/about.js` – the info page. One entry in `TABS` = one tab; a new tab (for example "Support") is one more entry
+- `web/about/` – its animation: `ski.webp` (18 s loop, 250 KB, loaded when the window opens first and saved for use without signal)
+  and `ski.png` (the still picture for people who switched off motion). Both are transparent; the hill behind them is drawn in `about.js`, so it
+  follows light and dark mode. The films and the programs that draw the skiers are on the owner's computer, not in the repository
 - `web/map3d.js` – the map
 - `web/lib/` – three.js 0.160.0 (MIT license), an unchanged copy, so the map does not depend on another site
 - `web/gen/<resort>.bin` – the map data of a resort, one small file (format: see `tools/gen_3d.py`)

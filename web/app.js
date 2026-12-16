@@ -139,7 +139,6 @@ function renderStats(key) {
     <div><b>${snow(newSnow(key))}</b><span>past 24hr</span></div>
     <div><b>${snow(sm.base_depth_in)}</b><span>base</span></div></div>` +
     (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = ${epic ? "planned for the next ski day" : "runs today"}.</div>` : "") +
-    (epic ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Status and snow report from the public project <a href="https://github.com/jacobschulman/ski-run-scraper" target="_blank" rel="noopener">Ski Run Scraper</a>.</div>` : "") +
     (key === "aspen" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Aspen Mountain, Highlands and Buttermilk. Snow = the highest number of the three.</div>` : "") +
     (key === "loveland" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Loveland's report does not show short stops (wind, repairs) during the day.</div>` : "");
 }
@@ -272,6 +271,7 @@ function renderWeatherTab() {
     <div class="wxt"><div class="wxr hd"><div class="plot"></div></div>
     ${keys.map((k, i) => `${S.pass.size > 1 && S.resorts[k].pass !== S.resorts[keys[i - 1]]?.pass ? `<div class="wxg"><span>${PASS_HEAD[S.resorts[k].pass] || PASS_HEAD.other}</span></div>` : ""}<div class="wxr" data-k="${k}"><div class="inf"></div><div class="plot"></div><div class="det" hidden></div></div>`).join("")}</div>`;
   el.insertAdjacentHTML("beforeend", `<div class="own muted"><b>Snow:</b> total for each 6 hours<br><b>Wind:</b> steady (thin number) to gusts (bold number)</div>`);
+  if (S.card) el.insertAdjacentHTML("afterbegin", cardHTML());
   el.querySelector(".sws").onclick = (e) => {
     const b = e.target.closest(".swb"); if (!b) return;
     wxOn[b.dataset.p] = !wxOn[b.dataset.p];
@@ -642,7 +642,7 @@ const ICON = {
 const UA = navigator.userAgent, IPHONE = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
 let question = null;                                        // Android: the browser's own "Install" question
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); question = e; });
-window.addEventListener("appinstalled", () => { question = null; renderMore(); });
+window.addEventListener("appinstalled", () => { question = null; renderMore(); endCard(); });
 const canAdd = () => (IPHONE || /Android/.test(UA)) && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches;
 function addSteps() {                                       // as few words as possible
   const add = `Tap ${ICON.add} <b>Add to Home Screen</b><small>Not there? Tap ${ICON.down} <b>View More</b> or scroll down.</small>`;
@@ -670,12 +670,26 @@ function openMenu(on) {
   $("#menu").hidden = !on; $("#more").setAttribute("aria-expanded", on);
 }
 async function addToHome() {
+  endCard();
   if (question) { const q = question; question = null; q.prompt(); return; }       // it can be shown only once; the next tap shows the steps
   const el = $("#how");
   el.innerHTML = `<div class="app"><img src="icon-180.png?v=2" alt=""><div><b>We Skiing</b><span>Opens like an app, also without signal</span></div></div>
     <ol>${addSteps().map((t) => `<li><div>${t}</div></li>`).join("")}</ol><button class="ok">OK</button>`;
   el.onclick = (e) => { if (e.target === el || e.target.closest(".ok")) el.close(); };
   el.showModal();
+}
+/* One slim line at the top of the Weather page tells about this, and "⋮" gets a ring, because few people open "⋮". Only in a phone's
+   browser, and only when the visitor knows the page: after the first map, or on another day. A tap on the line opens the menu;
+   × or "Add to Home Screen" ends it for good. "skiprep.card" = the day of the first visit, then "map" (has seen a map), then "no" */
+const CARD = "skiprep.card", today = () => new Date().toDateString();
+const cardDue = () => canAdd() && !["no", today()].includes(localStorage.getItem(CARD) ?? today());
+const cardHTML = () => `<div class="keep"><button class="how"><img src="icon-180.png?v=2" alt=""><span><b>Save to your Home Screen</b>Works like an app. Tap ${ICON.dotsUp} above.</span></button><button class="x" title="Close" aria-label="Close">×</button></div>`;
+function setCard(on) { S.card = on; $("#more").classList.toggle("ring", on); if (!on) $(".keep")?.remove(); }
+function endCard() { localStorage.setItem(CARD, "no"); setCard(false); }
+function tapCard(e) {
+  const b = e.target.closest(".keep button"); if (!b) return;
+  if (b.className === "x") return endCard();
+  e.stopPropagation(); openMenu($("#menu").hidden);        // else the same tap would close the menu again
 }
 let toastT = 0;
 function toast(text, ms = 3500) {
@@ -817,6 +831,8 @@ async function show(key, refresh = false) {
   renderTabs(); tabInView();
   const wx = key === "weather";
   if (!wx) S.hour = null;
+  if (!wx && localStorage.getItem(CARD) !== "no") localStorage.setItem(CARD, "map");
+  setCard(wx && cardDue());                                 // decided here only, so it never appears while somebody reads
   $("#weather").hidden = !wx; $("#resort").hidden = wx;
   if (wx) {
     const keys = mine(), files = keys.filter((k) => needFile(k, refresh));
@@ -939,6 +955,8 @@ async function start() {
     if (!document.hidden && t && Date.now() - new Date(t) > 15 * 60e3) refresh();
   });
   const last = localStorage.getItem("skiprep.cur");
+  if (!localStorage.getItem(CARD)) localStorage.setItem(CARD, last ? "map" : today());       // last: was here before the card existed
+  $("#weather").addEventListener("click", tapCard);
   let resizeT = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { fitList(); if (S.cur === "weather") renderWeatherTab(); }, 150); });
   // what this device saved last time is on the screen at once; newer data follow
