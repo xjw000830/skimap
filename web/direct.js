@@ -46,7 +46,13 @@ const Direct = (() => {
     const last = snow.reduce((a, b) => (!a || (b.date || "") >= (a.date || "") ? b : a), null);
     return { now, summary: last ? { new_24h_in: num(last.computed?.["24_hour"]), base_depth_in: num(last.base_depth) } : null };
   }
-  function epic(feed) {
+  const MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  function epicSnow(r) {                               // "Updated December 15, 2026 at 5:33 AM MST": one report a day
+    const m = /(\w{3})\w* (\d+), (\d{4}) at (\d+):(\d+) ([AP])M (M[SD]T)?/.exec(r.lastUpdated);
+    const at = Date.UTC(+m[3], MONTHS.indexOf(m[1]) / 3, +m[2], +m[4] % 12 + (m[6] === "P" ? 12 : 0) + (m[7] === "MDT" ? 6 : 7), +m[5]);
+    return { new_24h_in: num(r.snowfall["24hour_inches"]), base_depth_in: num(r.baseDepth?.inches), snow_at: new Date(at).toISOString() };
+  }
+  function epic(feed, snow) {
     const now = new Map(), clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Denver", hour: "2-digit", minute: "2-digit" }).format(new Date());
     for (const a of feed.GroomingAreas) {
       for (const l of a.Lifts) {
@@ -55,7 +61,7 @@ const Direct = (() => {
       }
       for (const t of a.Trails) now.set(key("run", a.Name, t.Name), { status: t.IsOpen ? "open" : "closed", groomed: !!t.IsGroomed });
     }
-    return { now, summary: { as_of: feed.Date.replace(/\.\d+/, "") } };
+    return { now, summary: { ...snow, as_of: feed.Date.replace(/\.\d+/, "") } };
   }
   function loveland({ page }) {                        // for each lift a heading "Lift 2 - OPEN", then a table of its runs
     const now = new Map(), s = page.replace(/\s+/g, " "), SIGN = { amp: "&", quot: '"', apos: "'", nbsp: " ", lt: "<", gt: ">" };
@@ -110,7 +116,8 @@ const Direct = (() => {
   let relay = true;                                    // false: there is no small server here
   const status = (d, get, ask) => (typeof d.feed === "number"
     ? get(`https://mtnpowder.com/feed?resortId=${d.feed}&t=${ask ? "" : "s"}${Math.floor(Date.now() / 3e5)}`).then(mtnpowder)
-    : d.feed ? get(`https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/${d.feed}/terrain/latest.json`).then(epic)
+    : d.feed ? Promise.all(["terrain", "snow"].map((x) => get(`https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/${d.feed}/${x}/latest.json`)
+        .then(x === "snow" ? epicSnow : null).catch((e) => { if (x === "snow") return d.summary; throw e; }))).then(([t, snow]) => epic(t, snow))      // no snow report: the one we have
     : get(`relay/${d.key}`).then(READ[d.key] || powdr, (e) => { if (/: 404$/.test(e.message)) relay = false; throw e; }));
 
   /* ---------- weather ---------- */

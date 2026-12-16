@@ -120,10 +120,10 @@ function renderStats(key) {
   $("#stats").innerHTML = `<div class="stats">
     <div><b>${open(lifts)}<small>/${lifts.length}</small></b><span>lifts open</span></div>
     <div><b>${open(runs)}<small>/${runs.length}</small></b><span>runs open</span></div>
-    <div><b>${snow(sm.new_24h_in)}</b><span>new 24 h</span></div>
+    <div><b>${snow(newSnow(key))}</b><span>new 24 h</span></div>
     <div><b>${snow(sm.base_depth_in)}</b><span>base</span></div></div>` +
     (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = ${epic ? "planned for the next ski day" : "runs today"}.</div>` : "") +
-    (epic ? `<div class="muted" style="font-size:12px;margin:4px 0 0">No snow numbers here. Status from the public project <a href="https://github.com/jacobschulman/ski-run-scraper" target="_blank" rel="noopener">Ski Run Scraper</a>, every 15 minutes.</div>` : "") +
+    (epic ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Status and snow report from the public project <a href="https://github.com/jacobschulman/ski-run-scraper" target="_blank" rel="noopener">Ski Run Scraper</a>.</div>` : "") +
     (key === "aspen" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Aspen Mountain, Highlands and Buttermilk. Snow = the highest number of the three.</div>` : "") +
     (key === "loveland" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Loveland's report does not show short stops (wind, repairs) during the day.</div>` : "");
 }
@@ -232,7 +232,7 @@ function markQ(name, q) {
 
 /* ================= weather tab: one graph per resort, all on one time line ================= */
 // All parameters share one plot: clouds = grey area, snow = bars, wind = band (steady to gust), temperature = line with dots.
-const WX = { H: 148, TOP: 37, BOT: 142 };      // lines and their numbers stay below the row of the resort name (22 px)
+const WX = { H: 118, TOP: 15, BOT: 112 };      // TOP: room for a number above the highest line
 const WX_PARTS = [["snow", "Snow", "in per 6 h"], ["temp", "Temp<em>erature</em>", "°F"], ["wind", "Wind<em> to gusts</em>", "mph"], ["sky", "Clouds", "%"]];
 const wxOn = Object.assign({ snow: true, temp: true, wind: true, sky: true }, JSON.parse(localStorage.getItem("skiprep.wx") || "{}"));
 
@@ -293,9 +293,10 @@ function axisSVG(sc, lat, lon) {                          // day names, hours, n
 
 function fillWxRow(row, k, sc) {
   const d = S.live[k], w = d?.weather, plot = row.querySelector(".plot"), ok = w?.hourly?.length;
-  const tot = ok ? snowTotal(w, sc.t0) : 0;
+  const tot = ok ? snowTotal(w, sc.t0) : 0, past = newSnow(k);
   row.querySelector(".inf").innerHTML = `<button class="rn" title="Open the map">${esc(shortName(k))}<i>›</i></button>` +
-    (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small class="muted">in 7 days</small></div>` : "");
+    `<div title="New snow in the last 24 hours, from the resort's own report"><b class="${past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>past 24 h</small></div>` +
+    (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small>next 7 days</small></div>` : "");
   row.querySelector(".rn").onclick = () => show(k);
   if (!ok) {
     plot.innerHTML = `<div class="muted" style="padding:34px 12px 20px">${d ? "No forecast at the moment." : "Loading…"}</div>`;
@@ -345,7 +346,7 @@ function fillWxRow(row, k, sc) {
   const put = [], rank = { snow: 0, temp: 1, wind: 2 };
   for (const l of labels.sort((p, q) => rank[p.c] - rank[q.c])) {
     const hw = [...l.t].reduce((s, c) => s + (c >= "0" && c <= "9" ? 7 : c === "." ? 3.2 : 5.2), 0) / 2 + 1, lx = Math.max(hw, Math.min(W - hw, l.x));
-    const y = l.ys.find((v) => v > 29 && v < BOT - 1 && !put.some((q) => Math.abs(q.x - lx) < q.hw + hw && Math.abs(q.y - v) < 12)) ?? (l.must ? l.ys[0] : null);
+    const y = l.ys.find((v) => v > 9 && v < BOT - 1 && !put.some((q) => Math.abs(q.x - lx) < q.hw + hw && Math.abs(q.y - v) < 12)) ?? (l.must ? l.ys[0] : null);
     if (y == null) continue;
     put.push({ x: lx, y, hw });
     g += `<text x="${lx.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" class="l ${l.c}">${l.t}</text>`;
@@ -466,12 +467,18 @@ function initOffline() {
 
 /* ================= view switching ================= */
 /* The places: one row of buttons. A phone shows the open lifts under each name; the row slides sideways there */
+/* new snow of the last 24 h from the resort's own report; a report older than 36 h says nothing about today */
+function newSnow(k) {
+  const s = S.live[k]?.summary;
+  return s?.new_24h_in == null || (s.snow_at && Date.now() - new Date(s.snow_at) > 36 * HR) ? null : s.new_24h_in;
+}
 let tabsHTML = "";
 function renderTabs() {
   const line = (k) => {
     if (k === "weather") return "7 days";
-    const lifts = (S.live[k]?.items || []).filter((i) => i.kind === "lift");
-    return lifts.length ? `${lifts.filter((i) => i.status === "open").length}/${lifts.length} lifts` : "&nbsp;";
+    const lifts = (S.live[k]?.items || []).filter((i) => i.kind === "lift"), n = newSnow(k);
+    if (lifts.length && !lifts.some((i) => i.status === "open")) return "closed";
+    return n != null ? `<b class="${n ? "sn" : ""}">${n}"</b> new` : "&nbsp;";
   };
   const all = [["weather", "Weather"], ...mine().map((k) => [k, shortName(k)])], group = (k) => S.resorts[k]?.pass;
   const html = all.map(([k, n], i) => `<button${i && group(k) !== group(all[i - 1][0]) ? ' data-first' : ""} data-k="${k}"${S.cur === k ? ' class="on" aria-current="page"' : ""}>${esc(n)}<small>${line(k)}</small></button>`).join("");
@@ -599,7 +606,7 @@ function renderUpdated() {
 const SMALL = matchMedia("(max-width: 700px), (max-height: 500px)"), small = () => SMALL.matches;
 function showPanel(on) {
   $("#panel").hidden = !on;
-  $("#side").innerHTML = small() ? (on ? "▾<span>Hide list</span>" : "▴<span>Runs &amp; lifts</span>") : on ? "›" : "‹<span>Runs &amp; lifts</span>";
+  $("#side").innerHTML = small() ? (on ? "<i></i><span>Hide list</span>" : "<i></i><span>Runs &amp; lifts</span>") : on ? "›" : "‹<span>Runs &amp; lifts</span>";
   $("#side").title = (on ? "Hide" : "Show") + " the list (L)";
   $("#side").setAttribute("aria-expanded", on);
   if (!small()) localStorage.setItem("skiprep.panel", on ? "1" : "0");
@@ -692,6 +699,16 @@ async function start() {
     if (e.key === "Escape") select(null);
   });
   $("#side").onclick = () => showPanel($("#panel").hidden);
+  let y0 = null;                                            // on a phone the list can also be pulled up and pushed down
+  $("#side").addEventListener("pointerdown", (e) => { y0 = small() ? e.clientY : null; if (small()) $("#side").setPointerCapture(e.pointerId); });
+  $("#side").addEventListener("pointermove", (e) => {
+    const up = y0 - e.clientY;
+    if (y0 == null || Math.abs(up) < 14) return;
+    y0 = null;
+    if ($("#panel").hidden !== up > 0) return;                // it is already there
+    showPanel(up > 0);
+    addEventListener("click", (c) => { c.stopPropagation(); c.preventDefault(); }, { capture: true, once: true, signal: AbortSignal.timeout(600) });      // the same finger is no tap
+  });
   const firstPanel = () => showPanel(!small() && localStorage.getItem("skiprep.panel") !== "0");
   firstPanel(); SMALL.addEventListener("change", firstPanel);
   $("#q").addEventListener("focus", () => { if (small()) $("#panel").classList.add("tall"); });     // room for the keyboard

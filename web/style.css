@@ -212,9 +212,9 @@ main { flex: 1; min-height: 0; }
 .wxr.hd .dn { font-size: 13px; font-weight: 650; fill: var(--ink); }
 .wxr.hd .dn .muted { fill: var(--muted); font-weight: 500; }
 .wxr.hd .tk { font-size: 10px; fill: var(--ink2); }
-/* name and snow total lie on the graph, top left, and stay there when a phone scrolls sideways */
-.wxr .inf { position: sticky; left: 0; z-index: 1; width: max-content; height: 0; padding: 0 8px; display: flex; align-items: baseline; gap: 7px; white-space: nowrap; line-height: 22px; }
-.wxr .inf b { font-size: 14px; }
+/* line above the graph: name, past and coming snow in columns; it stays in view when a phone scrolls sideways */
+.wxr .inf { position: sticky; left: 0; z-index: 1; box-sizing: border-box; width: 420px; height: 27px; padding: 0 10px 0 8px; display: grid; grid-template-columns: 1fr 96px 112px; align-items: baseline; gap: 6px; white-space: nowrap; line-height: 27px; }
+.wxr .inf b { font-size: 14px; } .wxr .inf small { font-size: 12px; color: var(--muted); }
 .wxr .rn { border: 0; background: none; padding: 0; font-size: 14px; font-weight: 700; color: var(--ink); text-align: left; }
 .wxr .rn i { font-style: normal; color: var(--accent); margin-left: 4px; }
 .wxr .rn { position: relative; } .wxr .rn::after { content: ""; position: absolute; inset: -6px -8px -10px; }   /* easier to tap */
@@ -267,11 +267,12 @@ main { flex: 1; min-height: 0; }
   #tabs { padding: 0 22px 0 2px;
     mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
   #tabs button { padding: 0 11px; font-size: 16px; line-height: 20px; font-weight: 600; }
-  #tabs button small { display: block; font-size: 11.5px; line-height: 15px; font-weight: 500; color: var(--muted); }
+  #tabs button small { display: block; font-size: 11.5px; line-height: 15px; font-weight: 500; color: var(--muted); } #tabs button small b { font-size: 12.5px; }
   .rf i { display: none; }
-  .mapwrap .rf, #weather:not([hidden]) + .rf { display: flex; inset: auto 10px calc(10px + var(--foot)) auto; z-index: 600; padding: 0 15px 0 12px; height: 40px; gap: 7px;
-    background: var(--accent); color: var(--panel); font-size: 15px; font-weight: 650; box-shadow: 0 2px 10px #0005; }
-  .mapwrap .rf svg, #weather + .rf svg { width: 19px; height: 19px; stroke: currentColor; }
+  .mapwrap .rf, #weather:not([hidden]) + .rf { display: flex; inset: auto 10px calc(max(12px, var(--foot)) + 3px) auto; z-index: 600; padding: 0 11px 0 9px; height: 34px; gap: 5px;
+    background: var(--raised); color: var(--ink2); font-size: 12.5px; box-shadow: 0 0 0 1px var(--edge), 0 2px 8px #0003; }
+  .mapwrap .rf svg, #weather + .rf svg { width: 16px; height: 16px; }
+  .mapwrap .rf::after, #weather + .rf::after { content: ""; position: absolute; inset: -6px; }      /* easier to tap */
   .wxhead .rf { display: none; }      /* on the Weather page it stands at the same place as on the map */
   #weather:not([hidden]) + .rf { position: fixed; }
   .wxhead { gap: 8px; } .wxhead .sws { width: 100%; } .wxhead .swb { gap: 5px; white-space: nowrap; } .wxhead .swb em { display: none; } .wxhead .swb:is(.temp, .wind) i { width: 14px; }
@@ -286,23 +287,28 @@ main { flex: 1; min-height: 0; }
   .row { padding: 10px 8px; font-size: 15px; }
   #q { font-size: 16px; }                                  /* smaller text makes iPhones zoom in on a tap */
   .seg button { padding: 8px 16px; }
-  #side { top: auto; bottom: 0; right: auto; left: 50%; transform: translateX(-50%); border: 1px solid var(--line); border-bottom: 0;
-    border-radius: 14px 14px 0 0; padding: 0 20px var(--foot); height: calc(44px + var(--foot)); box-sizing: border-box; display: flex; align-items: center; gap: 8px; white-space: nowrap; box-shadow: 0 -1px 6px #0002; }
-  #side span { writing-mode: horizontal-tb; font-size: 14px; margin: 0; color: var(--ink); }
-  .key { left: 0; bottom: var(--foot); padding: 2px 6px; font-size: 10px; border-radius: 0 6px 0 0; box-shadow: none; flex-direction: column; gap: 0; } .key span { display: none; }
-  .info { bottom: calc(58px + var(--foot)); width: calc(100% - 20px); max-width: none; } .info .x { font-size: 24px; padding: 4px 8px; top: 0; right: 0; }
+  /* a tab at the edge with a grip: the list can be pulled up. On an iPhone its text stands just above the line at the bottom */
+  #side { top: auto; bottom: 0; right: auto; left: 50%; transform: translateX(-50%); border: 0; border-radius: 16px 16px 0 0; padding: 7px 18px calc(var(--foot) * .5); height: calc(44px + var(--foot) * .5); box-sizing: border-box;
+    white-space: nowrap; touch-action: none; background: var(--raised); box-shadow: 0 0 0 1px var(--edge), 0 -2px 8px #0003; }
+  #side i { display: block; width: 36px; height: 4px; margin: 0 auto 5px; border-radius: 2px; background: var(--closed); }
+  #side span { writing-mode: horizontal-tb; font-size: 14.5px; line-height: 20px; font-weight: 600; margin: 0; color: var(--ink); }
+  .key { left: 0; bottom: calc(max(12px, var(--foot)) + 5px); padding: 2px 6px; font-size: 10px; border-radius: 0 6px 6px 0; box-shadow: none; flex-direction: column; gap: 0; } .key span { display: none; }
+  .info { bottom: calc(max(12px, var(--foot)) + 50px); width: calc(100% - 20px); max-width: none; } .info .x { font-size: 24px; padding: 4px 8px; top: 0; right: 0; }
 
   #weather { padding: 10px 10px calc(60px + var(--foot)); }
   .swb { padding: 7px 0; } .swb small { display: none; }
   /* #weather scrolls both ways, so the date row can stay at the top and the names at the left */
   #weather { overscroll-behavior: contain; } .wxhead { position: sticky; left: 0; width: calc(100vw - 20px); }
   .wxt { width: 860px; min-width: 0; } .wxr.hd { top: -10px; }
-  .wxr .det, .own { position: sticky; left: 0; width: calc(100vw - 22px); }
+  .wxr .det, .own, .wxr .inf { position: sticky; left: 0; width: calc(100vw - 22px); } .wxr .inf { grid-template-columns: 1fr 87px 102px; }
 }
-/* small phones: smaller logo; the list button stands at the left, so the refresh button has room (also when its time shows a day, "Tue 4:10 PM") */
-@media (max-width: 380px) { #pass button { width: 50px; } #side { left: 10px; transform: none; } .key { bottom: calc(44px + var(--foot)); border-radius: 0 6px 6px 0; } }
-@media (max-width: 700px) { .mapwrap:has(.rf.day) #side { left: 10px; transform: none; } .mapwrap:has(.rf.day) .key { bottom: calc(44px + var(--foot)); border-radius: 0 6px 6px 0; } }
-@media (max-width: 350px) { #pass button { width: 45px; } #pass { gap: 4px; } .brand { font-size: 28px; } .wxhead .swb { font-size: 12px; gap: 4px; } }
+/* small phones: smaller logo */
+@media (max-width: 380px) { #pass button { width: 50px; } }
+/* not enough room in the bottom row (small phone, or old data: "Tue 4:10 PM"): list button to the left, map sources above it */
+@media (max-width: 350px) { #side { left: 10px; transform: none; } .key { bottom: calc(max(12px, var(--foot)) + 46px); } }
+@media (max-width: 700px) { .mapwrap:has(.rf.day) #side { left: 10px; transform: none; } .mapwrap:has(.rf.day) .key { bottom: calc(max(12px, var(--foot)) + 46px); } }
+@media (max-width: 350px) { #pass button { width: 45px; } #pass { gap: 4px; } .brand { font-size: 28px; } .wxhead .swb { font-size: 12px; gap: 4px; }
+  .wxr .inf { grid-template-columns: 1fr 78px 88px; gap: 4px; padding-right: 4px; } .wxr .inf b, .wxr .rn { font-size: 13px; } .wxr .inf small { font-size: 10.5px; } }
 /* a phone held sideways: little height, so everything is in one row */
 @media (min-width: 701px) and (max-height: 500px) {
   .top { grid-template: 44px / auto minmax(0, 1fr) auto; } .top::before { display: none; }

@@ -20,7 +20,8 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
   (day highs, night lows), wind = purple band (lower edge steady wind, upper edge gusts; number = day's top gust from
   25 mph), clouds = grey area (higher = more cloud). Buttons at the top switch each one on or off (remembered).
   Night hours are shaded in the time header. Snow: weather.gov gives 6-hour blocks; each number is the TOTAL for its
-  block, not per hour. Hover = all values for one hour; click = weather.gov text for that day or night.
+  block, not per hour. The line above each graph has the new snow of the past 24 h (the resort's own report; "–" when there is none
+  or it is older than 36 h) and the forecast total of the next 7 days. Hover = all values for one hour; click = weather.gov text for that day or night.
 - **Map** of each resort: drawn from data in 3D (see "The map" below). Open runs are colored by difficulty, closed runs
   and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll to
   zoom, Cmd + drag (or right-drag) to turn and tilt, Q / E to turn.
@@ -80,7 +81,7 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 |---|---|
 | Lift/run status, Winter Park, Steamboat, A-Basin | `mtnpowder.com/feed?resortId=…` (the resorts' own report feed) |
 | Lift/run status, Eldora, Copper | `api.eldora.com` / `api.coppercolorado.com` (`/api/v1/dor/drupal/lifts`, `/trails`, `/snow-reports`) |
-| Lift/run status, Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte | the public project [Ski Run Scraper](https://github.com/jacobschulman/ski-run-scraper) by Jacob Schulman (`data/<resort>/terrain/latest.json`, every 15 minutes) |
+| Lift/run status, Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte | the public project [Ski Run Scraper](https://github.com/jacobschulman/ski-run-scraper) by Jacob Schulman (`data/<resort>/terrain/latest.json`, every 15 minutes; `snow/latest.json` = the resort's snow report, once a day about 5:30 AM) |
 | Lift/run status, Snowmass, Aspen | `aspensnowmass.com/AspenSnowmass/{LiftStatus,GroomingReport,SnowReport}/Feed?mountain=…` (the feeds behind the resort's own report pages) |
 | Lift/run status, Loveland | the public report page `skiloveland.com/trail-lift-report/` (read from its tables) |
 | Run/lift shapes, buildings, roads | OpenStreetMap via Overpass API, saved in `data/osm_*.json`, `data/base_*.json` |
@@ -175,7 +176,7 @@ Notes:
   resorts' own pages: 0 = green (stopped for the night), 1 = red (closed all day). Green lifts count as open, with a
   note under the counts. Checked against the dots of A-Basin (9 of 9) and Steamboat (24 of 24) on 2026-12-15.
 - Epic resorts: the resorts' own pages do not answer programs, and this page does not go around that. If the project above
-  stops, the page shows the age of the last status and warns after 3 hours. It has no snow numbers. "Scheduled" = the lift runs
+  stops, the page shows the age of the last status and warns after 3 hours. "Scheduled" = the lift runs
   on the next ski day; outside its hours it counts as open, with a note. Breckenridge's boundary gates are left out.
 - Loveland: its report does not show short stops during the day, and it has no base depth. A run below two lifts counts as
   open when one of the two tables says so.
@@ -192,8 +193,8 @@ Notes:
 - Where a name goes: a base box stands beside its village, joined by a pin; an area name may stand at up to 49 places in
   the inner part of its own area. The place that covers the fewest lines wins (open lines count more), and a name keeps
   its place until another one is clearly better. No names under the buttons over the map.
-- Phone header: the title is the place; a tap opens the list of places with open lifts and new snow. On a wide screen
-  the same list is the row of buttons.
+- Phone header: one row of places that slides sideways; under each name its new snow of the past 24 h, or "closed".
+- Phone list: the tab "Runs & lifts" at the bottom edge opens it, with a tap or by pulling it up; pushing it down closes it.
 - Parking lots: grey with a dark edge and white rows of cars; a blue "P" sign with the OSM name when zoomed in.
 - Copper's Upper/Lower Enchanted Forest follow the painted map (one above the other between Hallelujah Ridge and
   Wheeler Creek), not OSM: the "region" placement in data/trace_spec.json.
