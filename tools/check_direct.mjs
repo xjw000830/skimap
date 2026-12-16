@@ -1,14 +1,15 @@
 /* Compare web/direct.js (with worker.js for Eldora, Copper and Loveland) with sources.py: both read the sources now and must give the same answer.
- *   python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site */
-import fs from "fs"; import vm from "vm";
-const dir = process.argv[2], here = new URL("..", import.meta.url).pathname;
-const relay = (await import(here + "worker.js")).default, web = globalThis.fetch;
-globalThis.fetch = (u, o) => (String(u).startsWith("relay/") ? relay.fetch(new Request("https://x.test/" + u)) : web(u, o));
-const Direct = vm.runInThisContext(fs.readFileSync(here + "web/direct.js", "utf8") + "; Direct");
+ *   python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site [now]
+ * now: go through now/<resort> of worker.js; without it the sources are read as by a browser */
+import fs from "fs";
+const dir = process.argv[2], through = process.argv[3] === "now", here = new URL("..", import.meta.url).pathname;
+const server = (await import(here + "worker.js")).default, web = globalThis.fetch;
+const env = { ASSETS: { fetch: async (u) => new Response(fs.readFileSync(dir + u.pathname)) } };
+globalThis.fetch = (u, o) => (/^(relay|now)\//.test(u) ? server.fetch(new Request("https://x.test/" + u), env) : web(u, o));
 const near = (a, b, d) => a === b || (a != null && b != null && Math.abs(a - b) <= d);
 for (const f of fs.readdirSync(dir + "/api/live")) {
   const d = JSON.parse(fs.readFileSync(`${dir}/api/live/${f}`)), blank = { ...d, items: d.items.map((x) => ({ ...x, status: "?", ...(x.kind === "lift" ? { hours: "?" } : {}) })), summary: {}, weather: { ...d.weather, hourly: [], periods: [], snow: [], elev_ft: 0 } };
-  const n = await Direct.newest(blank), bad = [];
+  const n = await Direct.newest(blank, { ask: through }), bad = [];
   d.items.forEach((x, i) => { for (const k of ["status", "night", "hours", "groomed", "moguls"]) if ((x[k] ?? null) !== (n.items[i][k] ?? null)) bad.push(`${x.name} ${k}: ${x[k]} / ${n.items[i][k]}`); });
   for (const k in d.summary) if (d.summary[k] !== n.summary[k]) bad.push(`${k}: ${d.summary[k]} / ${n.summary[k]}`);
   const H = new Map(n.weather.hourly.map((h) => [Date.parse(h.t), h]));

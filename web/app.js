@@ -65,11 +65,11 @@ const mapFile = (key) => (MAPS[key] ||= fetch(`gen/${key}.bin`).then((r) => { if
   .catch((e) => { delete MAPS[key]; throw e; }));
 const items = () => S.live[S.cur]?.items || [];
 let M3 = null;                                   // the 3D map, made when first needed
-const THREE_URL = "https://unpkg.com/three@0.160.0/";
+const THREE_URL = "lib/three-0.160.0/";           // an unchanged copy of three.js, on our own address
 let program = null;
 function mapProgram() {                          // map3d.js and its libraries: all asked for at once, not one after the other
   if (program) return program;
-  for (const f of ["build/three.module.min.js", ...["Line2", "LineMaterial", "LineGeometry", "LineSegments2", "LineSegmentsGeometry"].map((x) => `examples/jsm/lines/${x}.js`)]) {
+  for (const f of ["three.module.min.js", ...["Line2", "LineMaterial", "LineGeometry", "LineSegments2", "LineSegmentsGeometry"].map((x) => `lines/${x}.js`)]) {
     document.head.append(Object.assign(document.createElement("link"), { rel: "modulepreload", href: THREE_URL + f }));
   }
   program = import("./map3d.js");
@@ -495,6 +495,7 @@ function renderUpdated() {
   $("#updated").textContent = when ? `Updated ${when}` : "Loading…"; $("#refresh small").textContent = when;
   const errs = keys.flatMap((k) => Object.entries(S.live[k]?.errors || {}).map(([p, e]) => `${S.resorts[k].name} ${p}: ${e}`));
   if (age > 3) errs.unshift(`These data are ${Math.round(age)} hours old. ${S.cur === "weather" ? "The forecast" : "Lifts and runs"} may have changed.`);
+  if (S.bad) errs.push(S.bad);
   $("#errors").innerHTML = errs.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join("");
 }
 
@@ -511,7 +512,7 @@ function showPanel(on) {
 }
 
 async function show(key, refresh = false) {
-  S.cur = key; S.sel = null; S.q = ""; $("#q").value = ""; showInfo(null);
+  S.cur = key; S.sel = null; S.q = ""; S.bad = ""; $("#q").value = ""; showInfo(null);
   localStorage.setItem("skiprep.cur", key);
   renderTabs(); tabInView();
   const wx = key === "weather";
@@ -544,7 +545,7 @@ async function show(key, refresh = false) {
     if (!(await M3.load(key, file, items())) || S.cur !== key) return;
   } catch (e) { console.error(e); bad = `The map did not load (${e.message}). Check the connection, then press ↻.`; }
   if (S.cur !== key) return;
-  if (bad) $("#errors").innerHTML += `<div class="err">⚠ ${esc(bad)}</div>`;
+  if (bad) { S.bad = bad; renderUpdated(); }                // stays until another view or a refresh
   renderList();
   if (ME.watch != null) { ME.first = ME.follow; updateMe(); }
   if (await newer && S.cur === key) { M3?.setItems(items()); renderList(); updateMe(); }

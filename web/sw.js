@@ -1,14 +1,15 @@
 /* Keeps the page usable without signal (only on the public page; build_site.py fills in versions and the file list).
- *   page-<version>   the page's own files and the libraries
+ *   page-<version>   the page's own files
+ *   lib-<version>    the library of the 3D map (three.js)
  *   maps-<version>   the maps of all resorts
- *   live             last lift status and weather: the network is asked first; after 4 s without an answer the saved
- *                    copy is used (the page shows its age)
+ *   live             last lift status and weather: the network is asked first; after 1.5 s without an answer the
+ *                    saved copy is used (the page shows its age, and asks for newer data by itself)
  * Page and maps are each saved as a whole, when this script is installed, so versions never mix. */
-const PAGE = "page-__PAGE__", MAPS = "maps-__MAPS__", RESORTS = ["__RESORTS__"], WAIT = 4000;
-const U = "https://unpkg.com/three@0.160.0/";
+const PAGE = "page-__PAGE__", MAPS = "maps-__MAPS__", LIB = "lib-0.160.0", RESORTS = ["__RESORTS__"], WAIT = 1500;
+const U = "lib/three-0.160.0/";
 const FILES = {
-  [PAGE]: ["./", "app.js", "direct.js", "map3d.js", "style.css", "manifest.json", "icon-180.png", U + "build/three.module.min.js",
-    ...["Line2", "LineMaterial", "LineGeometry", "LineSegments2", "LineSegmentsGeometry"].map((f) => `${U}examples/jsm/lines/${f}.js`)],
+  [PAGE]: ["./", "app.js", "direct.js", "map3d.js", "style.css", "manifest.json", "icon-180.png"],
+  [LIB]: [U + "three.module.min.js", ...["Line2", "LineMaterial", "LineGeometry", "LineSegments2", "LineSegmentsGeometry"].map((f) => `${U}lines/${f}.js`)],
   [MAPS]: ["places.json", ...RESORTS.map((k) => `gen/${k}.bin`)],
 };
 
@@ -29,23 +30,26 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => {
 })()));
 
 async function saved(req) {
-  for (const name of [PAGE, MAPS]) {
+  for (const name of [PAGE, LIB, MAPS]) {
     const hit = await (await caches.open(name)).match(req, { ignoreSearch: true, ignoreVary: true });
     if (hit) return hit;
   }
   return fetch(req);
 }
 
-async function newestFirst(req) {
+async function newestFirst(e, wait) {
+  const req = e.request;
   const c = await caches.open("live"), url = req.url.split("?")[0], old = await c.match(url);
   const net = fetch(req).then(async (r) => { if (r.ok) await c.put(url, r.clone()); return r; });
   if (!old) return net;
-  const late = new Promise((r) => setTimeout(r, WAIT));
+  e.waitUntil(net.catch(() => null));                                  // a late answer is still saved
+  const late = new Promise((r) => setTimeout(r, wait));
   return (await Promise.race([net.catch(() => null), late])) || old;
 }
 
 self.addEventListener("fetch", (e) => {
   const { method, url } = e.request, home = self.registration.scope;
-  if (method !== "GET" || !(url.startsWith(home) || url.startsWith(U))) return;
-  e.respondWith(url.startsWith(home + "api/") ? newestFirst(e.request) : saved(e.request));
+  if (method !== "GET" || !url.startsWith(home) || /^(now|relay)\//.test(url.slice(home.length))) return;
+  // the list of resorts hardly changes: the saved one at once, the new one for the next visit
+  e.respondWith(url.startsWith(home + "api/") ? newestFirst(e, url.startsWith(home + "api/resorts.json") ? 0 : WAIT) : saved(e.request));
 });

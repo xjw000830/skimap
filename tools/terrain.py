@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from resorts import RESORTS
 
-STEP = 8.0          # m between terrain grid points (mesh)
+STEP = 8.0          # m between terrain grid points (for work on the runs; the 3D map has its own, see gen_3d.py)
 LINE_STEP = 5.0     # m between line points (lines follow the ground)
 Z = 14              # zoom level of the elevation tiles
 
@@ -46,18 +46,19 @@ def resample(p, step=LINE_STEP):
 
 class Ground:
     """The map area in metres (x = east, y = north, from the centre of the bbox), with heights on a grid H
-    (ny x nx, row 0 = north edge, STEP m apart)."""
-    def __init__(self, key):
+    (ny x nx, row 0 = north edge, step m apart)."""
+    def __init__(self, key, step=STEP):
+        self.step = step
         s, w, n, e = self.bbox = RESORTS[key]["bbox"]
         self.lat0, self.lon0 = (s + n) / 2, (w + e) / 2
         self.me, self.mn = 111320 * math.cos(math.radians(self.lat0)), 110540        # metres per degree
         self.x0, self.x1 = (w - self.lon0) * self.me, (e - self.lon0) * self.me
         self.y0, self.y1 = (s - self.lat0) * self.mn, (n - self.lat0) * self.mn
-        self.nx, self.ny = int((self.x1 - self.x0) / STEP) + 1, int((self.y1 - self.y0) / STEP) + 1
+        self.nx, self.ny = int((self.x1 - self.x0) / step) + 1, int((self.y1 - self.y0) / step) + 1
         dem, ox, oy = load_dem(ROOT / "data" / "dem" / key)
-        gx, gy = np.meshgrid(self.x0 + np.arange(self.nx) * STEP, self.y1 - np.arange(self.ny) * STEP)
+        gx, gy = np.meshgrid(self.x0 + np.arange(self.nx) * step, self.y1 - np.arange(self.ny) * step)
         mx, my = merc(self.lat0 + gy / self.mn, self.lon0 + gx / self.me)
-        self.H = ndimage.gaussian_filter(ndimage.map_coordinates(dem, [my - oy, mx - ox], order=3, mode="nearest"), 0.8)
+        self.H = ndimage.gaussian_filter(ndimage.map_coordinates(dem, [my - oy, mx - ox], order=3, mode="nearest"), 6.4 / step)
 
     def xy(self, ll):
         ll = np.asarray(ll, float)
@@ -69,7 +70,7 @@ class Ground:
 
     def h(self, xy):
         xy = np.asarray(xy, float)
-        return ndimage.map_coordinates(self.H, [(self.y1 - xy[:, 1]) / STEP, (xy[:, 0] - self.x0) / STEP], order=1, mode="nearest")
+        return ndimage.map_coordinates(self.H, [(self.y1 - xy[:, 1]) / self.step, (xy[:, 0] - self.x0) / self.step], order=1, mode="nearest")
 
     def inside(self, xy):
         return (xy[:, 0] > self.x0) & (xy[:, 0] < self.x1) & (xy[:, 1] > self.y0) & (xy[:, 1] < self.y1)

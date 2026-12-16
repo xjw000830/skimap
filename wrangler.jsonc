@@ -5,6 +5,6 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,        // the address skimap.<account>.workers.dev is on
   "preview_urls": false,
-  "assets": { "directory": "./_site" },
+  "assets": { "directory": "./_site", "binding": "ASSETS" },
   "observability": { "enabled": true }
 }

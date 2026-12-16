@@ -26,12 +26,13 @@ from scipy import ndimage
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tools"))
 from resorts import RESORTS
-from terrain import STEP, Ground, resample
+from terrain import Ground, resample
 from fetch_osm import overpass
 import edit_geo, gen_base
 
-COVER_STEP = 2.0    # m per forest-cover pixel
-HQ = 0.05           # m: height unit
+MESH_STEP = 12.0    # m between the heights in the file; the source has about 7 m, and finer steps cannot be seen on the map
+COVER_STEP = 3.0    # m per forest-cover pixel
+HQ = 0.1            # m: height unit
 TREE_LINE = 3650    # m: above it the satellite's "trees" are dark rock
 RUN_W = {"novice": 30, "easy": 30, "intermediate": 34, "advanced": 28, "expert": 22, "freeride": 22}    # m: clearing in the forest per run
 
@@ -128,7 +129,7 @@ def woods(key, g, px, size, runs):
         w, h = size
         a = ndimage.zoom(a, (h / a.shape[0], w / a.shape[1]), order=1)
         H = ndimage.zoom(g.H, (h / g.ny, w / g.nx), order=1)
-        return (ndimage.gaussian_filter(a, 2.5) > 0.5) & (H < TREE_LINE)
+        return (ndimage.gaussian_filter(a, 5 / COVER_STEP) > 0.5) & (H < TREE_LINE)
     wd = osm_wood(key, g.bbox)
     img = Image.new("L", size, 0); d = ImageDraw.Draw(img)
     for ring in wd["outer"]:
@@ -167,9 +168,9 @@ def cover_map(key, g, feats, base):
     forest = woods(key, g, px, size, runs) & ~lift
     clear = clear & ~glade                 # a run line inside a glade is tree skiing: no cut corridor
     forest &= ndimage.distance_transform_edt(~clear) * COVER_STEP > 3
-    forest = ndimage.gaussian_filter(forest.astype(np.float32), 1.5) > 0.5      # smooth edges, small islands stay
+    forest = ndimage.gaussian_filter(forest.astype(np.float32), 3 / COVER_STEP) > 0.5      # smooth edges, small islands stay
     dens = np.where(glade, 0.55, 1.0) * forest                                   # glades: lighter forest colour
-    return np.round(ndimage.gaussian_filter(dens.astype(np.float32), 0.7) * 15).astype(np.uint8), forest.mean()
+    return np.round(ndimage.gaussian_filter(dens.astype(np.float32), 1.4 / COVER_STEP) * 15).astype(np.uint8), forest.mean()
 
 
 def coded(H):
@@ -189,7 +190,7 @@ def dm(p):
 
 
 def main(key):
-    g = Ground(key)
+    g, mesh = Ground(key), Ground(key, MESH_STEP)        # mesh: the heights for the file
     feats = {}                                           # index in geo_<key>.json -> (info, lines in metres)
     for idx, f in enumerate(edit_geo.main(key, g)):
         xy = []
@@ -206,7 +207,7 @@ def main(key):
     base = gen_base.shapes(key, g, [p for _, xy in feats.values() for p in xy])
     cover, share = cover_map(key, g, feats.values(), base)
     head = {"center": [g.lat0, g.lon0], "bearing": RESORTS[key]["bearing"], "x0": g.x0, "x1": g.x1, "y0": g.y0, "y1": g.y1,
-            "step": STEP, "nx": g.nx, "ny": g.ny, "hmin": float(g.H.min()), "hmax": float(g.H.max()), "hq": HQ,
+            "step": MESH_STEP, "nx": mesh.nx, "ny": mesh.ny, "hmin": float(mesh.H.min()), "hmax": float(mesh.H.max()), "hq": HQ,
             "cw": cover.shape[1], "ch": cover.shape[0], "cstep": COVER_STEP,
             "lines": {i: {**f, "lines": [dm(p) for p in xy]} for i, (f, xy) in feats.items()},
             "base": base and {"boundary": [dm(p) for p in base["boundary"]], "roads": [dm(p) for p in base["roads"]],
@@ -214,7 +215,7 @@ def main(key):
                               "buildings": [[h0, h, dm(p)] for h0, h, p in base["buildings"]]}}
     text = json.dumps(head, separators=(",", ":"), ensure_ascii=False).encode()
     dst = ROOT / "web" / "gen" / f"{key}.bin"; dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_bytes(gzip.compress(struct.pack("<I", len(text)) + text + coded(g.H) + cover.tobytes(), 9, mtime=0))
+    dst.write_bytes(gzip.compress(struct.pack("<I", len(text)) + text + coded(mesh.H) + cover.tobytes(), 9, mtime=0))
     print(f"  {len(feats)} runs and lifts, {share:.0%} forest, " + (", ".join(f"{len(v)} {k}" for k, v in base.items()) if base else "no base area")
           + f" -> {dst.relative_to(ROOT)}, {dst.stat().st_size / 1e6:.2f} MB")
 

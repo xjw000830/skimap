@@ -1,12 +1,14 @@
-/* Live data straight from the source, so that the page does not depend on when api/live/*.json was made.
+/* Newer data than api/live/*.json, which is as old as the last publish. Two ways:
+ *   1. our small server (worker.js) at now/<resort>: it asks the sources with this same program and keeps the answer for 2 minutes
+ *   2. when that fails: the browser asks the sources itself, as follows.
  *   weather: weather.gov, all resorts          lifts and runs: mtnpowder.com (Winter Park, A-Basin, Steamboat) and the
  *   public project "Ski Run Scraper" (Vail, Beaver Creek, Breckenridge, Keystone)
  *   (&t = number of this 5 minutes: the feed's network keeps copies, and a copy first asked for by a program has no
- *   permission for web pages; with an own address the copy is made for us)
+ *   permission for web pages; with an own address the copy is made for us; worker.js has another one, "s...")
  * The servers of Eldora, Copper and Loveland do not answer other web pages. Where the small server worker.js runs (Cloudflare), it
  * passes their data on at relay/<resort>; elsewhere their status comes only from api/live.
  * The same rules as in sources.py: a change there must be made here too (tools/check_direct.mjs compares the two).
- * newest(d) returns a copy of the answer d (api/live/<resort>.json) with newer parts. A part that fails stays as it was. */
+ * newest(d) gives a copy of the answer d (api/live/<resort>.json) with newer parts. A part that fails stays as it was. */
 "use strict";
 const Direct = (() => {
   async function json(url) {
@@ -81,10 +83,10 @@ const Direct = (() => {
     return { items, summary: { ...(summary || d.summary), night: items.some((x) => x.night) } };
   }
   let relay = true;                                    // false: there is no small server here
-  const status = (d) => (typeof d.feed === "number"
-    ? json(`https://mtnpowder.com/feed?resortId=${d.feed}&t=${Math.floor(Date.now() / 3e5)}`).then(mtnpowder)
-    : d.feed ? json(`https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/${d.feed}/terrain/latest.json`).then(epic)
-    : json(`relay/${d.key}`).then(d.key === "loveland" ? loveland : powdr, (e) => { if (/: 404$/.test(e.message)) relay = false; throw e; }));
+  const status = (d, get, ask) => (typeof d.feed === "number"
+    ? get(`https://mtnpowder.com/feed?resortId=${d.feed}&t=${ask ? "" : "s"}${Math.floor(Date.now() / 3e5)}`).then(mtnpowder)
+    : d.feed ? get(`https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/${d.feed}/terrain/latest.json`).then(epic)
+    : get(`relay/${d.key}`).then(d.key === "loveland" ? loveland : powdr, (e) => { if (/: 404$/.test(e.message)) relay = false; throw e; }));
 
   /* ---------- weather ---------- */
   const HOUR = 36e5, hourOf = (iso) => Math.floor(Date.parse(iso) / HOUR) * HOUR;
@@ -98,8 +100,8 @@ const Direct = (() => {
     }
     return out;
   }
-  async function weather(w) {
-    const [daily, hourly, grid] = (await Promise.all(["/forecast", "/forecast/hourly", ""].map((p) => json(w.grid + p)))).map((x) => x.properties);
+  async function weather(w, get) {
+    const [daily, hourly, grid] = (await Promise.all(["/forecast", "/forecast/hourly", ""].map((p) => get(w.grid + p)))).map((x) => x.properties);
     const g = (k) => series(grid[k]?.values), f = (c) => Math.round(c * 9 / 5 + 32), mph = (k) => Math.round(k * 0.621371), now = hourOf(new Date().toISOString());
     const temp = g("temperature"), feel = g("apparentTemperature"), wind = g("windSpeed"), gust = g("windGust"), sky = g("skyCover"), dir = g("windDirection");
     const short = new Map(hourly.periods.map((p) => [hourOf(p.startTime), p.shortForecast]));
@@ -113,14 +115,34 @@ const Direct = (() => {
         .filter((x) => hourOf(x.t) + HOUR * x.h > now) };
   }
 
-  async function newest(d) {
-    const out = { ...d, errors: { ...d.errors } }, stamp = new Date().toISOString();
+  /* ---------- both together ---------- */
+  const FIELDS = ["status", "night", "hours", "groomed", "moguls"], pick = (x) => Object.fromEntries(FIELDS.map((k) => [k, x[k]]));
+  let server = true;                                   // false: our small server is not there
+  async function newest(d, { get = json, ask = true } = {}) {      // ask: use now/<resort> first (worker.js itself does not)
+    const out = { ...d, errors: { ...d.errors } };
+    const gotStatus = (x, t) => { Object.assign(out, applyStatus(d, x), { fetched: t }); for (const k of ["status", "items_stale_from", "summary_stale_from"]) delete out.errors[k]; };
+    const gotWeather = (w, t) => { Object.assign(out, { weather: w, wx_fetched: t }); for (const k of ["weather", "weather_stale_from"]) delete out.errors[k]; };
+    const warn = (e) => console.warn("no direct data:", e.message), fresh = (t) => Date.now() - new Date(t) < 10 * 60e3;
+    let n = null;
+    if (ask && server) try {
+      n = await get(`now/${d.key}`);
+      if (n.items && d.items) gotStatus({ now: new Map(n.items.map((x) => [key(x.kind, x.area, x.name), pick(x)])), summary: n.summary }, n.fetched);
+      if (n.weather && d.weather) gotWeather(n.weather, n.wx_fetched);
+    } catch (e) { if (/: 404$/.test(e.message)) server = false; warn(e); }
+    const stamp = new Date().toISOString();
     await Promise.all([
-      (d.feed || relay) && d.items && status(d).then((x) => {
-        Object.assign(out, applyStatus(d, x), { fetched: stamp }); for (const k of ["status", "items_stale_from", "summary_stale_from"]) delete out.errors[k]; }),
-      d.weather?.grid && weather(d.weather).then((w) => { out.weather = w; out.wx_fetched = stamp; for (const k of ["weather", "weather_stale_from"]) delete out.errors[k]; }),
-    ].map((p) => p && p.catch((e) => console.warn("no direct data:", e.message))));
+      (d.feed || relay) && d.items && !(n && fresh(out.fetched)) && status(d, get, ask).then((x) => gotStatus(x, stamp)),
+      d.weather?.grid && !(n && fresh(out.wx_fetched)) && weather(d.weather, get).then((w) => gotWeather(w, stamp)),
+    ].map((p) => p && p.catch(warn)));
     return out;
   }
-  return { newest };
+  /* what now/<resort> sends: only the parts that are newer than in d, and of the lifts and runs only what changes */
+  async function news(d, get) {
+    const n = await newest(d, { get, ask: false }), out = {};
+    if (n.fetched !== d.fetched) Object.assign(out, { fetched: n.fetched, summary: n.summary, items: n.items.map((x) => ({ kind: x.kind, area: x.area, name: x.name, ...pick(x) })) });
+    if (n.wx_fetched !== d.wx_fetched) Object.assign(out, { wx_fetched: n.wx_fetched, weather: n.weather });
+    return out;
+  }
+  return { newest, news };
 })();
+globalThis.Direct = Direct;                            // for worker.js

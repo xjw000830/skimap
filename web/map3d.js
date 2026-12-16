@@ -23,6 +23,7 @@ import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 const EXAG = 1.35;            // height exaggeration (painted maps make peaks steeper)
 const LINE_UP = 4;            // m: runs drawn just above the snow
 const TREE_STEP = 9;          // m between trees
+const TILE = 1536;            // m: ground and trees are built in squares of this size, and only the squares in view are drawn
 const R = Math.PI / 180;
 const COLOR = { novice: 0x2f9e44, easy: 0x2f9e44, intermediate: 0x1c7ed6, advanced: 0x1b1f24, expert: 0x1b1f24, freeride: 0x1b1f24 };
 const TEXT = { novice: "#2b8a3e", easy: "#2b8a3e", intermediate: "#1864ab", advanced: "#1b1f24", expert: "#1b1f24", freeride: "#1b1f24" };
@@ -118,7 +119,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   const q = (s) => root.querySelector(s);
   const ovEl = q(".lay"), tipEl = q(".tip"), needle = q(".needle"), dirEl = q(".dir");
 
-  let fitted = false, M = null, Hgrid = null, F = {}, shown = [], mats = [], key = null, PLACES = null, places = [];
+  let fitted = false, M = null, Hgrid = null, F = {}, shown = [], mats = [], key = null, PLACES = null, places = [], placesFor = null;
   const V = { tx: 0, tz: 0, ty: 0, bearing: 205, tilt: 38, mpp: 5 };   // view: target, bearing, tilt (deg), metres per pixel
   // dirty: draw again; moved: the view changed; laid: labels and screen lines fit the view; round, cost: label layouts (count, ms)
   const S = { sel: new Set(), hov: null, glow: [], items: [], dirty: true, moved: false, laid: false, round: 0, cost: 0, ids: 0, anim: 0, loading: 0,
@@ -139,7 +140,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   setPaper(); DARK.addEventListener("change", () => { setPaper(); S.dirty = true; });
   const DEPTH_U = { look: { value: new THREE.Vector3(0, -1, 0) }, dr: { value: new THREE.Vector2(0, 1) } };  // shared by terrain and trees
   const JUMP = 1.2;
-  let depthRT = null, terrainMesh = null, treeMesh = null, glowMat = null;
+  let depthRT = null, terrainMesh = null, treeMesh = null, coverMap = null, glowMat = null;
 
   /* ---------------- data ---------------- */
   const wy = (h) => (h - M.hmin) * EXAG;                    // world up from a height in metres
@@ -176,22 +177,17 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   /* ---------------- scene ---------------- */
   function terrain(cover) {
     const { nx, ny, step, x0, y1 } = M;
-    const tex = new THREE.DataTexture(cover.map((v) => v * 17), M.cw, M.ch, THREE.RedFormat);      // 0-15 -> 0-255
+    const shade = new Uint8Array(cover.length); for (let k = 0; k < shade.length; k++) shade[k] = cover[k] * 17;
+    const tex = new THREE.DataTexture(shade, M.cw, M.ch, THREE.RedFormat);      // 0-15 -> 0-255
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
-    const pos = new Float32Array(nx * ny * 3);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const k = j * nx + i;
+    const pos = new Float32Array(nx * ny * 3), nor = new Int16Array(nx * ny * 4);           // nor: direction of the ground x 32767
+    for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
       pos[k * 3] = x0 + i * step; pos[k * 3 + 1] = wy(Hgrid[k]); pos[k * 3 + 2] = -(y1 - j * step);
+      const w = i ? k - 1 : k, e = i < nx - 1 ? k + 1 : k, n = j ? k - nx : k, s = j < ny - 1 ? k + nx : k;      // neighbours
+      const a = (Hgrid[w] - Hgrid[e]) * EXAG / ((e - w) * step), b = (Hgrid[n] - Hgrid[s]) * EXAG / ((s - n) / nx * step), u = 32767 / Math.sqrt(a * a + b * b + 1);
+      nor[k * 4] = a * u; nor[k * 4 + 1] = u; nor[k * 4 + 2] = b * u;
     }
-    const idx = new Uint32Array((nx - 1) * (ny - 1) * 6); let t = 0;
-    for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
-      idx[t++] = a; idx[t++] = c; idx[t++] = b; idx[t++] = b; idx[t++] = c; idx[t++] = d;
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.computeVertexNormals();
+    const all = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 4, true) };
     const mat = new THREE.ShaderMaterial({
       uniforms: { cover: { value: tex }, L: { value: new THREE.Vector3(0, 1, 0) }, size: { value: new THREE.Vector2(M.x1 - M.x0, M.y1 - M.y0) },
                   ...DEPTH_U, ...EDGE_U },
@@ -235,16 +231,32 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
           gl_FragColor = vec4(c, 1.0);
         }`,
     });
-    const m = new THREE.Mesh(g, mat);
-    m.layers.enable(1);                                   // layer 1 = terrain only, for the depth pass
-    return m;
+    const out = Object.assign(new THREE.Group(), { material: mat }), n = Math.round(TILE / step);
+    for (let j0 = 0; j0 < ny - 1; j0 += n) for (let i0 = 0; i0 < nx - 1; i0 += n) {
+      const i1 = Math.min(i0 + n, nx - 1), j1 = Math.min(j0 + n, ny - 1), idx = new Uint32Array((i1 - i0) * (j1 - j0) * 6); let t = 0;
+      for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+        const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+        idx[t++] = a; idx[t++] = c; idx[t++] = b; idx[t++] = b; idx[t++] = c; idx[t++] = d;
+      }
+      const g = new THREE.BufferGeometry();
+      for (const k in all) g.setAttribute(k, all[k]);                                        // the same points for all squares
+      g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingSphere = around(x0 + i0 * step, x0 + i1 * step, j0 * step - y1, j1 * step - y1);
+      const m = new THREE.Mesh(g, mat); m.layers.enable(1);                                  // layer 1 = terrain only, for the depth pass
+      out.add(m);
+    }
+    return out;
+  }
+  function around(x0, x1, z0, z1) {                          // ball around a square of the map, from its lowest to its highest possible point
+    const top = wy(M.hmax) + 30;
+    return new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, top / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, top, z1 - z0) / 2 + 15);
   }
 
   /* a tree every TREE_STEP metres, moved a little by chance, where the cover map has forest: 9 of 10 places, in glades 4 of 10 */
-  function plant(cover) {
-    const d = TREE_STEP / M.cstep, out = new Float32Array(Math.ceil(M.cw / d) * Math.ceil(M.ch / d) * 3); let n = 0, r = 7;
+  function plant(cover, x0, y0) {                             // one square of the map; x0, y0: its first cover pixel
+    const d = TREE_STEP / M.cstep, size = TILE / M.cstep, x1 = Math.min(x0 + size, M.cw), y1 = Math.min(y0 + size, M.ch);
+    const out = new Float32Array(Math.ceil((x1 - x0) / d) * Math.ceil((y1 - y0) / d) * 3); let n = 0, r = 7 + x0 * 31 + y0;
     const rnd = () => (r = (r * 48271) % 2147483647) / 2147483647;      // the same trees at every visit
-    for (let y = 0; y < M.ch; y += d) for (let x = 0; x < M.cw; x += d) {
+    for (let y = y0; y < y1; y += d) for (let x = x0; x < x1; x += d) {
       const cx = x + (rnd() - 0.5) * 0.9 * d, cy = y + (rnd() - 0.5) * 0.9 * d, luck = rnd();
       const c = cx < 0 || cy < 0 || cx >= M.cw || cy >= M.ch ? 0 : cover[Math.floor(cy) * M.cw + Math.floor(cx)];
       if (c < 7 || luck > (c < 12 ? 0.4 : 0.9)) continue;
@@ -253,15 +265,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     }
     return out.slice(0, n);
   }
-  function trees(off) {
-    const n = off.length / 3;
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
-    const rnd = new Float32Array(n).map(Math.random);
-    g.setAttribute("offset", new THREE.InstancedBufferAttribute(off, 3));
-    g.setAttribute("rnd", new THREE.InstancedBufferAttribute(rnd, 1));
-    g.instanceCount = n;
+  function trees(cover) {
     const mat = new THREE.ShaderMaterial({
       uniforms: { right: { value: new THREE.Vector3(1, 0, 0) }, ...DEPTH_U },
       vertexShader: `
@@ -280,8 +284,17 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
           vec3 c = dx < -half_ * 0.15 ? lit : body;
           gl_FragColor = vec4(mix(c, vec3(0.80, 0.85, 0.92), 0.38 * smoothstep(0.15, 1.0, vD)), 1.0); }`,
     });
-    const m = new THREE.Mesh(g, mat); m.frustumCulled = false;
-    return m;
+    const out = Object.assign(new THREE.Group(), { material: mat }), size = TILE / M.cstep;
+    const shape = new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3), index = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1);
+    for (let y = 0; y < M.ch; y += size) for (let x = 0; x < M.cw; x += size) {
+      const off = plant(cover, x, y), n = off.length / 3; if (!n) continue;
+      const g = new THREE.InstancedBufferGeometry(), rnd = new Float32Array(n); for (let k = 0; k < n; k++) rnd[k] = Math.random();
+      g.setAttribute("position", shape); g.setIndex(index); g.instanceCount = n;
+      g.setAttribute("offset", new THREE.InstancedBufferAttribute(off, 3)); g.setAttribute("rnd", new THREE.InstancedBufferAttribute(rnd, 1));
+      g.boundingSphere = around(M.x0 + x * M.cstep, M.x0 + (x + size) * M.cstep, y * M.cstep - M.y1, (y + size) * M.cstep - M.y1);
+      out.add(new THREE.Mesh(g, mat));
+    }
+    return out;
   }
 
   function lineMat(color, width, opacity = 1) {
@@ -364,7 +377,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   }
   /* place names (web/places.json): peaks and bases at a point, areas in the middle of the area's runs */
   function findPlaces() {
-    places = [];
+    const has = key + S.items.length; if (has === placesFor) return;      // a new status does not move the names
+    placesFor = has; places = [];
     const P = PLACES?.[key]; if (!P || !M) return;
     const at = ground;
     for (const b of P.bases || []) {
@@ -390,7 +404,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       for (const a of new Set(f.items.map((x) => x.area))) {
         if (!a) continue;
         const l = (byArea[a] ||= { x: [], z: [] });
-        for (const p of f.pts) for (let k = 0; k < p.length; k += 3) { l.x.push(p[k]); l.z.push(p[k + 2]); }
+        for (const p of f.pts) for (let k = 0; k < p.length; k += 12) { l.x.push(p[k]); l.z.push(p[k + 2]); }       // every 4th point (20 m) is enough
       }
     }
     const part = (v, t) => { const s = [...v].sort((a, b) => a - b); return s[Math.floor((s.length - 1) * t)]; };   // 0.5 = the middle value
@@ -398,7 +412,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       const name = P.areas && a in P.areas ? P.areas[a] : a;
       if (!name || l.x.length < 10) continue;
       // only places nearer to a run of this area than to any other run: the name does not move over a ridge
-      const gapTo = (b, [x, , z]) => b.x.reduce((d, v, i) => Math.min(d, (v - x) ** 2 + (b.z[i] - z) ** 2), Infinity);
+      const gapTo = (b, [x, , z]) => { let d = Infinity; for (let i = 0; i < b.x.length; i++) { const u = b.x[i] - x, v = b.z[i] - z; d = Math.min(d, u * u + v * v); } return d; };
       const own = (p) => { const d = gapTo(l, p); return Object.values(byArea).every((b) => b === l || gapTo(b, p) > d); };
       const half = (v) => (part(v, 0.8) - part(v, 0.2)) / 2;      // the name stays in the inner part of the area
       area(name, part(l.x, 0.5), part(l.z, 0.5), half(l.x), half(l.z), own);
@@ -456,14 +470,15 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     camera.near = 1; camera.far = 20000; camera.updateProjectionMatrix();
     // sun at the viewer's front-left, whatever the direction of view
     terrainMesh.material.uniforms.L.value.set(-0.60 * cb - 0.30 * sb, 0.74, -0.60 * sb + 0.30 * cb).normalize();
-    treeMesh.material.uniforms.right.value.set(cb, 0, sb);
     DEPTH_U.look.value.copy(look);
     // haze runs from the near edge of the screen to well past the far edge, so it changes across any view
     const dc = look.dot(t), half = (h / 2) * V.mpp / sa;
     DEPTH_U.dr.value.set(dc - half, dc + half * 2.2);
     EDGE_U.span.value = camera.far - camera.near;
     EDGE_U.jump.value = JUMP * V.mpp;                   // metres of depth bend, scaled with zoom
-    treeMesh.visible = V.mpp < 2.6;                     // zoomed out: flat forest colour only (trees would be noise)
+    const near = V.mpp < 2.6;                           // zoomed out: flat forest colour only (trees would be noise)
+    if (near && !treeMesh) scene.add(treeMesh = trees(coverMap));              // made when first needed
+    if (treeMesh) { treeMesh.visible = near; treeMesh.material.uniforms.right.value.set(cb, 0, sb); }
     needle.setAttribute("transform", `rotate(${-V.bearing})`);
     dirEl.textContent = "Looking " + ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(((V.bearing % 360) + 360) % 360 / 22.5) % 16];
   }
@@ -1166,6 +1181,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     renderer.setRenderTarget(depthRT); renderer.clear(); renderer.render(scene, camera);
     scene.overrideMaterial = null; camera.layers.set(0);
     renderer.setRenderTarget(null); renderer.render(scene, camera);
+    if (!shown.some((f) => f.area)) return;
     renderer.autoClear = false; renderer.clearDepth();
     camera.layers.set(1); scene.overrideMaterial = depthOnly; renderer.render(scene, camera);
     scene.overrideMaterial = null; camera.layers.set(2); renderer.render(scene, camera);
@@ -1255,12 +1271,12 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
         const [{ m, H, cover }, pl] = await Promise.all([file.then(unpack), PLACES || fetch("places.json").then((r) => r.json()).catch(() => null)]);
         if (me !== S.loading) return false;
         // drop the old resort
-        drop([terrainMesh, treeMesh].filter(Boolean)); terrainMesh?.material.uniforms.cover.value.dispose();
-        terrainMesh?.material.dispose(); treeMesh?.material.dispose();
+        terrainMesh?.material.uniforms.cover.value.dispose();
+        for (const o of [terrainMesh, treeMesh]) if (o) { scene.remove(o); for (const m of o.children) m.geometry.dispose(); o.material.dispose(); }
         for (const f of Object.values(F)) drop(f.objs);
         clearLabels(); setHere(null);
         key = k; M = m; Hgrid = H; PLACES = pl;
-        terrainMesh = terrain(cover); treeMesh = trees(plant(cover)); scene.add(terrainMesh, treeMesh);
+        terrainMesh = terrain(cover); treeMesh = null; coverMap = cover; scene.add(terrainMesh);
         buildBase(M.base); buildFeatures(M.lines);
         S.sel = new Set(); S.hov = null; S.anim++; V.bearing = M.bearing; V.tilt = 38;
         fitted = false;

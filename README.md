@@ -41,8 +41,9 @@ Then open http://localhost:8765. Only Python 3 is needed (no extra packages). Th
 ## Public page
 
 https://whereweskiing.com/ runs at Cloudflare. `wrangler.jsonc` and `worker.js` run the page at Cloudflare: it serves the files that `build_site.py` makes, and the small
-server `worker.js` passes on the data of Eldora, Copper and Loveland (`relay/eldora`, `relay/copper`, `relay/loveland`), which
-do not answer other web pages. The page then asks every source itself when it is opened, so no timer is needed.
+server `worker.js` gives the newest status and weather of a resort in one small answer (`now/<resort>`, kept for 2 minutes).
+It also passes on the data of Eldora, Copper and Loveland (`relay/eldora`, `relay/copper`, `relay/loveland`), which
+do not answer other web pages. The page asks for newer data itself when it is opened, so no timer is needed.
 Settings at Cloudflare (Workers Builds, connected to this repository): build command `python3 build_site.py`, deploy command
 `npx wrangler deploy`. Every push to `main` builds and publishes again.
 The list of lifts and runs and the lines on the map come from the last build: when a resort adds a run, it shows after the next push.
@@ -53,7 +54,7 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 ## On a phone
 
 - Put it on the home screen: in Safari, Share › Add to Home Screen, and open it once from there with signal. It then
-  saves itself and all maps (about 7 MB); "✓ Saved on this device" under the run list says it is ready. The home-screen
+  saves itself and all maps (about 5 MB); "✓ Saved on this device" under the run list says it is ready. The home-screen
   app and Safari keep separate copies; Safari may delete its copy after 7 days without a visit.
 - One finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). Tap a run for its status.
 - Arrow button: blue dot = you, light circle = accuracy, small pointer = the direction you face (iPhone compass, else
@@ -92,7 +93,8 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 - `trailmaps/<resort>/<map>/source.*` (only on the owner's computer; copyrighted, so not in the repository) – the resorts' own painted maps (PDF or image), only to look at when a run is
   placed by hand. The program does not read them.
 - `web/app.js` – the page: tabs, weather graphs, list, my location
-- `web/map3d.js` – the map (three.js)
+- `web/map3d.js` – the map
+- `web/lib/` – three.js 0.160.0 (MIT license), an unchanged copy, so the map does not depend on another site
 - `web/gen/<resort>.bin` – the map data of a resort, one small file (format: see `tools/gen_3d.py`)
 - `web/sw.js` – keeps the page and maps on the phone for use without signal
 - `web/places.json` – peaks, bases and area names on the map
@@ -150,11 +152,14 @@ Notes:
 - Traced runs are hand placed, so they are about right, not exact. Not on the painted maps, so not drawn:
   Copper's Bucksaw, Kid's Arena, Tubing Hill, Easy Road Traverse; Eldora's Caribou Crossing; A-Basin's Black Forest,
   Upper and Middle Columbine; Steamboat's Bonanza and Easy Rider carpets.
-- Live data on the public page: the files api/live/*.json are only as new as the last build, so web/direct.js asks the sources
-  itself when a part is older than 5 minutes: weather.gov for all resorts, mtnpowder.com for Winter Park, A-Basin and
-  Steamboat, the Ski Run Scraper project for the Epic resorts, and `worker.js` for Eldora, Copper and Loveland, whose servers do
-  not answer other web pages. direct.js repeats rules of sources.py; check both with
-  `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`.
+- Live data on the public page: the files api/live/*.json are only as new as the last build. web/direct.js gets newer data in
+  two ways: first from our own server (`now/<resort>` in worker.js, which runs the same direct.js), and when that fails from the
+  sources themselves: weather.gov, mtnpowder.com, the Ski Run Scraper project, and `relay/<resort>` for Eldora, Copper and
+  Loveland, whose servers do not answer other web pages. When all fail, the page shows its last data and their age.
+  direct.js repeats rules of sources.py; check both with
+  `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site` (and once more with `now` at the end).
+- Light on phones: the ground has a point every 12 m and the forest one every 3 m (finer steps could not be seen), and only the
+  squares of 1.5 km that are in view are drawn. Trees are made when one first zooms in.
 - `tools/mac_update.sh` started the updates of the old GitHub page from a Mac. It is no longer needed;
   `tools/mac_update.sh remove` takes it away from a Mac where it is installed.
 - Night lift status: after the lifts stop, the word in the feed changes. Winter Park writes "Closed" for every lift;
