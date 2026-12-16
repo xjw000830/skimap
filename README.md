@@ -17,8 +17,8 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
 
 - **Weather** tab (first tab): one graph per resort, all on one time line and one scale, for the whole weather.gov
   forecast (about 7 days). Parameters overlap in the graph: snow = blue bars, temperature = orange line with dots
-  (day highs, night lows), wind = purple band (lower edge steady wind, upper edge gusts; number = day's top gust from
-  25 mph), clouds = grey area (higher = more cloud). Buttons at the top switch each one on or off (remembered).
+  (day highs, night lows), wind = purple band (lower edge steady wind, upper edge gusts; bold number = day's top gust from
+  15 mph, thin number = steady wind in the same hour), clouds = grey area (higher = more cloud). Buttons at the top switch each one on or off (remembered).
   Night hours are shaded in the time header. Snow: weather.gov gives 6-hour blocks; each number is the TOTAL for its
   block, not per hour. The line above each graph has the new snow of the past 24 h (the resort's own report; "–" when there is none
   or it is older than 36 h) and the forecast total of the next 7 days. Hover = all values for one hour; click = weather.gov text for that day or night.
@@ -221,7 +221,8 @@ Notes:
 - Refresh: the resorts on the screen are asked first, each one is drawn when its answer arrives, and the button counts them.
   On a map only the numbers change; the map, the search and the chosen run stay. The other resorts follow without a sign.
   When the page opens, the copy saved on the device is shown at once, then newer data.
-- A tap on a weather graph opens the numbers of that hour under the graph; the next tap anywhere closes them. With a mouse:
+- A tap on a weather graph opens the numbers of that hour under the graph; sliding a finger sideways on that graph moves the
+  line, at the edge of the screen the graphs scroll on; the next tap anywhere closes it. With a mouse:
   point to read an hour, click for the forecast text.
 - Phone list: a sheet over the map. Its low part (grip, lifts and runs open, new snow, base) is always visible; pull it up to half or
   full height, push it down, or tap the grip. Only at full height the list scrolls. The map does not move while the sheet does.

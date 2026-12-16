@@ -268,7 +268,7 @@ function renderWeatherTab() {
       <button class="rf" title="Get the newest data now (R)"></button></div>
     <div class="wxt"><div class="wxr hd"><div class="plot"></div></div>
     ${keys.map((k, i) => `${S.pass.size > 1 && S.resorts[k].pass !== S.resorts[keys[i - 1]]?.pass ? `<div class="wxg"><span>${PASS_HEAD[S.resorts[k].pass] || PASS_HEAD.other}</span></div>` : ""}<div class="wxr" data-k="${k}"><div class="inf"></div><div class="plot"></div><div class="det" hidden></div></div>`).join("")}</div>`;
-  el.insertAdjacentHTML("beforeend", `<div class="own muted">Snow number = total for that whole 6-hour bar. Wind = purple band from steady wind up to gusts.<br>Made by a skier for friends. Not connected to Ikon Pass, Epic Pass or the resorts; their names and logos belong to them.</div>`);
+  el.insertAdjacentHTML("beforeend", `<div class="own muted">Snow number = total for that whole 6-hour bar. Wind = purple band: steady wind (lower edge, thin number) up to gusts (upper edge, bold number).<br>Made by a skier for friends. Not connected to Ikon Pass, Epic Pass or the resorts; their names and logos belong to them.</div>`);
   el.querySelector(".sws").onclick = (e) => {
     const b = e.target.closest(".swb"); if (!b) return;
     wxOn[b.dataset.p] = !wxOn[b.dataset.p];
@@ -352,13 +352,14 @@ function fillWxRow(row, k, sc) {
   }
   if (wxOn.wind) {                                         // band: lower edge = steady wind, upper edge = gusts
     const gust = (h) => yW(Math.max(h.gust_mph || 0, h.wind_mph));
-    g += `<path d="${path(gust)}${path((h) => yW(h.wind_mph), [...hs].reverse()).replace("M", "L")}Z" class="band"/><path d="${path(gust)}" class="gust"/>`;
-    // strongest gust of each day from 25 mph; of two close together (one storm around midnight) only the higher one
+    g += `<path d="${path(gust)}${path((h) => yW(h.wind_mph), [...hs].reverse()).replace("M", "L")}Z" class="band"/><path d="${path(gust)}" class="gust"/><path d="${path((h) => yW(h.wind_mph))}" class="steady"/>`;
+    // strongest gust of each day from 15 mph, and the steady wind of the same hour; of two close together (one storm around midnight) only the higher one
     const peaks = daySegs(sc).map(([a, b]) => hs.filter((h) => h.ms >= a && h.ms < b)
-      .reduce((p, h) => ((h.gust_mph || 0) > (p?.gust_mph || 0) ? h : p), null)).filter((h) => h?.gust_mph >= 25);
+      .reduce((p, h) => ((h.gust_mph || 0) > (p?.gust_mph || 0) ? h : p), null)).filter((h) => h?.gust_mph >= 15);
     const kept = [];
     for (const m of peaks.sort((p, q) => q.gust_mph - p.gust_mph)) if (!kept.some((q) => Math.abs(q.cx - m.cx) < 50)) kept.push(m);
-    for (const m of kept) labels.push({ x: m.cx, ys: [gust(m) - 5, gust(m) + 14, gust(m) - 17], t: `${m.gust_mph}`, c: "wind" });
+    for (const m of kept) labels.push({ x: m.cx, ys: [gust(m) - 5, gust(m) + 14, gust(m) - 17], t: `${m.gust_mph}`, u: "mph", c: "wind" },
+      { x: m.cx, ys: [yW(m.wind_mph) + 13, yW(m.wind_mph) - 4], t: `${m.wind_mph}`, u: "mph", c: "wind st" });
   }
   if (wxOn.temp) {
     g += `<path d="${path((h) => yT(h.temp_f))}" class="temp"/>` +
@@ -367,24 +368,24 @@ function fillWxRow(row, k, sc) {
       const ph = hs.filter((h) => h.ms >= +new Date(p.start) && h.ms < +new Date(p.end));
       if (ph.length < 6) continue;
       const e = ph.reduce((m, h) => ((p.day ? h.temp_f > m.temp_f : h.temp_f < m.temp_f) ? h : m)), y = yT(e.temp_f);
-      labels.push({ x: e.cx, ys: p.day ? [y - 7, y + 16, y - 19] : [y + 16, y - 7, y + 28], t: deg(e.temp_f), c: "temp" });
+      labels.push({ x: e.cx, ys: p.day ? [y - 7, y + 16, y - 19] : [y + 16, y - 7, y + 28], t: deg(e.temp_f), u: celsius ? "C" : "F", c: "temp" });
     }
   }
   // labels: snow first (every bar gets its number), then temperature and wind; each takes the first free place.
   // Temperature and wind are left out if all their places are taken (hover has every value).
-  const put = [], rank = { snow: 0, temp: 1, wind: 2 };
+  const put = [], rank = { snow: 0, temp: 1, wind: 2, "wind st": 3 };
   for (const l of labels.sort((p, q) => rank[p.c] - rank[q.c])) {
-    const hw = [...l.t].reduce((s, c) => s + (c >= "0" && c <= "9" ? 7 : c === "." ? 3.2 : 5.2), 0) / 2 + 1, lx = Math.max(hw, Math.min(W - hw, l.x));
+    const hw = [...l.t].reduce((s, c) => s + (c >= "0" && c <= "9" ? 7 : c === "." ? 3.2 : 5.2), (l.u?.length || 0) * 5.6) / 2 + 1, lx = Math.max(hw, Math.min(W - hw, l.x));
     const y = l.ys.find((v) => v > 9 && v < BOT - 1 && !put.some((q) => Math.abs(q.x - lx) < q.hw + hw && Math.abs(q.y - v) < 12)) ?? (l.must ? l.ys[0] : null);
     if (y == null) continue;
     put.push({ x: lx, y, hw });
-    g += `<text x="${lx.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" class="l ${l.c}">${l.t}</text>`;
+    g += `<text x="${lx.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" class="l ${l.c}">${l.t}${l.u ? `<tspan class="u">${l.u}</tspan>` : ""}</text>`;
   }
   plot.innerHTML = `<svg width="${W}" height="${H}" class="wxs">${g}<rect class="blk" visibility="hidden" y="0" height="${BOT}" rx="3"/>
-    <line class="cur" visibility="hidden" y1="0" y2="${BOT}"/></svg><div class="tip" hidden></div>`;
+    <line class="cur" visibility="hidden" y1="0" y2="${BOT}"/><g class="knob" visibility="hidden"><circle r="9"/><path d="M-2.5 -3.5L-6 0L-2.5 3.5M2.5 -3.5L6 0L2.5 3.5"/></g></svg><div class="tip" hidden></div>`;
 
   // mouse: pointing reads one hour. Click or tap: see openHour()
-  const svg = plot.querySelector("svg"), cur = svg.querySelector(".cur"), tip = plot.querySelector(".tip"), blk = svg.querySelector(".blk");
+  const svg = plot.querySelector("svg"), cur = svg.querySelector(".cur"), tip = plot.querySelector(".tip"), blk = svg.querySelector(".blk"), knob = svg.querySelector(".knob");
   const at = (e) => {
     const ms = sc.t0 + (e.clientX - svg.getBoundingClientRect().left) / W * (sc.t1 - sc.t0);
     return hs.find((h) => ms >= h.ms && ms < h.ms + HR);
@@ -397,10 +398,29 @@ function fillWxRow(row, k, sc) {
     if (b) { blk.setAttribute("x", xa); blk.setAttribute("width", Math.min(W, x(b.z)) - xa); }
   };
   const head = (h) => `<b>${fmt(h.ms, { weekday: "short", hour: "numeric" })}</b> · ${esc(h.short || skyWord(h.sky))}`;
-  const parts = (h) => { const b = snowAt(h); return [["temp", `${deg(h.temp_f).slice(0, -1)}${unit()}, feels ${deg(h.feel_f ?? h.temp_f)}`], ["wind", `${h.wind_mph} mph ${h.dir}${h.gust_mph ? `, gusts ${h.gust_mph}` : ""}`],
+  const parts = (h) => { const b = snowAt(h); return [["temp", `${deg(h.temp_f).slice(0, -1)}${unit()}, feels ${deg(h.feel_f ?? h.temp_f)}`], ["wind", `${h.wind_mph} mph ${h.dir}${h.gust_mph ? `, gusts ${h.gust_mph} mph` : ""}`],
     ["sky", h.sky != null ? `${h.sky}% clouds` : "no cloud data"], ...(b ? [["snow", `${b.in.toFixed(1)}" total, ${hm(b.a)}–${hm(b.z)}`]] : [])]; };
-  let touch = false;
-  svg.addEventListener("pointerdown", (e) => { touch = e.pointerType !== "mouse"; });
+  /* A finger: the first tap opens the line; then it follows a finger that slides sideways anywhere on this graph (touch-action in
+     style.css keeps the page still), and near the edge of the screen the graphs scroll on. Up and down still scrolls the page */
+  let touch = false, from = null, slid = false, fx = 0;
+  const slide = () => {
+    const ms = sc.t0 + (fx - svg.getBoundingClientRect().left) / W * (sc.t1 - sc.t0), h = hs.find((q) => ms < q.ms + HR) || hs.at(-1);
+    if (S.hour?.k === k && h.ms !== S.hour.ms) { S.hour = { k, ms: h.ms, touch: true }; row.draw(); }
+  };
+  const edge = () => {
+    if (from == null || !slid || !svg.isConnected) return;
+    const el = $("#weather"), b = el.getBoundingClientRect(), over = Math.max(0, fx - b.right + 44) - Math.max(0, b.left + 44 - fx);
+    if (over) { el.scrollLeft += over / 7; slide(); }
+    requestAnimationFrame(edge);
+  };
+  svg.addEventListener("pointerdown", (e) => { touch = e.pointerType !== "mouse"; slid = false; from = touch && e.isPrimary && S.hour?.k === k ? e.clientX : null; });
+  svg.addEventListener("pointermove", (e) => {
+    if (from == null || !e.isPrimary) return;
+    fx = e.clientX;
+    if (!slid) { if (Math.abs(fx - from) < 6) return; slid = true; svg.setPointerCapture(e.pointerId); edge(); }
+    slide();
+  });
+  for (const end of ["pointerup", "pointercancel"]) svg.addEventListener(end, () => { from = null; });
   svg.addEventListener("mousemove", (e) => {
     if (touch) return;                                     // a tap also sends this
     const h = at(e); mark(h); tip.hidden = !h; if (!h) return;
@@ -411,6 +431,7 @@ function fillWxRow(row, k, sc) {
   const period = (ms) => w.periods.find((q) => ms >= +new Date(q.start) && ms < +new Date(q.end));
   svg.addEventListener("click", (e) => {
     const h = at(e), o = S.hour;
+    if (slid) { slid = false; e.hour = true; return; }     // the end of a slide is not a tap
     if (touch && o) return;                                // open: this tap only closes it, see start()
     openHour(!h || (!touch && (!period(h.ms) || (o?.k === k && period(o.ms) === period(h.ms)))) ? null : { k, ms: h.ms, touch });
     e.hour = true;                                         // this click is used up
@@ -418,6 +439,8 @@ function fillWxRow(row, k, sc) {
   row.draw = () => {
     const o = S.hour?.k === k ? S.hour : null, det = row.querySelector(".det"), h = o && hs.find((q) => q.ms === o.ms), p = h && period(h.ms);
     det.hidden = !h; if (o?.touch || !o) mark(o?.touch ? h : null);
+    svg.classList.toggle("slide", !!(h && o.touch)); knob.setAttribute("visibility", h && o.touch ? "visible" : "hidden");
+    if (h) knob.setAttribute("transform", `translate(${h.cx} ${BOT - 4})`);
     if (h) det.innerHTML = (o.touch ? `<div class="hr">${head(h)}</div><div class="nums">${parts(h).map(([c, t]) => `<span><i class="${c}"></i>${t}</span>`).join("")}</div>` : "")
       + (p ? `<div class="txt"><b>${esc(p.name)}:</b> ${esc(p.detail)} <a href="${w.link}" target="_blank" rel="noopener">weather.gov ↗</a>${celsius ? ' <span class="muted">(text in °F)</span>' : ""}</div>` : "") + '<button class="x" title="Close">×</button>';
   };
