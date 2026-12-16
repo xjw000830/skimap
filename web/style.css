@@ -45,7 +45,7 @@ button { font: inherit; cursor: pointer; }
 /* logo: the sign reaches from the top of the W to the base line of "Skiing"; its white edge is for dark only (there the edge counts too) */
 .brand { grid-area: 1 / 1; display: flex; align-items: center; gap: .18em; font-size: 36px; padding-left: 18px; }
 .brand svg { display: block; height: 1em; } .brand .sign { height: .8276em; margin-bottom: .065em; aspect-ratio: 107 / 62; overflow: visible; } .brand .name { aspect-ratio: 5123 / 2036; }
-#pass { grid-area: 1 / 2; justify-self: end; align-items: center; flex-wrap: nowrap; padding-right: 18px; }
+.right { grid-area: 1 / 2; justify-self: end; position: relative; display: flex; align-items: center; gap: 8px; padding-right: 14px; } #pass { align-items: center; flex-wrap: nowrap; }
 /* a pass that is on has its own colours; off = only a dashed line and a grey logo */
 #pass button { flex: none; display: flex; align-items: center; justify-content: center; position: relative; width: 58px; height: 26px; padding: 0; border: 1px solid var(--rim); border-radius: 999px; color: #fff; background: #4b5a6e; }
 #pass button[data-p="ikon"] { background: #092340; color: #f6ca30; } #pass button[data-p="epic"] { background: #ee6b0a; }
@@ -64,7 +64,26 @@ button { font: inherit; cursor: pointer; }
 .rf { display: flex; align-items: center; gap: 6px; border: 0; background: none; border-radius: 999px; padding: 6px 10px; font-size: 12.5px; font-weight: 550; color: var(--muted); white-space: nowrap; }
 .rf:hover { color: var(--accent); } .rf i { font-style: normal; }
 .rf svg { width: 15px; height: 15px; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.wxhead .rf { margin-left: auto; }
+/* the button at the right end of the top bar (Share, Add to Home Screen) and its menu */
+#more { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink2); }
+#more:hover, #more[aria-expanded="true"] { background: #8883; } #more::after { content: ""; position: absolute; inset: -8px -5px -8px -2px; }
+#more svg, #menu svg, #how svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#menu { position: absolute; top: calc(100% - 2px); right: 8px; z-index: 950; min-width: 210px; padding: 6px; border-radius: 16px; background: var(--raised); box-shadow: 0 8px 30px #0004, 0 0 0 1px var(--line); }
+#menu button { display: flex; align-items: center; gap: 12px; width: 100%; height: 46px; padding: 0 14px 0 12px; border: 0; border-radius: 11px; background: none; color: var(--ink); font-size: 16px; font-weight: 550; white-space: nowrap; }
+#menu button:hover { background: var(--hover); } #menu svg { color: var(--accent); }
+.wxhead .rf { margin-left: auto; } #weather + .rf { display: none; }
+/* how to add the page to the home screen: a window at the bottom of a phone */
+#how { width: min(420px, 100vw - 24px); max-width: none; margin: auto auto calc(12px + env(safe-area-inset-bottom)); padding: 20px; border: 0; border-radius: 22px; background: var(--panel); color: var(--ink); font-size: 16px; line-height: 1.45; box-shadow: 0 10px 40px #0005; }
+#how::backdrop { background: #0007; }
+#how .app { display: flex; align-items: center; gap: 13px; } #how .app img { width: 54px; height: 54px; border-radius: 12px; }
+#how .app b { display: block; font-size: 18px; } #how .app span { color: var(--muted); font-size: 14px; }
+#how ol { list-style: none; counter-reset: n; margin: 20px 0; padding: 0; display: grid; gap: 14px; }
+#how li { counter-increment: n; display: flex; gap: 12px; } #how li::before { content: counter(n); flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--soft); color: var(--accent); font-weight: 700; font-size: 14px; line-height: 26px; text-align: center; }
+.add svg { stroke: var(--accent); }
+#how svg { width: 21px; height: 21px; vertical-align: -5px; color: var(--accent); }
+#how .ok { width: 100%; height: 46px; border: 0; border-radius: 13px; background: var(--accent); color: var(--panel); font-size: 16px; font-weight: 650; }
+#toast { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 900; max-width: 90vw; padding: 10px 18px; border-radius: 999px;
+  background: var(--ink); color: var(--panel); font-weight: 600; box-shadow: 0 4px 18px #0005; user-select: all; }
 .mapwrap .rf { position: absolute; top: 12px; left: 12px; z-index: 600; background: var(--glass); box-shadow: 0 1px 6px #0002; }
 .rf.spin { pointer-events: none; } .rf.spin svg { animation: turn 1s linear infinite; } @keyframes turn { to { transform: rotate(360deg); } }
 #errors:empty { display: none; }
@@ -165,7 +184,7 @@ main { flex: 1; min-height: 0; }
 /* ---------- weather tab ---------- */
 #weather { height: 100%; overflow: auto; padding: 14px 20px 24px; }
 .wxhead { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; margin-bottom: 10px; }
-.wxhead > span { font-size: 12.5px; }
+.wxhead .sws { display: grid; grid-template-columns: repeat(4, 1fr); } .wxhead .swb { justify-content: center; } .swb em { font-style: normal; }      /* four equal buttons */
 .own { font-size: 12px; margin: 12px 0 4px; }
 .sws { display: flex; gap: 6px; flex-wrap: wrap; }
 .swb { display: flex; align-items: center; gap: 7px; border: 1px solid var(--edge); background: var(--raised); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; color: var(--ink); }
@@ -229,18 +248,22 @@ main { flex: 1; min-height: 0; }
 
 /* ---------- phone: the map fills the screen, the list is a sheet under it ---------- */
 @media (max-width: 700px) {
-  body { height: 100dvh; touch-action: manipulation; background: linear-gradient(var(--bar) 50%, var(--panel) 50%);
+  html { background: var(--bar); }      /* iPhone: the same colour behind the clock */
+  body { height: 100dvh; touch-action: manipulation; background: linear-gradient(var(--bar) 50%, var(--panel) 50%) var(--bar);
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   main, #errors { background: var(--panel); }
   .top { grid-template: 46px 46px / auto 1fr; }
   .brand { font-size: 33px; padding-left: 11px; }
-  #pass { padding-right: 10px; gap: 5px; } #pass button { width: 55px; }
+  .right { padding-right: 5px; gap: 3px; } #pass { gap: 5px; } #pass button { width: 55px; } #more { width: 28px; }
   /* the places slide sideways; a name cut at the edge shows that there are more */
   #tabs { padding: 0 22px 0 2px;
     mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
   #tabs button { padding: 0 11px; font-size: 16px; line-height: 20px; font-weight: 600; }
   #tabs button small { display: block; font-size: 11.5px; line-height: 15px; font-weight: 500; color: var(--muted); }
   .rf i { display: none; } .mapwrap .rf { inset: auto 8px 8px auto; }
+  .wxhead .rf { display: none; }      /* on the Weather page it stands at the same place as on the map */
+  #weather:not([hidden]) + .rf { display: flex; position: fixed; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 600; background: var(--glass); box-shadow: 0 1px 6px #0002; }
+  .wxhead { gap: 8px; } .wxhead .sws { width: 100%; } .wxhead .swb { gap: 5px; white-space: nowrap; } .wxhead .swb em { display: none; } .wxhead .swb:is(.temp, .wind) i { width: 14px; }
   #errors { padding: 4px 8px 0; }
 
   #resort { flex-direction: column; }
@@ -258,19 +281,20 @@ main { flex: 1; min-height: 0; }
   .key { left: 0; bottom: 0; padding: 2px 6px; font-size: 10px; border-radius: 0 6px 0 0; box-shadow: none; flex-direction: column; gap: 0; } .key span { display: none; }
   .info { bottom: 54px; width: calc(100% - 20px); max-width: none; } .info .x { font-size: 24px; padding: 4px 8px; top: 0; right: 0; }
 
-  #weather { padding: 10px; }
-  .swb { padding: 7px 11px; } .swb small { display: none; }
+  #weather { padding: 10px 10px 48px; }
+  .swb { padding: 7px 0; } .swb small { display: none; }
   /* #weather scrolls both ways, so the date row can stay at the top and the names at the left */
   #weather { overscroll-behavior: contain; } .wxhead { position: sticky; left: 0; width: calc(100vw - 20px); }
   .wxt { width: 860px; min-width: 0; } .wxr.hd { top: -10px; }
   .wxr .det, .own { position: sticky; left: 0; width: calc(100vw - 22px); }
 }
 /* small phones: smaller logo */
-@media (max-width: 350px) { .brand { font-size: 28px; } }
+@media (max-width: 380px) { #pass button { width: 50px; } }
+@media (max-width: 350px) { #pass button { width: 45px; } #pass { gap: 4px; } .brand { font-size: 28px; } .wxhead .swb { font-size: 12px; gap: 4px; } }
 /* a phone held sideways: little height, so everything is in one row */
 @media (min-width: 701px) and (max-height: 500px) {
   .top { grid-template: 44px / auto minmax(0, 1fr) auto; } .top::before { display: none; }
-  #tabs { grid-area: 1 / 2; padding: 0 26px 0 8px; mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); } #pass { grid-area: 1 / 3; padding-right: 12px; } .brand { font-size: 32px; padding-left: 12px; }
+  #tabs { grid-area: 1 / 2; margin-left: 8px; padding: 0 26px 0 8px; mask-image: linear-gradient(90deg, transparent, #000 14px calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px calc(100% - 26px), transparent); } .right { grid-area: 1 / 3; padding-right: 8px; } .brand { font-size: 32px; padding-left: 12px; }
 }
 
 /* ---------- night version: single parts (the colours are at the top) ---------- */

@@ -232,7 +232,7 @@ function markQ(name, q) {
 /* ================= weather tab: one graph per resort, all on one time line ================= */
 // All parameters share one plot: clouds = grey area, snow = bars, wind = band (steady to gust), temperature = line with dots.
 const WX = { H: 142, TOP: 25, BOT: 136 };      // the resort name stands above TOP, so the graph has the full width
-const WX_PARTS = [["snow", "Snow", "in per 6 h"], ["temp", "Temperature", "°F"], ["wind", "Wind to gusts", "mph"], ["sky", "Clouds", "%"]];
+const WX_PARTS = [["snow", "Snow", "in per 6 h"], ["temp", "Temp<em>erature</em>", "°F"], ["wind", "Wind<em> to gusts</em>", "mph"], ["sky", "Clouds", "%"]];
 const wxOn = Object.assign({ snow: true, temp: true, wind: true, sky: true }, JSON.parse(localStorage.getItem("skiprep.wx") || "{}"));
 
 function renderWeatherTab() {
@@ -247,12 +247,11 @@ function renderWeatherTab() {
     gmax: Math.max(40, ...ws.flatMap((w) => w.hourly.map((h) => h.gust_mph || h.wind_mph || 0))),
     smax: Math.max(1, ...ws.flatMap((w) => blocks(w, t0).map((b) => b.in))) };
   el.innerHTML = `<div class="wxhead">
-      <div class="sws">${WX_PARTS.map(([p, n, u]) => `<button class="swb ${p}" data-p="${p}" aria-pressed="${wxOn[p]}"><i></i>${n} <small>${u}</small></button>`).join("")}</div>
-      <span class="muted">Snow number = total for that whole 6-hour bar</span>
+      <div class="sws">${WX_PARTS.map(([p, n, u]) => `<button class="swb ${p}" data-p="${p}" aria-pressed="${wxOn[p]}"><i></i><span>${n}</span> <small>${u}</small></button>`).join("")}</div>
       <button class="rf" title="Get the newest data now (R)"></button></div>
     <div class="wxt"><div class="wxr hd"><div class="plot"></div></div>
     ${keys.map((k, i) => `${S.pass.size > 1 && S.resorts[k].pass !== S.resorts[keys[i - 1]]?.pass ? `<div class="wxg"><span>${PASS_HEAD[S.resorts[k].pass] || PASS_HEAD.other}</span></div>` : ""}<div class="wxr" data-k="${k}"><div class="inf"></div><div class="plot"></div><div class="det" hidden></div></div>`).join("")}</div>`;
-  el.insertAdjacentHTML("beforeend", `<div class="own muted">Made by a skier for friends. Not connected to Ikon Pass, Epic Pass or the resorts; their names and logos belong to them.</div>`);
+  el.insertAdjacentHTML("beforeend", `<div class="own muted">Snow number = total for that whole 6-hour bar. Wind = purple band from steady wind up to gusts.<br>Made by a skier for friends. Not connected to Ikon Pass, Epic Pass or the resorts; their names and logos belong to them.</div>`);
   el.querySelector(".sws").onclick = (e) => {
     const b = e.target.closest(".swb"); if (!b) return;
     wxOn[b.dataset.p] = !wxOn[b.dataset.p];
@@ -467,6 +466,7 @@ function initOffline() {
 
 /* ================= view switching ================= */
 /* The places: one row of buttons. A phone shows the open lifts under each name; the row slides sideways there */
+let tabsHTML = "";
 function renderTabs() {
   const line = (k) => {
     if (k === "weather") return "7 days";
@@ -474,7 +474,8 @@ function renderTabs() {
     return lifts.length ? `${lifts.filter((i) => i.status === "open").length}/${lifts.length} lifts` : "&nbsp;";
   };
   const all = [["weather", "Weather"], ...mine().map((k) => [k, shortName(k)])], group = (k) => S.resorts[k]?.pass;
-  $("#tabs").innerHTML = all.map(([k, n], i) => `<button${i && group(k) !== group(all[i - 1][0]) ? ' data-first' : ""} data-k="${k}"${S.cur === k ? ' class="on" aria-current="page"' : ""}>${esc(n)}<small>${line(k)}</small></button>`).join("");
+  const html = all.map(([k, n], i) => `<button${i && group(k) !== group(all[i - 1][0]) ? ' data-first' : ""} data-k="${k}"${S.cur === k ? ' class="on" aria-current="page"' : ""}>${esc(n)}<small>${line(k)}</small></button>`).join("");
+  if (html !== tabsHTML) $("#tabs").innerHTML = tabsHTML = html;       // the same again would stop the row while it slides
 }
 function renderPass() {
   $("#pass").innerHTML = PASSES.map(([p, n]) => `<button data-p="${p}" aria-pressed="${S.pass.has(p)}" aria-label="${n}" title="${n}: ${esc(Object.keys(S.resorts).filter((k) => passOf(k) === p).map(shortName).join(", "))}"><svg><use href="#p-${p}"/></svg></button>`).join("");
@@ -483,14 +484,79 @@ function switchPass(p) {                                    // on <-> off, like 
   if (!S.pass.delete(p)) S.pass.add(p);
   const on = PASSES.map(([k]) => k).filter((k) => S.pass.has(k)), all = on.length === PASSES.length;
   localStorage.setItem("skiprep.pass", all ? "all" : on.join());         // all off: the next visit starts with all on
-  history.replaceState(null, "", all || !on.length ? location.pathname : `?pass=${on}`);       // the address can be sent to friends
   renderPass(); $(`#pass [data-p="${p}"]`).focus({ preventScroll: true });
   if (S.cur === "weather" || !mine().includes(S.cur)) show("weather");
   else { renderTabs(); tabInView(); }
 }
+/* The address always names what is on the screen: "?go=vail" = that resort, "?pass=ikon" = the Weather page of these passes.
+   So the share button, and also the share menu of the browser, send friends to the same place */
+function address() {
+  const p = [...S.pass];
+  return S.cur !== "weather" ? `?go=${S.cur}` : p.length && p.length < PASSES.length ? `?pass=${PASSES.map(([k]) => k).filter((k) => S.pass.has(k))}` : location.pathname;
+}
+async function share() {
+  const url = new URL(address(), location.href).href;
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) {          // a phone: its own menu (Copy, WhatsApp, WeChat, ...)
+    try { await navigator.share({ title: document.title, url }); return; } catch (e) { if (e.name === "AbortError") return; }      // closed by the user
+  }
+  let ok = true;                                            // a computer, or a browser inside a chat app: copy the link
+  try { await navigator.clipboard.writeText(url); } catch {
+    const t = Object.assign(document.createElement("textarea"), { value: url, readOnly: true });
+    document.body.append(t); t.select(); ok = document.execCommand("copy"); t.remove();
+  }
+  toast(ok ? "Link copied. Paste it in a chat." : url);
+}
+
+/* Add to Home Screen. Android: the browser opens its own question. iPhone: a page may not open Apple's menu, so a small
+   window shows the steps for this browser. No button on a computer, or when the page was opened from the home screen */
+const ICON = {
+  add: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M12 8v8M8 12h8"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7 12 2.5 16.5 7M8 10.5H5.5V21h13V10.5H16"/></svg>',
+  dots: '<svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></svg>',
+  dotsUp: '<svg viewBox="0 0 24 24"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="4"/></svg>',
+};
+const UA = navigator.userAgent, IPHONE = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+let question = null;                                        // Android: the browser's own "Install" question
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); question = e; });
+window.addEventListener("appinstalled", () => { question = null; renderMore(); });
+const canAdd = () => (IPHONE || /Android/.test(UA)) && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches;
+function addSteps() {                                       // as few words as possible
+  const add = `Find ${ICON.add} <b>Add to Home Screen</b>`;
+  if (/MicroMessenger|FBA[NV]|Instagram|Line\//.test(UA)) return [`Tap ${ICON.dots} at the top right`, `Tap <b>Open in ${IPHONE ? "Safari" : "Browser"}</b>`, `Tap ${ICON.dotsUp} there again`];      // a chat app cannot add a page
+  if (!IPHONE) return [`Tap ${ICON.dotsUp} in the browser`, "Tap <b>Add to Home screen</b> or <b>Install</b>"];
+  // Safari 26 and later has the share button behind "..."; before that, and in Chrome, it is on the screen
+  return [/Version\/(2[6-9]|[3-9]\d)/.test(UA) && /iPhone/.test(UA) ? `Tap ${ICON.dots}, then ${ICON.share} <b>Share</b>` : `Tap ${ICON.share} <b>Share</b> in the browser`, add, "Tap <b>Add</b>"];
+}
+/* The button at the right end of the top bar, on every page. A phone's browser: "⋮" with Share and Add to Home Screen.
+   When only Share is left (a computer, or opened from the home screen), the button is Share itself */
+function renderMore() {
+  const two = canAdd(), el = $("#more");
+  el.innerHTML = two ? ICON.dotsUp : ICON.share;
+  el.title = two ? "Share, Add to Home Screen" : "Share this page"; el.setAttribute("aria-label", el.title);
+  if (two) { el.setAttribute("aria-haspopup", "menu"); el.setAttribute("aria-expanded", "false"); } else for (const a of ["aria-haspopup", "aria-expanded"]) el.removeAttribute(a);
+  $("#menu").innerHTML = `<button role="menuitem">${ICON.share}Share</button><button role="menuitem" class="add">${ICON.add}Add to Home Screen</button>`;
+}
+function openMenu(on) {
+  if ($("#menu").hidden === !on) return;
+  $("#menu").hidden = !on; $("#more").setAttribute("aria-expanded", on);
+}
+async function addToHome() {
+  if (question) { const q = question; question = null; q.prompt(); return; }       // it can be shown only once; the next tap shows the steps
+  const el = $("#how");
+  el.innerHTML = `<div class="app"><img src="icon-180.png?v=2" alt=""><div><b>Where We Skiing</b><span>Opens like an app, also without signal</span></div></div>
+    <ol>${addSteps().map((t) => `<li><div>${t}</div></li>`).join("")}</ol><button class="ok">OK</button>`;
+  el.onclick = (e) => { if (e.target === el || e.target.closest(".ok")) el.close(); };
+  el.showModal();
+}
+let toastT = 0;
+function toast(text) {
+  const el = $("#toast"); el.textContent = text; el.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3500);
+}
+let opened = false;
 function tabInView() {                                      // the chosen tab goes to the middle, so its neighbours can be seen
   const row = $("#tabs"), b = row.querySelector(".on");
-  row.scrollTo({ left: b.offsetLeft - row.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: "smooth" });
+  row.scrollTo({ left: b.offsetLeft - row.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: opened ? "smooth" : "instant" }); opened = true;       // at once at the start: the tabs are drawn again then, which would stop a slow move
 }
 
 /* The refresh button shows the age of the data. It is on the Weather page and on the map, not in the top bar */
@@ -527,7 +593,7 @@ function showPanel(on) {
 
 async function show(key, refresh = false) {
   S.cur = key; S.sel = null; S.q = ""; S.bad = ""; $("#q").value = ""; showInfo(null);
-  localStorage.setItem("skiprep.cur", key);
+  localStorage.setItem("skiprep.cur", key); history.replaceState(null, "", address());
   renderTabs(); tabInView();
   const wx = key === "weather";
   $("#weather").hidden = !wx; $("#resort").hidden = wx;
@@ -573,14 +639,19 @@ async function refresh() {
 
 async function start() {
   S.resorts = await getJSON("api/resorts.json");
-  const asked = new URLSearchParams(location.search).get("pass"), names = PASSES.map(([k]) => k);
+  const link = new URLSearchParams(location.search), asked = link.get("pass"), go = link.get("go")?.toLowerCase(), names = PASSES.map(([k]) => k);
   const read = (t) => (t === "all" ? names : names.filter((k) => t?.toLowerCase().split(",").includes(k)));
   S.pass = new Set([read(asked), read(localStorage.getItem("skiprep.pass")), names].find((a) => a.length));
   if (read(asked).length) localStorage.setItem("skiprep.pass", [...S.pass].join());
-  renderPass();
+  if (Object.hasOwn(S.resorts, go ?? "")) S.pass.add(passOf(go));       // a link to a resort also shows its pass
+  renderPass(); renderMore();
   $("#pass").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) switchPass(b.dataset.p); });
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); });
-  document.addEventListener("click", (e) => { if (e.target.closest(".rf")) refresh(); });
+  document.addEventListener("click", (e) => { if (e.target.closest(".rf")) refresh(); 
+    const b = e.target.closest("#more, #menu button"), open = !$("#menu").hidden;       // the menu closes after any tap
+    if (b?.id === "more" && canAdd() && !open) { openMenu(true); return; }
+    openMenu(false);
+    if (b && b.className === "add") addToHome(); else if (b && !(b.id === "more" && open)) share(); });
   $("#info").addEventListener("click", (e) => { if (e.target.closest(".x")) select(null); });
   $("#listSeg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -596,6 +667,7 @@ async function start() {
   });
   $("#list").addEventListener("click", (e) => { const r = e.target.closest(".row"); if (r) select([+r.dataset.i]); });
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") openMenu(false);
     if (e.target.tagName === "INPUT") return;
     if (S.cur !== "weather") {
       if (e.key === "/") { e.preventDefault(); showPanel(true); $("#q").focus(); }
@@ -617,7 +689,7 @@ async function start() {
   const last = localStorage.getItem("skiprep.cur");
   let resizeT = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.cur === "weather") renderWeatherTab(); }, 150); });
-  await show(last && (last === "weather" || mine().includes(last)) ? last : "weather");
+  await show(Object.hasOwn(S.resorts, go ?? "") ? go : !read(asked).length && last && mine().includes(last) ? last : "weather");       // the link first, then the last page
   for (const k of Object.keys(S.resorts)) if (!S.live[k]?.items) loadLive(k).then(renderTabs).catch(() => {});       // lifts under the other names
   initOffline();                                            // after the first view, so that saving does not slow it
 }

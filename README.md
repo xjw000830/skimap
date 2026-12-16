@@ -31,6 +31,9 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
 - **Side bar** weather: one line (now, wind, snow next 7 days) and a button to the Weather tab.
 - **Updated 9:20 PM** button (on the Weather tab and in the corner of the map; or key `R`) fetches new data now. Otherwise data are cached for 10 minutes.
 
+- **Share** (top right; on a phone behind ⋮): on a phone it opens the share menu (Copy, WhatsApp, WeChat, ...), elsewhere it copies
+  the link. The address always names the page on the screen: `?go=vail` opens Vail, `?pass=ikon` the Weather tab of one pass.
+
 ## Start
 
 Double-click `Start Ski Prep.command`, or run:
@@ -54,7 +57,9 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 
 ## On a phone
 
-- Put it on the home screen: in Safari, Share › Add to Home Screen, and open it once from there with signal. It then
+- **⋮ › Add to Home Screen** (top right, phones only): Android asks at once; an iPhone does not let a page do this, so
+  a window shows the steps for this browser (Safari, Chrome, or a chat app such as WeChat, which must open Safari first).
+  The phone keeps the name and icon of that day; everything else updates by itself. Open it once from there with signal. It then
   saves itself and all maps (about 7 MB); "✓ Saved on this device" under the run list says it is ready. The home-screen
   app and Safari keep separate copies; Safari may delete its copy after 7 days without a visit.
 - One finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). Tap a run for its status.
