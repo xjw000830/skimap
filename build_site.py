@@ -48,7 +48,8 @@ def main(out):
     shutil.copytree(server.ROOT / "web", out)
     page, mark = out / "index.html", '<meta name="version" content="test">'
     assert mark in page.read_text()
-    page.write_text(page.read_text().replace(mark, f'<meta name="version" content="{number()}">'))
+    num = number()
+    page.write_text(page.read_text().replace(mark, f'<meta name="version" content="{num}">'))
     prev = os.environ.get("PREVIOUS", "https://whereweskiing.com").rstrip("/")
     if prev:
         for key in RESORTS:
@@ -70,7 +71,8 @@ def main(out):
     files = {f for f in out.rglob("*") if f.is_file() and "api" not in f.parts}
     maps = {f for f in files if "gen" in f.parts or f.name == "places.json"}
     sw = out / "sw.js"
-    sw.write_text(sw.read_text().replace("__PAGE__", version(out, files - maps)).replace("__MAPS__", version(out, maps))
+    sums = {str(f.relative_to(out)): hashlib.sha256(f.read_bytes()).hexdigest()[:12] for f in sorted(files) if f not in (sw, page)}
+    sw.write_text(sw.read_text().replace('"__SUMS__"', json.dumps(sums)).replace("__NUMBER__", num).replace("__PAGE__", version(out, files - maps)).replace("__MAPS__", version(out, maps))
                   .replace('"__RESORTS__"', ", ".join(f'"{k}"' for k in RESORTS)))
     if not good:
         sys.exit("Every feed failed: nothing is published, the old page stays.")

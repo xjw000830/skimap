@@ -4,8 +4,10 @@
  *   maps-<version>   the maps of all resorts
  *   live             last lift status and weather: the network is asked first; after 1.5 s without an answer the
  *                    saved copy is used (the page shows its age, and asks for newer data by itself)
- * Page and maps are each saved as a whole, when this script is installed, so versions never mix. */
+ * Page and maps are each saved as a whole, when this script is installed, so versions never mix. For some minutes after a
+ * publish, Cloudflare may still send old files: so each file must have the fingerprint that build_site.py wrote here. */
 const PAGE = "page-__PAGE__", MAPS = "maps-__MAPS__", LIB = "lib-0.160.0", RESORTS = ["__RESORTS__"], WAIT = 1500;
+const SUMS = "__SUMS__", NUMBER = "__NUMBER__";                        // file -> start of its SHA-256; version number in index.html
 const U = "lib/three-0.160.0/";
 const FILES = {
   [PAGE]: ["./", "count.js", "app.js", "direct.js", "map3d.js", "style.css", "manifest.json", "icon-180.png"],
@@ -13,10 +15,24 @@ const FILES = {
   [MAPS]: ["places.json", ...RESORTS.map((k) => `gen/${k}.bin`)],
 };
 
+async function right(file, r) {                                        // is this the file of this version?
+  if (file === "./") return (await r.text()).includes(NUMBER);        // Cloudflare may add its counting script to the page: no fingerprint
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", await r.arrayBuffer()));
+  return [...sum.slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("") === SUMS[file];
+}
+async function save(name, files) {
+  const c = await caches.open(name);
+  await Promise.all(files.map(async (f) => {
+    const r = await fetch(new Request(f, { cache: "no-cache" }));
+    if (!r.ok || !(await right(f, r.clone()))) throw new Error(`${f}: not the file of this version (yet)`);
+    await c.put(f, r);
+  }));
+}
+
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   for (const [name, files] of Object.entries(FILES)) {
     if (await caches.has(name)) continue;                              // this version is here already
-    try { await (await caches.open(name)).addAll(files.map((f) => new Request(f, { cache: "no-cache" }))); }
+    try { await save(name, files); }
     catch (err) { await caches.delete(name); throw err; }              // the next visit tries again
   }
   const live = await caches.open("live");                              // the first visit asked for these before this script ran

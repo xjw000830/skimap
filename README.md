@@ -95,6 +95,8 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
 - Without signal: `web/sw.js` serves the saved page, maps and last status (the page shows the age).
 - `sw.js` runs only on the public page, not on port 8765, so edits show at once there. `build_site.py` writes the
   versions into it; phones load the page or the maps again only when they changed.
+  For some minutes after a publish, Cloudflare may still send some old files. `sw.js` checks the fingerprint of each file and saves a
+  new version only when it is complete; until then the phone keeps the old version and tries again at the next visit.
 
 ## Data sources
 
