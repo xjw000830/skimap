@@ -17,7 +17,7 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
 
 - **Weather** tab (first tab): one graph per resort, all on one time line and one scale, for the whole weather.gov
   forecast (about 7 days). Parameters overlap in the graph: snow = blue bars, temperature = orange line with dots
-  (day highs, night lows), wind = purple band (lower edge steady wind, upper edge gusts; bold number = day's top gust from
+  (numbers at its tops and bottoms: where it turns by 2 °F or more), wind = purple band (lower edge steady wind, upper edge gusts; bold number = day's top gust from
   15 mph, thin number = steady wind in the same hour), clouds = grey area (higher = more cloud). Buttons at the top switch each one on or off (remembered); they and the date row stay at the top while scrolling.
   Night hours are shaded in the time header. Snow: weather.gov gives 6-hour blocks; each number is the TOTAL for its
   block, not per hour. The line above each graph has the new snow of the past 24 h (the resort's own report; "–" when there is none
@@ -32,8 +32,8 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
 - **Side bar** weather: one line (now, wind, snow next 7 days) and a button to the Weather tab.
 - **Updated 9:20 PM** button (on the Weather tab and in the corner of the map; or key `R`) fetches new data now. Otherwise data are cached for 10 minutes.
 
-- **⋮** (top right): menu with Share, Add to Home Screen (phones, until it is added), Temperature in °F or °C (kept on the device; snow stays in inches) and the version, for example "1.30 · Dec 16, 2026, 1:52 AM"
-  (time of the change, in Colorado).
+- **⋮** (top right): menu with Share, Add to Home Screen (phones, until it is added), Temperature in °F or °C (kept on the device; snow stays in inches) and the version, for example "1.30".
+  When a newer version is saved on the device, a dot shows on ⋮ and the menu offers "Update to 1.31": one tap loads it.
   The second number counts the commits, `build_site.py` writes it by itself; the 1 is changed by hand (`number()`) for a big step.
 - **⋮ › Share**: on a phone it opens the share menu (Copy, WhatsApp, WeChat, ...), elsewhere it copies
   the link. The address always names the page on the screen: `?go=vail` opens Vail, `?pass=ikon` the Weather tab of one pass.

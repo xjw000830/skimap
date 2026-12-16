@@ -307,6 +307,20 @@ function openHour(h) {
   for (const k of new Set([old?.k, h?.k])) { const row = k && $(`#weather .wxr[data-k="${k}"]`); row?.draw?.(); }
   if (h?.touch) $(`#weather .wxr[data-k="${h.k}"] .det`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
+/* Tops and bottoms of a line: the places where it turns by 2 degrees or more. (The lowest hour of a night is no bottom when it gets
+   colder all night and still colder in the morning.) size = the smaller of the two changes beside it */
+function turns(v) {
+  const out = []; let lo = 0, hi = 0, dir = 0;             // dir: 1 = going up since the last turn, -1 = down
+  for (let i = 1; i < v.length; i++) {
+    if (v[i] > v[hi]) hi = i;
+    if (v[i] < v[lo]) lo = i;
+    if (dir >= 0 && v[hi] - v[i] >= 2) { out.push({ i: hi, up: true }); dir = -1; lo = i; }
+    else if (dir <= 0 && v[i] - v[lo] >= 2) { out.push({ i: lo, up: false }); dir = 1; hi = i; }
+  }
+  out.forEach((t, n) => { t.size = Math.min(...[out[n - 1], out[n + 1]].filter(Boolean).map((q) => Math.abs(v[q.i] - v[t.i]))); });
+  for (const t of out) { let z = t.i; while (v[z + 1] === v[t.i]) z++; t.at0 = t.i === 0; t.i = (t.i + z) >> 1; }       // the middle of a flat top
+  return out.filter((t) => !t.at0);                        // the first hour is only where the forecast starts
+}
 function daySegs(sc) {                                    // local days [start, end) inside the range
   const cuts = [sc.t0];
   for (let t = sc.t0 + HR; t < sc.t1; t += HR) if (localHour(t) === 0) cuts.push(t);
@@ -374,11 +388,12 @@ function fillWxRow(row, k, sc) {
   if (wxOn.temp) {
     g += `<path d="${path((h) => yT(h.temp_f))}" class="temp"/>` +
       hs.filter((h) => localHour(h.ms) % 3 === 0).map((h) => `<circle cx="${h.cx.toFixed(1)}" cy="${yT(h.temp_f).toFixed(1)}" r="2.4" class="dot"/>`).join("");
-    for (const p of w.periods) {                           // day high above the line, night low below it
-      const ph = hs.filter((h) => h.ms >= +new Date(p.start) && h.ms < +new Date(p.end));
-      if (ph.length < 6) continue;
-      const e = ph.reduce((m, h) => ((p.day ? h.temp_f > m.temp_f : h.temp_f < m.temp_f) ? h : m)), y = yT(e.temp_f);
-      labels.push({ x: e.cx, ys: p.day ? [y - 7, y + 16, y - 19] : [y + 16, y - 7, y + 28], t: deg(e.temp_f), u: celsius ? "C" : "F", c: "temp" });
+    const tops = turns(hs.map((h) => h.temp_f)), seen = [];
+    for (const { i, up, size } of tops.sort((p, q) => q.size - p.size || q.up - p.up)) {       // the big ones first; a small one close to another gets no number
+      const e = hs[i], y = yT(e.temp_f);
+      if (size < 4 && seen.some((q) => Math.abs(q - e.cx) < 30)) continue;
+      seen.push(e.cx);
+      labels.push({ x: e.cx, ys: up ? [y - 7, y - 19, y + 16] : [y + 16, y + 28, y - 7], t: deg(e.temp_f), u: celsius ? "C" : "F", c: "temp" });
     }
   }
   // labels: snow first (every bar gets its number), then temperature and wind; each takes the first free place.
@@ -528,17 +543,36 @@ function renderMe() {
 }
 
 /* ================= use without signal (sw.js keeps the files) ================= */
+const VERSION = document.querySelector("meta[name=version]").content;
+let newVersion = "";                                       // number of a newer page that is saved and ready; the menu offers it
 function initOffline() {
   if (!("serviceWorker" in navigator) || SERVER) return;       // not while working on the code (server.py)
-  const sw = navigator.serviceWorker, known = !!sw.controller; let newer = false;
-  sw.register("sw.js").then((r) => document.addEventListener("visibilitychange", () => { if (!document.hidden) r.update().catch(() => {}); }))
-    .catch((e) => console.warn("no offline copy:", e));
-  // a newer page is saved: show it now when this one was just opened, else when the user leaves it for a moment
-  const reload = () => { if (newer && ME.watch == null) location.reload(); };
-  sw.addEventListener("controllerchange", () => { newer = known; if (performance.now() < 15e3) reload(); });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) reload(); });
+  const sw = navigator.serviceWorker;
+  /* sw.js saves a newer version in the background and then takes over; this page stays the old one until it is loaded again. A home-screen
+     app is hardly ever loaded again by itself, so the menu offers it. "./" is the saved page: its number tells if it is newer */
+  const look = async () => {
+    const v = sw.controller && (await (await fetch("./")).text()).match(/name="version" content="([^"]*)"/)?.[1];
+    if (!v || v === VERSION || v === newVersion) return;
+    newVersion = v;
+    if (performance.now() < 15e3 && ME.watch == null && sessionStorage.getItem("skiprep.fresh") !== v) {       // just opened: show the newer one at once
+      sessionStorage.setItem("skiprep.fresh", v); location.reload(); return;
+    }
+    renderMore();
+  };
+  const check = () => look().catch(() => {});
+  sw.register("sw.js").then((r) => {
+    const ask = () => { if (!document.hidden) { r.update().catch(() => {}); check(); } };
+    document.addEventListener("visibilitychange", ask); $("#more").addEventListener("click", ask);
+  }).catch((e) => console.warn("no offline copy:", e));
+  sw.addEventListener("controllerchange", check);
   sw.addEventListener("controllerchange", () => { for (const k in S.live) if (S.live[k].items) saveLive(k); });       // the first visit, or a new version: sw.js saved the files only
   sw.ready.then(() => { $("#offline").hidden = false; navigator.storage?.persist?.(); });       // sw.js starts only when every file is saved
+  const want = sessionStorage.getItem("skiprep.update"); sessionStorage.removeItem("skiprep.update");       // the user asked for this version
+  if (want) toast(want === VERSION ? `Updated to version ${VERSION}` : "Not updated yet. Quit the app (swipe it away in the app switcher), then open it again.", want === VERSION ? 3500 : 12e3);
+}
+function update() {
+  sessionStorage.setItem("skiprep.update", newVersion);
+  toast("Updating…"); location.reload();
 }
 
 /* ================= view switching ================= */
@@ -624,9 +658,8 @@ function addSteps() {                                       // as few words as p
 /* The button at the right end of the top bar, on every page. A phone's browser: "⋮" with Share and Add to Home Screen.
    When only Share is left (a computer, or opened from the home screen), the button is Share itself */
 function renderMore() {
-  const v = document.querySelector("meta[name=version]").content;
-  $("#more").innerHTML = ICON.dotsUp;
-  $("#menu").innerHTML = `<button role="menuitem">${ICON.share}Share</button>${canAdd() ? `<button role="menuitem" class="add">${ICON.add}Add to Home Screen</button>` : ""}<button role="menuitem" class="unit" aria-label="Temperature in ${unit()}, change">${ICON.temp}Temperature<span class="seg2"><b${celsius ? "" : ' class="on"'}>°F</b><b${celsius ? ' class="on"' : ""}>°C</b></span></button><small>Version ${esc(v)}</small>`;
+  $("#more").innerHTML = ICON.dotsUp; $("#more").classList.toggle("new", !!newVersion);
+  $("#menu").innerHTML = `${newVersion ? `<button role="menuitem" class="up">${ICON.again}Update to ${esc(newVersion)}</button>` : ""}<button role="menuitem">${ICON.share}Share</button>${canAdd() ? `<button role="menuitem" class="add">${ICON.add}Add to Home Screen</button>` : ""}<button role="menuitem" class="unit" aria-label="Temperature in ${unit()}, change">${ICON.temp}Temp<span class="seg2"><b${celsius ? "" : ' class="on"'}>°F</b><b${celsius ? ' class="on"' : ""}>°C</b></span></button><small>Version ${esc(VERSION)}</small>`;
 }
 function switchUnit() {                                     // the menu stays open, so the change can be seen
   celsius = !celsius; localStorage.setItem("skiprep.unit", celsius ? "C" : "F");
@@ -645,9 +678,9 @@ async function addToHome() {
   el.showModal();
 }
 let toastT = 0;
-function toast(text) {
+function toast(text, ms = 3500) {
   const el = $("#toast"); el.textContent = text; el.hidden = false;
-  clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3500);
+  clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ms);
 }
 let opened = false;
 function tabInView() {                                      // the chosen tab goes to the middle, so its neighbours can be seen
@@ -827,7 +860,7 @@ async function start() {
     if (b?.id === "more" && !open) { openMenu(true); return; }
     if (b?.className === "unit") return switchUnit();
     openMenu(false);
-    if (b && b.className === "add") addToHome(); else if (b && !(b.id === "more" && open)) share(); });
+    if (b?.className === "up") update(); else if (b && b.className === "add") addToHome(); else if (b && !(b.id === "more" && open)) share(); });
   $("#info").addEventListener("click", (e) => { if (e.target.closest(".x")) select(null); });
   $("#listSeg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;

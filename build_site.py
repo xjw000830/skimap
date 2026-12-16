@@ -8,9 +8,7 @@ PREVIOUS (environment, optional) = address of the page that is online now (defau
 data are taken from there, and the page says how old they are.
 """
 import hashlib, json, os, shutil, subprocess, sys
-from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import server
 from resorts import RESORTS
@@ -31,14 +29,12 @@ def version(folder, files):
 
 
 def number():
-    """Version of the page, shown in its menu: "1.30 · Dec 16, 2026, 1:52 AM" = 30th saved change (commit) and its
-    time in Colorado, so it counts by itself. The 1 is set here."""
+    """Version of the page, shown in its menu: "1.30" = 30th saved change (commit), so it counts by itself. The 1 is set here."""
     git = lambda *a: subprocess.run(["git", *a], cwd=server.ROOT, capture_output=True, text=True, timeout=60, check=True).stdout.strip()
     try:
         if git("rev-parse", "--is-shallow-repository") == "true":       # only the newest changes were copied: get all, to count them
             git("fetch", "--unshallow", "--filter=blob:none")
-        t = datetime.fromtimestamp(int(git("log", "-1", "--format=%ct")), ZoneInfo("America/Denver"))
-        return f"1.{git('rev-list', '--count', 'HEAD')} · {t:%b} {t.day}, {t.year}, {t.hour % 12 or 12}:{t:%M %p}"
+        return f"1.{git('rev-list', '--count', 'HEAD')}"
     except Exception as e:
         print(f"no version number ({e})")
         return "unknown"

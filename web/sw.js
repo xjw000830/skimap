@@ -16,7 +16,7 @@ const FILES = {
 };
 
 async function right(file, r) {                                        // is this the file of this version?
-  if (file === "./") return (await r.text()).includes(NUMBER);        // Cloudflare may add its counting script to the page: no fingerprint
+  if (file === "./") return (await r.text()).includes(`content="${NUMBER}"`);        // Cloudflare may add its counting script to the page: no fingerprint
   const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", await r.arrayBuffer()));
   return [...sum.slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("") === SUMS[file];
 }
