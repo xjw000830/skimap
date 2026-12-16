@@ -18,7 +18,7 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
 - **Weather** tab (first tab): one graph per resort, all on one time line and one scale, for the whole weather.gov
   forecast (about 7 days). Parameters overlap in the graph: snow = blue bars, temperature = orange line with dots
   (day highs, night lows), wind = purple band (lower edge steady wind, upper edge gusts; bold number = day's top gust from
-  15 mph, thin number = steady wind in the same hour), clouds = grey area (higher = more cloud). Buttons at the top switch each one on or off (remembered).
+  15 mph, thin number = steady wind in the same hour), clouds = grey area (higher = more cloud). Buttons at the top switch each one on or off (remembered); they and the date row stay at the top while scrolling.
   Night hours are shaded in the time header. Snow: weather.gov gives 6-hour blocks; each number is the TOTAL for its
   block, not per hour. The line above each graph has the new snow of the past 24 h (the resort's own report; "–" when there is none
   or it is older than 36 h) and the forecast total of the next 7 days. Hover = all values for one hour; click = weather.gov text for that day or night.

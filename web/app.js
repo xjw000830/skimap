@@ -284,6 +284,7 @@ function renderWeatherTab() {
   hd.innerHTML = axisSVG(sc, ws[0].lat, ws[0].lon); wxScale = sc;
   for (const k of keys) fillWxRow(el.querySelector(`.wxr[data-k="${k}"]`), k, sc);
   renderRefresh();
+  el.style.setProperty("--wxhead", `${el.querySelector(".wxhead").offsetHeight}px`);       // the date row stays right under the buttons
   el.scrollTo(...at);                                       // a phone scrolls the graphs sideways and down: stay there
 }
 
@@ -819,7 +820,7 @@ async function start() {
   $("#pass").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) switchPass(b.dataset.p); });
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); });
   document.addEventListener("click", (e) => {                // weather details: the next tap anywhere closes them; with a mouse the ×
-    if (S.hour && !e.hour && !e.target.closest(".det a, .rf, #more, #menu") && (S.hour.touch || e.target.closest(".det .x"))) openHour(null);
+    if (S.hour && !e.hour && !e.target.closest(".det a, .rf, .swb, #more, #menu") && (S.hour.touch || e.target.closest(".det .x"))) openHour(null);
   });
   document.addEventListener("click", (e) => { if (e.target.closest(".rf")) refresh();
     const b = e.target.closest("#more, #menu button"), open = !$("#menu").hidden;       // the menu closes after any tap
