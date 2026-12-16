@@ -32,7 +32,10 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
 - **Side bar** weather: one line (now, wind, snow next 7 days) and a button to the Weather tab.
 - **Updated 9:20 PM** button (on the Weather tab and in the corner of the map; or key `R`) fetches new data now. Otherwise data are cached for 10 minutes.
 
-- **Share** (top right; on a phone behind ⋮): on a phone it opens the share menu (Copy, WhatsApp, WeChat, ...), elsewhere it copies
+- **⋮** (top right): menu with Share, Add to Home Screen (phones, until it is added) and the version, for example "1.30 · Dec 16, 2026, 1:52 AM"
+  (time of the change, in Colorado).
+  The second number counts the commits, `build_site.py` writes it by itself; the 1 is changed by hand (`number()`) for a big step.
+- **⋮ › Share**: on a phone it opens the share menu (Copy, WhatsApp, WeChat, ...), elsewhere it copies
   the link. The address always names the page on the screen: `?go=vail` opens Vail, `?pass=ikon` the Weather tab of one pass.
 
 ## Start
@@ -212,7 +215,8 @@ Notes:
   the inner part of its own area. The place that covers the fewest lines wins (open lines count more), and a name keeps
   its place until another one is clearly better. No names under the buttons over the map.
 - Phone header: one row of places that slides sideways; under each name its new snow of the past 24 h, or "closed".
-- Phone list: the tab "Runs & lifts" at the bottom edge opens it, with a tap or by pulling it up; pushing it down closes it.
+- Phone list: a sheet over the map. Its low part (grip, lifts and runs open, new snow, base) is always visible; pull it up to half or
+  full height, push it down, or tap the grip. Only at full height the list scrolls. The map does not move while the sheet does.
 - Parking lots: grey with a dark edge and white rows of cars; a blue "P" sign with the OSM name when zoomed in.
 - Copper's Upper/Lower Enchanted Forest follow the painted map (one above the other between Hallelujah Ridge and
   Wheeler Creek), not OSM: the "region" placement in data/trace_spec.json.

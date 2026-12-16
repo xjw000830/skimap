@@ -6,8 +6,10 @@ Cloudflare runs this after each push to main and publishes the result (README.md
 PREVIOUS (environment, optional) = address of the page that is online now (default: whereweskiing.com). When a feed fails, its last good
 data are taken from there, and the page says how old they are.
 """
-import hashlib, json, os, shutil, sys
+import hashlib, json, os, shutil, subprocess, sys
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import server
 from resorts import RESORTS
@@ -27,9 +29,26 @@ def version(folder, files):
     return h.hexdigest()[:12]
 
 
+def number():
+    """Version of the page, shown in its menu: "1.30 · Dec 16, 2026, 1:52 AM" = 30th saved change (commit) and its
+    time in Colorado, so it counts by itself. The 1 is set here."""
+    git = lambda *a: subprocess.run(["git", *a], cwd=server.ROOT, capture_output=True, text=True, timeout=60, check=True).stdout.strip()
+    try:
+        if git("rev-parse", "--is-shallow-repository") == "true":       # only the newest changes were copied: get all, to count them
+            git("fetch", "--unshallow", "--filter=blob:none")
+        t = datetime.fromtimestamp(int(git("log", "-1", "--format=%ct")), ZoneInfo("America/Denver"))
+        return f"1.{git('rev-list', '--count', 'HEAD')} · {t:%b} {t.day}, {t.year}, {t.hour % 12 or 12}:{t:%M %p}"
+    except Exception as e:
+        print(f"no version number ({e})")
+        return "unknown"
+
+
 def main(out):
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(server.ROOT / "web", out)
+    page, mark = out / "index.html", '<meta name="version" content="test">'
+    assert mark in page.read_text()
+    page.write_text(page.read_text().replace(mark, f'<meta name="version" content="{number()}">'))
     prev = os.environ.get("PREVIOUS", "https://whereweskiing.com").rstrip("/")
     if prev:
         for key in RESORTS:

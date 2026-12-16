@@ -120,7 +120,7 @@ function renderStats(key) {
   $("#stats").innerHTML = `<div class="stats">
     <div><b>${open(lifts)}<small>/${lifts.length}</small></b><span>lifts open</span></div>
     <div><b>${open(runs)}<small>/${runs.length}</small></b><span>runs open</span></div>
-    <div><b>${snow(newSnow(key))}</b><span>new 24 h</span></div>
+    <div><b>${snow(newSnow(key))}</b><span>past 24hr</span></div>
     <div><b>${snow(sm.base_depth_in)}</b><span>base</span></div></div>` +
     (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = ${epic ? "planned for the next ski day" : "runs today"}.</div>` : "") +
     (epic ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Status and snow report from the public project <a href="https://github.com/jacobschulman/ski-run-scraper" target="_blank" rel="noopener">Ski Run Scraper</a>.</div>` : "") +
@@ -295,7 +295,7 @@ function fillWxRow(row, k, sc) {
   const d = S.live[k], w = d?.weather, plot = row.querySelector(".plot"), ok = w?.hourly?.length;
   const tot = ok ? snowTotal(w, sc.t0) : 0, past = newSnow(k);
   row.querySelector(".inf").innerHTML = `<button class="rn" title="Open the map">${esc(shortName(k))}<i>›</i></button>` +
-    `<div title="New snow in the last 24 hours, from the resort's own report"><b class="${past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>past 24 h</small></div>` +
+    `<div title="New snow in the last 24 hours, from the resort's own report"><b class="${past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>past 24hr</small></div>` +
     (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small>next 7 days</small></div>` : "");
   row.querySelector(".rn").onclick = () => show(k);
   if (!ok) {
@@ -547,11 +547,9 @@ function addSteps() {                                       // as few words as p
 /* The button at the right end of the top bar, on every page. A phone's browser: "⋮" with Share and Add to Home Screen.
    When only Share is left (a computer, or opened from the home screen), the button is Share itself */
 function renderMore() {
-  const two = canAdd(), el = $("#more");
-  el.innerHTML = two ? ICON.dotsUp : ICON.share;
-  el.title = two ? "Share, Add to Home Screen" : "Share this page"; el.setAttribute("aria-label", el.title);
-  if (two) { el.setAttribute("aria-haspopup", "menu"); el.setAttribute("aria-expanded", "false"); } else for (const a of ["aria-haspopup", "aria-expanded"]) el.removeAttribute(a);
-  $("#menu").innerHTML = `<button role="menuitem">${ICON.share}Share</button><button role="menuitem" class="add">${ICON.add}Add to Home Screen</button>`;
+  const v = document.querySelector("meta[name=version]").content;
+  $("#more").innerHTML = ICON.dotsUp;
+  $("#menu").innerHTML = `<button role="menuitem">${ICON.share}Share</button>${canAdd() ? `<button role="menuitem" class="add">${ICON.add}Add to Home Screen</button>` : ""}<small>Version ${esc(v)}</small>`;
 }
 function openMenu(on) {
   if ($("#menu").hidden === !on) return;
@@ -580,7 +578,6 @@ function tabInView() {                                      // the chosen tab go
 function renderRefresh() {
   for (const b of document.querySelectorAll(".rf")) {
     b.classList.toggle("spin", !!S.busy);
-    b.classList.toggle("day", /^[A-Z]/.test(S.when || ""));          // old data: the time starts with a day, so it is wider
     b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6"/></svg><span>${S.busy ? "Updating…" : S.when ? `<i>Updated </i>${S.when}` : "Refresh"}</span>`;
   }
 }
@@ -601,16 +598,64 @@ function renderUpdated() {
   $("#errors").innerHTML = errs.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join("");
 }
 
-/* the right column (numbers, weather, run list) can be hidden so the map gets the full width. On a phone it is a
-   sheet under the map: closed at the start, and closed again when a run is chosen, so the run can be seen */
+/* the right column (numbers, weather, run list) can be hidden so the map gets the full width.
+   On an upright phone it is a sheet that lies over the map; the map itself never moves. It stands at one of three places: "low" (grip
+   and numbers), "half", "full" (only here the list scrolls). It is low at the start, and again when a run is chosen, so the run can be seen */
 const SMALL = matchMedia("(max-width: 700px), (max-height: 500px)"), small = () => SMALL.matches;
+const UPRIGHT = matchMedia("(max-width: 700px)"), sheet = () => UPRIGHT.matches;
+const listOpen = () => (sheet() ? $("#panel").dataset.at !== "low" : !$("#panel").hidden);
+function putSheet(at) {                                     // the places themselves are in style.css; the sheet glides there
+  const p = $("#panel");
+  p.hidden = false; p.dataset.at = at; p.classList.remove("drag"); p.style.transform = "";
+  if (at !== "full") { $("#list").scrollTop = 0; $("#q").blur(); }
+  $("#grip").setAttribute("aria-expanded", at !== "low");
+}
+function dragSheet() {                                      // the sheet follows the finger; let go: it glides to the nearest place, or on in the direction of a quick push
+  const p = $("#panel"), list = $("#list"), places = () => {
+    const h = p.offsetHeight, low = h - ($("#resort").getBoundingClientRect().bottom - $(".mapwrap").getBoundingClientRect().bottom) - 18;      // 18: see style.css
+    return { full: 0, half: h * 0.46, low };
+  };
+  let d = null;
+  p.addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    d = sheet() && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, from: new DOMMatrix(getComputedStyle(p).transform).m42, at: places(), inList: list.contains(e.target), trail: [] } : d;
+  }, { passive: true });
+  p.addEventListener("touchmove", (e) => {
+    if (!d) return;
+    const t = e.touches[0], dy = t.clientY - d.y;
+    if (!d.on) {
+      const scrolls = p.dataset.at === "full" && d.inList && (dy < 0 || list.scrollTop > 0);      // the finger moves the list, not the sheet
+      if (dy && !scrolls && e.cancelable) e.preventDefault();
+      if (Math.hypot(dy, t.clientX - d.x) < 6) return;
+      if (scrolls || Math.abs(t.clientX - d.x) > Math.abs(dy)) { d = null; return; }
+      d.on = true; d.y = t.clientY; p.classList.add("drag");
+    }
+    if (e.cancelable) e.preventDefault();
+    const want = d.from + t.clientY - d.y;
+    d.now = Math.max(0, Math.min(d.at.low, want));
+    p.style.transform = `translateY(${d.now}px)`;
+    if (d.inList) list.scrollTop = Math.max(0, -want);      // the sheet is at the top: the same finger goes on to scroll the list
+    d.trail = [...d.trail.filter(([, s]) => e.timeStamp - s < 90), [t.clientY, e.timeStamp]];
+  }, { passive: false });
+  const end = () => {
+    if (d?.on) {
+      const [a, b] = [d.trail[0], d.trail.at(-1)], v = b[1] > a[1] ? (b[0] - a[0]) / (b[1] - a[1]) : 0;      // px per ms, + = down
+      const to = d.now + Math.max(-1, Math.min(1, v)) * 220, at = Object.entries(d.at);
+      putSheet(at.reduce((m, q) => (Math.abs(q[1] - to) < Math.abs(m[1] - to) ? q : m))[0]);
+    }
+    d = null;
+  };
+  p.addEventListener("touchend", end); p.addEventListener("touchcancel", end);
+  $("#grip").onclick = () => showPanel(!listOpen());
+  $("#stats").addEventListener("click", () => { if (sheet() && !listOpen()) showPanel(true); });
+}
 function showPanel(on) {
+  if (sheet()) return putSheet(on ? "half" : "low");
   $("#panel").hidden = !on;
-  $("#side").innerHTML = small() ? (on ? "<i></i><span>Hide list</span>" : "<i></i><span>Runs &amp; lifts</span>") : on ? "›" : "‹<span>Runs &amp; lifts</span>";
+  $("#side").innerHTML = on ? "›" : "‹<span>Runs &amp; lifts</span>";
   $("#side").title = (on ? "Hide" : "Show") + " the list (L)";
   $("#side").setAttribute("aria-expanded", on);
   if (!small()) localStorage.setItem("skiprep.panel", on ? "1" : "0");
-  if (!on) $("#panel").classList.remove("tall");
 }
 
 async function show(key, refresh = false) {
@@ -671,7 +716,7 @@ async function start() {
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); });
   document.addEventListener("click", (e) => { if (e.target.closest(".rf")) refresh(); 
     const b = e.target.closest("#more, #menu button"), open = !$("#menu").hidden;       // the menu closes after any tap
-    if (b?.id === "more" && canAdd() && !open) { openMenu(true); return; }
+    if (b?.id === "more" && !open) { openMenu(true); return; }
     openMenu(false);
     if (b && b.className === "add") addToHome(); else if (b && !(b.id === "more" && open)) share(); });
   $("#info").addEventListener("click", (e) => { if (e.target.closest(".x")) select(null); });
@@ -693,25 +738,16 @@ async function start() {
     if (e.target.tagName === "INPUT") return;
     if (S.cur !== "weather") {
       if (e.key === "/") { e.preventDefault(); showPanel(true); $("#q").focus(); }
-      if ((e.key === "l" || e.key === "L") && !e.metaKey && !e.ctrlKey) showPanel($("#panel").hidden);
+      if ((e.key === "l" || e.key === "L") && !e.metaKey && !e.ctrlKey) showPanel(!listOpen());
     }
     if (e.key === "r" || e.key === "R") refresh();
     if (e.key === "Escape") select(null);
   });
-  $("#side").onclick = () => showPanel($("#panel").hidden);
-  let y0 = null;                                            // on a phone the list can also be pulled up and pushed down
-  $("#side").addEventListener("pointerdown", (e) => { y0 = small() ? e.clientY : null; if (small()) $("#side").setPointerCapture(e.pointerId); });
-  $("#side").addEventListener("pointermove", (e) => {
-    const up = y0 - e.clientY;
-    if (y0 == null || Math.abs(up) < 14) return;
-    y0 = null;
-    if ($("#panel").hidden !== up > 0) return;                // it is already there
-    showPanel(up > 0);
-    addEventListener("click", (c) => { c.stopPropagation(); c.preventDefault(); }, { capture: true, once: true, signal: AbortSignal.timeout(600) });      // the same finger is no tap
-  });
+  $("#side").onclick = () => showPanel(!listOpen());
+  dragSheet();
   const firstPanel = () => showPanel(!small() && localStorage.getItem("skiprep.panel") !== "0");
-  firstPanel(); SMALL.addEventListener("change", firstPanel);
-  $("#q").addEventListener("focus", () => { if (small()) $("#panel").classList.add("tall"); });     // room for the keyboard
+  firstPanel(); SMALL.addEventListener("change", firstPanel); UPRIGHT.addEventListener("change", firstPanel);
+  $("#q").addEventListener("focus", () => { if (sheet()) putSheet("full"); });     // room for the keyboard
   $("#me").hidden = !(navigator.geolocation && navigator.maxTouchPoints > 0);
   $("#me").onclick = tapMe;
   document.addEventListener("visibilitychange", () => {           // back to the page after a while: newer status

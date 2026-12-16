@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="version" content="test">      <!-- build_site.py writes the number here -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#dbe7f8" media="(prefers-color-scheme: light)">
@@ -39,7 +40,7 @@
 <header class="top">
   <div class="brand" role="img" aria-label="Where We Skiing"><svg class="sign"><use href="#sign"/></svg><svg class="name"><use href="#name"/></svg></div>
   <div class="right"><div id="pass" class="sws" role="group" aria-label="My passes"></div>
-    <button id="more"></button><div id="menu" role="menu" hidden></div></div>
+    <button id="more" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false"></button><div id="menu" role="menu" hidden></div></div>
   <nav id="tabs"></nav>
 </header>
 <div id="errors"></div>
@@ -63,6 +64,7 @@
     </div>
 
     <aside class="panel" id="panel">
+      <button id="grip" aria-label="Runs and lifts" aria-controls="panel"><i></i></button>      <!-- phone: pull the list up here -->
       <div class="card" id="stats"></div>
       <div class="card" id="wx"></div>
       <div class="card grow">
