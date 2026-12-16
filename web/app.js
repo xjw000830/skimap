@@ -391,10 +391,10 @@ function fillWxRow(row, k, sc) {
     g += `<text x="${lx.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" class="l ${l.c}">${l.t}${l.u ? `<tspan class="u">${l.u}</tspan>` : ""}</text>`;
   }
   plot.innerHTML = `<svg width="${W}" height="${H}" class="wxs">${g}<rect class="blk" visibility="hidden" y="0" height="${BOT}" rx="3"/>
-    <line class="cur" visibility="hidden" y1="0" y2="${BOT}"/><g class="knob" visibility="hidden"><circle r="9"/><path d="M-2.5 -3.5L-6 0L-2.5 3.5M2.5 -3.5L6 0L2.5 3.5"/></g></svg><div class="tip" hidden></div>`;
+    <line class="cur" visibility="hidden" y1="0" y2="${BOT}"/><g class="knob" visibility="hidden"><circle r="9"/><path d="M-2.5 -3.5L-6 0L-2.5 3.5M2.5 -3.5L6 0L2.5 3.5"/></g></svg><div class="grip" hidden></div><div class="tip" hidden></div>`;
 
   // mouse: pointing reads one hour. Click or tap: see openHour()
-  const svg = plot.querySelector("svg"), cur = svg.querySelector(".cur"), tip = plot.querySelector(".tip"), blk = svg.querySelector(".blk"), knob = svg.querySelector(".knob");
+  const svg = plot.querySelector("svg"), cur = svg.querySelector(".cur"), tip = plot.querySelector(".tip"), blk = svg.querySelector(".blk"), knob = svg.querySelector(".knob"), grip = plot.querySelector(".grip");
   const at = (e) => {
     const ms = sc.t0 + (e.clientX - svg.getBoundingClientRect().left) / W * (sc.t1 - sc.t0);
     return hs.find((h) => ms >= h.ms && ms < h.ms + HR);
@@ -409,11 +409,12 @@ function fillWxRow(row, k, sc) {
   const head = (h) => `<b>${fmt(h.ms, { weekday: "short", hour: "numeric" })}</b> · ${esc(h.short || skyWord(h.sky))}`;
   const parts = (h) => { const b = (w.snow || []).map((q) => ({ in: q.in, a: +new Date(q.t), z: +new Date(q.t) + q.h * HR })).find((q) => h.ms >= q.a && h.ms < q.z); return [["temp", `${deg(h.temp_f).slice(0, -1)}${unit()}, feels ${deg(h.feel_f ?? h.temp_f)}`], ["wind", `${h.wind_mph} mph ${h.dir}${h.gust_mph ? `, gusts ${h.gust_mph} mph` : ""}`],
     ["sky", h.sky != null ? `${h.sky}% clouds` : "no cloud data"], ["snow", b ? `${b.in >= 0.1 ? b.in.toFixed(1) : 0}" snow, ${hm(b.a)}–${hm(b.z)}` : "no snow data"]]; };
-  /* A finger: the first tap opens the line; then it follows a finger that slides anywhere on this graph. The page stays still in all
-     directions meanwhile (touch-action in style.css, and touchmove here); near the edge of the screen the graphs scroll on */
-  let from = null, slid = false, fx = 0;
+  /* A finger: a tap opens the line. The line has a wide invisible grip: a finger that starts there moves the line, and the page stays
+     still (touch-action in style.css, and touchmove here); near the edge of the screen the graphs scroll on. A finger that starts
+     anywhere else scrolls the days or the page, as always */
+  let from = null, slid = false, fx = 0, off = 0;          // off = from the finger to the line: the line does not jump to the finger
   const slide = () => {
-    const ms = sc.t0 + (fx - svg.getBoundingClientRect().left) / W * (sc.t1 - sc.t0), h = hs.find((q) => ms < q.ms + HR) || hs.at(-1);
+    const ms = sc.t0 + (fx + off - svg.getBoundingClientRect().left) / W * (sc.t1 - sc.t0), h = hs.find((q) => ms < q.ms + HR) || hs.at(-1);
     if (S.hour?.k === k && h.ms !== S.hour.ms) { S.hour = { k, ms: h.ms, touch: true }; row.draw(); }
   };
   const edge = () => {
@@ -422,18 +423,22 @@ function fillWxRow(row, k, sc) {
     if (over) { el.scrollLeft += over / 7; slide(); }
     requestAnimationFrame(edge);
   };
-  svg.addEventListener("pointerdown", (e) => { slid = false; from = e.pointerType !== "mouse" && e.isPrimary && S.hour?.k === k ? e.clientX : null; });
-  svg.addEventListener("pointermove", (e) => {
+  grip.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary) return;
+    const l = cur.getBoundingClientRect(); from = fx = e.clientX; off = l.left + l.width / 2 - fx; slid = false; S.slide = true; grip.setPointerCapture(e.pointerId);
+  });
+  grip.addEventListener("pointermove", (e) => {
     if (from == null || !e.isPrimary) return;
     fx = e.clientX;
-    if (!slid) { if (Math.abs(fx - from) < 6) return; slid = S.slide = true; svg.setPointerCapture(e.pointerId); edge(); }
+    if (!slid) { if (Math.abs(fx - from) < 6) return; slid = true; edge(); }
     slide();
   });
-  for (const end of ["pointerup", "pointercancel"]) svg.addEventListener(end, () => {
+  for (const end of ["pointerup", "pointercancel"]) grip.addEventListener(end, () => {
     from = null;
-    if (S.slide) setTimeout(() => { S.slide = false; if (S.later) { S.later = false; if (S.cur === "weather") renderWeatherTab(); } }, 80);      // after the click that ends the slide
+    setTimeout(() => { S.slide = false; if (S.later) { S.later = false; if (S.cur === "weather") renderWeatherTab(); } }, 80);      // after the click that ends the slide
   });
-  svg.addEventListener("touchmove", (e) => { if (S.hour?.k === k && S.hour.touch && e.cancelable) e.preventDefault(); }, { passive: false });
+  grip.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  grip.addEventListener("click", (e) => { if (slid) e.hour = true; slid = false; });       // the end of a slide is not a tap
   svg.addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse") return;                 // the box beside the line is only for a mouse
     const h = at(e); mark(h); tip.hidden = !h; if (!h) return;
@@ -444,7 +449,6 @@ function fillWxRow(row, k, sc) {
   const period = (ms) => w.periods.find((q) => ms >= +new Date(q.start) && ms < +new Date(q.end));
   svg.addEventListener("click", (e) => {
     const h = at(e), o = S.hour;
-    if (slid) { slid = false; e.hour = true; return; }     // the end of a slide is not a tap
     if (touch && o) return;                                // open: this tap only closes it, see start()
     openHour(!h || (!touch && (!period(h.ms) || (o?.k === k && period(o.ms) === period(h.ms)))) ? null : { k, ms: h.ms, touch });
     e.hour = true;                                         // this click is used up
@@ -452,8 +456,8 @@ function fillWxRow(row, k, sc) {
   row.draw = () => {
     const o = S.hour?.k === k ? S.hour : null, det = row.querySelector(".det"), h = o && hs.find((q) => q.ms === o.ms), p = h && period(h.ms);
     det.hidden = !h; if (o?.touch || !o) mark(o?.touch ? h : null);
-    svg.classList.toggle("slide", !!(h && o.touch)); knob.setAttribute("visibility", h && o.touch ? "visible" : "hidden");
-    if (h) knob.setAttribute("transform", `translate(${h.cx} ${BOT - 4})`);
+    grip.hidden = !(h && o.touch); knob.setAttribute("visibility", h && o.touch ? "visible" : "hidden");
+    if (h) { knob.setAttribute("transform", `translate(${h.cx} ${BOT - 4})`); grip.style.left = `${Math.max(0, Math.min(W - 48, h.cx - 24))}px`; }
     if (h) det.innerHTML = (o.touch ? `<div class="hr">${head(h)}</div><div class="nums">${parts(h).map(([c, t]) => `<span><i class="${c}"></i>${t}</span>`).join("")}</div>` : "")
       + (p ? `<div class="txt"><b>${esc(p.name)}:</b> ${esc(withUnits(p.detail))} <a href="${w.link}" target="_blank" rel="noopener">weather.gov ↗</a></div>` : "") + '<button class="x" title="Close">×</button>';
   };

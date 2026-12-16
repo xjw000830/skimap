@@ -224,8 +224,8 @@ Notes:
 - Refresh: the resorts on the screen are asked first, each one is drawn when its answer arrives, and the button counts them.
   On a map only the numbers change; the map, the search and the chosen run stay. The other resorts follow without a sign.
   When the page opens, the copy saved on the device is shown at once, then newer data.
-- A tap on a weather graph opens the numbers of that hour under the graph; sliding a finger on that graph moves the
-  line while the page stays still, at the edge of the screen the graphs scroll on; the next tap anywhere closes it. With a mouse:
+- A tap on a weather graph opens the numbers of that hour under the graph; a finger that starts on the line moves it
+  while the page stays still (anywhere else it scrolls), at the edge of the screen the graphs scroll on; the next tap anywhere closes it. With a mouse:
   point to read an hour, click for the forecast text.
 - Phone list: a sheet over the map. Its low part (grip, lifts and runs open, new snow, base) is always visible; pull it up to half or
   full height, push it down, or tap the grip. Only at full height the list scrolls. The map does not move while the sheet does.
