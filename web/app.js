@@ -10,7 +10,7 @@ const RANK = { open: 3, hold: 2, expected: 2, closed: 1, unknown: 0 };
 
 const S = {
   resorts: {}, pass: new Set(), cur: null, live: {},
-  sel: null, q: "", filter: "open",
+  sel: null, q: "", filter: "open", asking: 0,
 };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -23,6 +23,9 @@ const PASSES = [["ikon", "Ikon"], ["epic", "Epic"], ["other", "Other"]];
 const PASS_HEAD = { ikon: "Ikon Pass", epic: "Epic Pass", other: "Other resorts" };
 const passOf = (k) => S.resorts[k].pass || "other";
 const mine = () => Object.keys(S.resorts).filter((k) => S.pass.has(passOf(k)));
+/* Temperatures in °F or °C, chosen in the ⋮ menu and kept on this device. The data are whole °F; everything else stays in inches, feet and mph */
+let celsius = localStorage.getItem("skiprep.unit") === "C";
+const deg = (f) => `${(celsius ? Math.round((f - 32) / 1.8) : f) || 0}°`, unit = () => (celsius ? "°C" : "°F");       // || 0: no "-0"
 const shortName = (key) => SHORT[S.resorts[key].name] || S.resorts[key].name;
 
 async function getJSON(url) {
@@ -39,19 +42,32 @@ async function loadLive(key, refresh = false) {
     Object.assign(d, { summary: old.summary, fetched: old.fetched });
   }
   if (old?.weather && new Date(old.wx_fetched) > new Date(d.wx_fetched)) Object.assign(d, { weather: old.weather, wx_fetched: old.wx_fetched });
+  FILE.add(key);
   return (S.live[key] = d);
 }
+const FILE = new Set();                          // resorts whose file is loaded; the public page never needs it twice, it changes only when the page is published
+const needFile = (k, refresh) => (SERVER ? refresh || !S.live[k]?.items : !FILE.has(k));
 /* The public page: the file above may be hours old, so ask the resort and weather.gov directly (direct.js) when a part is
    older than 5 minutes. server.py does this itself. -> true when something is newer now; also kept for use without signal */
 const SERVER = location.port === "8765";
-async function freshen(key, refresh = false) {
+const ASK = {};                                  // questions on their way: never two for the same resort
+async function freshen(key, refresh = false, quiet = false) {       // quiet: for a resort that is not on the screen
   const d = S.live[key];
   if (SERVER || !d || (!refresh && Date.now() - Math.min(new Date(d.fetched), new Date(d.wx_fetched)) < 5 * 60e3)) return false;
-  S.asking = (S.asking || 0) + 1;                // no "hours old" warning while newer data are on the way
-  const n = await Direct.newest(d).finally(() => { S.asking--; });
+  if (!quiet) S.asking++;                        // no "hours old" warning while newer data are on the way
+  try { return await (ASK[key] ||= ask(key, d).finally(() => { delete ASK[key]; })); } finally { if (!quiet) S.asking--; }
+}
+async function ask(key, d) {
+  const n = await Direct.newest(d);
   if (S.live[key] !== d || (n.fetched === d.fetched && n.wx_fetched === d.wx_fetched)) return false;
   S.live[key] = n; saveLive(key);
   return true;
+}
+/* The other resorts, after the one on the screen is done, so that their tabs open with new data */
+async function freshenOthers() {
+  const todo = mine().filter((k) => k !== S.cur);
+  const one = async () => { for (let k; (k = todo.shift());) if (await freshen(k, false, true).catch(() => false)) renderTabs(); };
+  await Promise.all([one(), one(), one()]);
 }
 // the copy for use without signal, in the same place as sw.js keeps it
 const liveURL = (key) => new URL(`api/live/${key}.json`, location.href).href;
@@ -190,7 +206,7 @@ function renderWxLine(key) {
   if (!w?.hourly?.length) { el.innerHTML = `<div class="muted">${d ? "No forecast at the moment." : "Weather loading…"}</div>`; return; }
   const h = w.hourly[0], t = +new Date(h.t), tot = snowTotal(w, t), txt = h.short || skyWord(h.sky);
   el.innerHTML = `<div class="wxline">${wxIcon(txt, daylight(t + HR / 2, w.lat, w.lon), 34)}
-    <div><b class="tc">${h.temp_f}°</b> <span class="muted">feels ${h.feel_f ?? h.temp_f}°</span> · ${esc(txt)}<br>
+    <div><b class="tc">${deg(h.temp_f)}</b> <span class="muted">feels ${deg(h.feel_f ?? h.temp_f)}</span> · ${esc(txt)}<br>
     Wind ${h.wind_mph} mph${h.gust_mph ? `, gusts <span class="g ${gustCls(h.gust_mph)}">${h.gust_mph}</span>` : ""} ·
     ${tot >= 0.1 ? `<b class="sn">${tot.toFixed(1)}"</b> snow next 7 days` : "no snow next 7 days"}</div>
     <button class="go" title="Open the Weather tab">7 days ›</button></div>`;
@@ -233,7 +249,7 @@ function markQ(name, q) {
 /* ================= weather tab: one graph per resort, all on one time line ================= */
 // All parameters share one plot: clouds = grey area, snow = bars, wind = band (steady to gust), temperature = line with dots.
 const WX = { H: 118, TOP: 15, BOT: 112 };      // TOP: room for a number above the highest line
-const WX_PARTS = [["snow", "Snow", "in per 6 h"], ["temp", "Temp<em>erature</em>", "°F"], ["wind", "Wind<em> to gusts</em>", "mph"], ["sky", "Clouds", "%"]];
+const WX_PARTS = [["snow", "Snow", "in per 6 h"], ["temp", "Temp<em>erature</em>", unit], ["wind", "Wind<em> to gusts</em>", "mph"], ["sky", "Clouds", "%"]];
 const wxOn = Object.assign({ snow: true, temp: true, wind: true, sky: true }, JSON.parse(localStorage.getItem("skiprep.wx") || "{}"));
 
 function renderWeatherTab() {
@@ -248,7 +264,7 @@ function renderWeatherTab() {
     gmax: Math.max(40, ...ws.flatMap((w) => w.hourly.map((h) => h.gust_mph || h.wind_mph || 0))),
     smax: Math.max(1, ...ws.flatMap((w) => blocks(w, t0).map((b) => b.in))) };
   el.innerHTML = `<div class="wxhead">
-      <div class="sws">${WX_PARTS.map(([p, n, u]) => `<button class="swb ${p}" data-p="${p}" aria-pressed="${wxOn[p]}"><i></i><span>${n}</span> <small>${u}</small></button>`).join("")}</div>
+      <div class="sws">${WX_PARTS.map(([p, n, u]) => `<button class="swb ${p}" data-p="${p}" aria-pressed="${wxOn[p]}"><i></i><span>${n}</span> <small>${u === unit ? u() : u}</small></button>`).join("")}</div>
       <button class="rf" title="Get the newest data now (R)"></button></div>
     <div class="wxt"><div class="wxr hd"><div class="plot"></div></div>
     ${keys.map((k, i) => `${S.pass.size > 1 && S.resorts[k].pass !== S.resorts[keys[i - 1]]?.pass ? `<div class="wxg"><span>${PASS_HEAD[S.resorts[k].pass] || PASS_HEAD.other}</span></div>` : ""}<div class="wxr" data-k="${k}"><div class="inf"></div><div class="plot"></div><div class="det" hidden></div></div>`).join("")}</div>`;
@@ -262,12 +278,25 @@ function renderWeatherTab() {
   };
   const hd = el.querySelector(".wxr.hd .plot");
   sc.W = hd.clientWidth; sc.x = (t) => (t - t0) / (t1 - t0) * sc.W;
-  hd.innerHTML = axisSVG(sc, ws[0].lat, ws[0].lon);
+  hd.innerHTML = axisSVG(sc, ws[0].lat, ws[0].lon); wxScale = sc;
   for (const k of keys) fillWxRow(el.querySelector(`.wxr[data-k="${k}"]`), k, sc);
   renderRefresh();
   el.scrollTo(...at);                                       // a phone scrolls the graphs sideways and down: stay there
 }
 
+let wxScale = null;
+function wxRow(k) {                                        // only this resort has new data: draw its graph again, with the scale of the others
+  const row = $(`#weather .wxr[data-k="${k}"]`);
+  if (S.cur !== "weather") return;
+  if (row && wxScale) fillWxRow(row, k, wxScale); else renderWeatherTab();
+}
+/* The details of one hour, under its graph: { k: resort, ms: hour, touch }. A finger gets the numbers and the forecast text, and
+   the next tap anywhere closes both. A mouse reads the numbers by pointing, so a click opens only the text */
+function openHour(h) {
+  const old = S.hour; S.hour = h;
+  for (const k of new Set([old?.k, h?.k])) { const row = k && $(`#weather .wxr[data-k="${k}"]`); row?.draw?.(); }
+  if (h?.touch) $(`#weather .wxr[data-k="${h.k}"] .det`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
 function daySegs(sc) {                                    // local days [start, end) inside the range
   const cuts = [sc.t0];
   for (let t = sc.t0 + HR; t < sc.t1; t += HR) if (localHour(t) === 0) cuts.push(t);
@@ -338,7 +367,7 @@ function fillWxRow(row, k, sc) {
       const ph = hs.filter((h) => h.ms >= +new Date(p.start) && h.ms < +new Date(p.end));
       if (ph.length < 6) continue;
       const e = ph.reduce((m, h) => ((p.day ? h.temp_f > m.temp_f : h.temp_f < m.temp_f) ? h : m)), y = yT(e.temp_f);
-      labels.push({ x: e.cx, ys: p.day ? [y - 7, y + 16, y - 19] : [y + 16, y - 7, y + 28], t: `${e.temp_f}°`, c: "temp" });
+      labels.push({ x: e.cx, ys: p.day ? [y - 7, y + 16, y - 19] : [y + 16, y - 7, y + 28], t: deg(e.temp_f), c: "temp" });
     }
   }
   // labels: snow first (every bar gets its number), then temperature and wind; each takes the first free place.
@@ -354,39 +383,45 @@ function fillWxRow(row, k, sc) {
   plot.innerHTML = `<svg width="${W}" height="${H}" class="wxs">${g}<rect class="blk" visibility="hidden" y="0" height="${BOT}" rx="3"/>
     <line class="cur" visibility="hidden" y1="0" y2="${BOT}"/></svg><div class="tip" hidden></div>`;
 
-  // hover: read one hour; click: weather.gov text for that day or night
+  // mouse: pointing reads one hour. Click or tap: see openHour()
   const svg = plot.querySelector("svg"), cur = svg.querySelector(".cur"), tip = plot.querySelector(".tip"), blk = svg.querySelector(".blk");
   const at = (e) => {
     const ms = sc.t0 + (e.clientX - svg.getBoundingClientRect().left) / W * (sc.t1 - sc.t0);
     return hs.find((h) => ms >= h.ms && ms < h.ms + HR);
   };
-  const hide = () => { cur.setAttribute("visibility", "hidden"); blk.setAttribute("visibility", "hidden"); tip.hidden = true; };
+  const snowAt = (h) => bl.find((q) => h.ms >= q.a && h.ms < q.z && q.in >= 0.1);
+  const mark = (h) => {                                    // a line at this hour, and the whole snow block it is in
+    const b = h && wxOn.snow && snowAt(h), xa = b ? Math.max(0, x(b.a)) : 0;
+    cur.setAttribute("visibility", h ? "visible" : "hidden"); blk.setAttribute("visibility", b ? "visible" : "hidden");
+    if (h) { cur.setAttribute("x1", h.cx); cur.setAttribute("x2", h.cx); }
+    if (b) { blk.setAttribute("x", xa); blk.setAttribute("width", Math.min(W, x(b.z)) - xa); }
+  };
+  const head = (h) => `<b>${fmt(h.ms, { weekday: "short", hour: "numeric" })}</b> · ${esc(h.short || skyWord(h.sky))}`;
+  const parts = (h) => { const b = snowAt(h); return [["temp", `${deg(h.temp_f).slice(0, -1)}${unit()}, feels ${deg(h.feel_f ?? h.temp_f)}`], ["wind", `${h.wind_mph} mph ${h.dir}${h.gust_mph ? `, gusts ${h.gust_mph}` : ""}`],
+    ["sky", h.sky != null ? `${h.sky}% clouds` : "no cloud data"], ...(b ? [["snow", `${b.in.toFixed(1)}" total, ${hm(b.a)}–${hm(b.z)}`]] : [])]; };
+  let touch = false;
+  svg.addEventListener("pointerdown", (e) => { touch = e.pointerType !== "mouse"; });
   svg.addEventListener("mousemove", (e) => {
-    const h = at(e);
-    if (!h) return hide();
-    cur.setAttribute("visibility", "visible"); cur.setAttribute("x1", h.cx); cur.setAttribute("x2", h.cx);
-    const b = bl.find((q) => h.ms >= q.a && h.ms < q.z);
-    if (b && wxOn.snow) {                                  // show the whole snow block this hour is in
-      const xa = Math.max(0, x(b.a));
-      blk.setAttribute("x", xa); blk.setAttribute("width", Math.min(W, x(b.z)) - xa); blk.setAttribute("visibility", "visible");
-    } else blk.setAttribute("visibility", "hidden");
-    tip.innerHTML = `<b>${fmt(h.ms, { weekday: "short", hour: "numeric" })}</b> · ${esc(h.short || skyWord(h.sky))}
-      <div><i class="temp"></i>${h.temp_f}°F, feels ${h.feel_f ?? h.temp_f}°</div>
-      <div><i class="wind"></i>${h.wind_mph} mph ${h.dir}${h.gust_mph ? `, gusts ${h.gust_mph}` : ""}</div>
-      <div><i class="sky"></i>${h.sky != null ? `${h.sky}% clouds` : "no cloud data"}</div>
-      ${b ? `<div><i class="snow"></i>${b.in.toFixed(1)}" total, ${hm(b.a)}–${hm(b.z)}</div>` : ""}`;
-    tip.hidden = false;
+    if (touch) return;                                     // a tap also sends this
+    const h = at(e); mark(h); tip.hidden = !h; if (!h) return;
+    tip.innerHTML = head(h) + parts(h).map(([c, t]) => `<div><i class="${c}"></i>${t}</div>`).join("");
     tip.style.left = `${h.cx + 14 + 200 > W ? h.cx - 14 - 200 : h.cx + 14}px`;
   });
-  svg.addEventListener("mouseleave", hide);
+  svg.addEventListener("mouseleave", () => { if (!touch) { mark(null); tip.hidden = true; } });
+  const period = (ms) => w.periods.find((q) => ms >= +new Date(q.start) && ms < +new Date(q.end));
   svg.addEventListener("click", (e) => {
-    const h = at(e), det = row.querySelector(".det"); if (!h) return;
-    const p = w.periods.find((q) => h.ms >= +new Date(q.start) && h.ms < +new Date(q.end));
-    if (!p || det.dataset.p === p.name) { det.hidden = true; det.dataset.p = ""; return; }
-    det.dataset.p = p.name; det.hidden = false;
-    det.innerHTML = `<b>${esc(p.name)}:</b> ${esc(p.detail)} <a href="${w.link}" target="_blank" rel="noopener">weather.gov ↗</a> <button class="x" title="Close">×</button>`;
-    det.querySelector(".x").onclick = () => { det.hidden = true; det.dataset.p = ""; };
+    const h = at(e), o = S.hour;
+    if (touch && o) return;                                // open: this tap only closes it, see start()
+    openHour(!h || (!touch && (!period(h.ms) || (o?.k === k && period(o.ms) === period(h.ms)))) ? null : { k, ms: h.ms, touch });
+    e.hour = true;                                         // this click is used up
   });
+  row.draw = () => {
+    const o = S.hour?.k === k ? S.hour : null, det = row.querySelector(".det"), h = o && hs.find((q) => q.ms === o.ms), p = h && period(h.ms);
+    det.hidden = !h; if (o?.touch || !o) mark(o?.touch ? h : null);
+    if (h) det.innerHTML = (o.touch ? `<div class="hr">${head(h)}</div><div class="nums">${parts(h).map(([c, t]) => `<span><i class="${c}"></i>${t}</span>`).join("")}</div>` : "")
+      + (p ? `<div class="txt"><b>${esc(p.name)}:</b> ${esc(p.detail)} <a href="${w.link}" target="_blank" rel="noopener">weather.gov ↗</a>${celsius ? ' <span class="muted">(text in °F)</span>' : ""}</div>` : "") + '<button class="x" title="Close">×</button>';
+  };
+  row.draw();                                              // drawn again while open (new data, other unit): it stays open
 }
 
 /* ================= my location (phones) =================
@@ -525,6 +560,7 @@ const ICON = {
   page: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="10" rx="2.5"/><path d="M4 17h16M4 21h10"/></svg>',
   again: '<svg viewBox="0 0 24 24"><path d="M19 13a7 7 0 1 1-7-7h2M11 2.5 14.5 6 11 9.5"/></svg>',
   tabs: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5.5 15A2.5 2.5 0 0 1 3 12.5V5.5A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5"/></svg>',
+  temp: '<svg viewBox="0 0 24 24"><path d="M14 14V5a2.5 2.5 0 0 0-5 0v9a4.5 4.5 0 1 0 5 0zM11.5 9v8"/></svg>',
   dots: '<svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></svg>',
   dotsUp: '<svg viewBox="0 0 24 24"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="4"/></svg>',
 };
@@ -549,7 +585,11 @@ function addSteps() {                                       // as few words as p
 function renderMore() {
   const v = document.querySelector("meta[name=version]").content;
   $("#more").innerHTML = ICON.dotsUp;
-  $("#menu").innerHTML = `<button role="menuitem">${ICON.share}Share</button>${canAdd() ? `<button role="menuitem" class="add">${ICON.add}Add to Home Screen</button>` : ""}<small>Version ${esc(v)}</small>`;
+  $("#menu").innerHTML = `<button role="menuitem">${ICON.share}Share</button>${canAdd() ? `<button role="menuitem" class="add">${ICON.add}Add to Home Screen</button>` : ""}<button role="menuitem" class="unit" aria-label="Temperature in ${unit()}, change">${ICON.temp}Temperature<span class="seg2"><b${celsius ? "" : ' class="on"'}>°F</b><b${celsius ? ' class="on"' : ""}>°C</b></span></button><small>Version ${esc(v)}</small>`;
+}
+function switchUnit() {                                     // the menu stays open, so the change can be seen
+  celsius = !celsius; localStorage.setItem("skiprep.unit", celsius ? "C" : "F");
+  renderMore(); if (S.cur === "weather") renderWeatherTab(); else renderWxLine(S.cur);
 }
 function openMenu(on) {
   if ($("#menu").hidden === !on) return;
@@ -578,7 +618,7 @@ function tabInView() {                                      // the chosen tab go
 function renderRefresh() {
   for (const b of document.querySelectorAll(".rf")) {
     b.classList.toggle("spin", !!S.busy);
-    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6"/></svg><span>${S.busy ? "Updating…" : S.when ? `<i>Updated </i>${S.when}` : "Refresh"}</span>`;
+    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6"/></svg><span>${S.busy ? `Updating${S.part ? ` ${S.part}` : "…"}` : S.when ? `<i>Updated </i>${S.when}` : "Refresh"}</span>`;
   }
 }
 function renderUpdated() {
@@ -663,29 +703,46 @@ async function show(key, refresh = false) {
   localStorage.setItem("skiprep.cur", key); history.replaceState(null, "", address());
   renderTabs(); tabInView();
   const wx = key === "weather";
+  if (!wx) S.hour = null;
   $("#weather").hidden = !wx; $("#resort").hidden = wx;
   if (wx) {
+    const keys = mine(), files = keys.filter((k) => needFile(k, refresh));
+    S.asking++;                                              // until the end: no "hours old" warning now
     renderWeatherTab(); renderUpdated();
-    const keys = mine();
-    await Promise.all(keys.map((k) =>
-      (refresh || !S.live[k]?.items ? loadLive(k, refresh) : Promise.resolve())
-        .catch((e) => { S.live[k] = { errors: { load: e.message } }; })
-        .then(() => { if (S.cur === "weather") { renderWeatherTab(); renderUpdated(); } })));
-    const newer = await Promise.all(keys.map((k) => freshen(k, refresh)));
-    if (S.cur === "weather") { if (newer.some(Boolean)) renderWeatherTab(); renderUpdated(); }
+    await Promise.all(files.map((k) => loadLive(k, refresh).catch((e) => { if (!S.live[k]?.items) S.live[k] = { errors: { load: e.message } }; }).then(() => wxRow(k))));
+    if (files.length && S.cur === "weather") { renderWeatherTab(); renderUpdated(); }
+    // each resort is drawn as soon as its answer is here. The ones on the screen are asked first; the others follow when these
+    // are done, after 1 second at the latest. Until then their old numbers are pale
+    const el = $("#weather"), box = el.getBoundingClientRect(), row = (k) => el.querySelector(`.wxr[data-k="${k}"]`);
+    const seen = keys.filter((k) => { const r = row(k)?.getBoundingClientRect(); return r && r.bottom > box.top && r.top < box.bottom; });
+    let done = 0;
+    const part = () => { if (S.busy) { S.part = `${done}/${keys.length}`; renderRefresh(); } };
+    if (refresh && !SERVER) for (const k of keys) row(k)?.classList.add("old");
+    part();
+    const one = async (k) => { const x = await freshen(k, refresh).catch(() => false); done++; if (x) wxRow(k); row(k)?.classList.remove("old"); part(); return x; };
+    const first = Promise.all(seen.map(one));
+    await Promise.race([first, new Promise((r) => setTimeout(r, 1000))]);
+    const newer = [await Promise.all(keys.filter((k) => !seen.includes(k)).map(one)), await first].flat();
+    S.part = ""; S.asking--;
+    if (S.cur === "weather") { if (newer.some(Boolean)) renderWeatherTab(); renderUpdated(); }        // all again: with one scale for all graphs
     mapProgram().catch(() => {});                           // the weather is shown: get ready for the next tab
     return;
   }
   $("#list").innerHTML = '<p class="muted" style="padding:10px">Loading…</p>';
   // the status, the map program and the map file at the same time; the list is shown first
-  const lib = mapProgram(), file = mapFile(key), live = refresh || !S.live[key]?.items ? loadLive(key, refresh) : null;
+  const lib = mapProgram(), file = mapFile(key), live = needFile(key, refresh) ? loadLive(key, refresh) : null;
   file.catch(() => {}); lib.catch(() => {});                // a failure is reported below
   let bad = "";
-  try { await live; } catch (e) { bad = e.message; }
-  if (S.cur !== key) return;
   const status = () => { renderStats(key); renderWxLine(key); renderUpdated(); renderList(); };
-  status();
+  if (live) {
+    S.asking++;
+    if (S.live[key]?.items) status();                       // the saved copy, until the file is here
+    try { await live; } catch (e) { bad = S.live[key]?.items ? "" : e.message; }
+    S.asking--;
+  }
+  if (S.cur !== key) return;
   const newer = freshen(key, refresh).then((x) => { if (S.cur === key) { if (x) status(); else renderUpdated(); } return x; });
+  status();
   try {
     M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); },
       avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)") });
@@ -696,12 +753,19 @@ async function show(key, refresh = false) {
   renderList();
   if (ME.watch != null) { ME.first = ME.follow; updateMe(); }
   if (await newer && S.cur === key) { M3?.setItems(items()); renderList(); updateMe(); }
+  freshenOthers();
 }
 
 async function refresh() {
   if (S.busy) return;
   S.busy = true; renderRefresh();
-  try { await show(S.cur, true); } finally { S.busy = false; renderRefresh(); }
+  const key = S.cur;
+  try {
+    if (SERVER || key === "weather" || S.bad || !S.live[key]?.items) return await show(key, true);
+    const x = await freshen(key, true);                      // a resort: only the numbers change; the chosen run, the search and the map stay
+    if (x && S.cur === key) { renderStats(key); renderWxLine(key); M3?.setItems(items()); renderList(); updateMe(); }
+    freshenOthers();
+  } finally { S.busy = false; S.part = ""; renderUpdated(); }
 }
 
 async function start() {
@@ -714,9 +778,13 @@ async function start() {
   renderPass(); renderMore();
   $("#pass").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) switchPass(b.dataset.p); });
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); });
-  document.addEventListener("click", (e) => { if (e.target.closest(".rf")) refresh(); 
+  document.addEventListener("click", (e) => {                // weather details: the next tap anywhere closes them; with a mouse the ×
+    if (S.hour && !e.hour && !e.target.closest(".det a, .rf, #more, #menu") && (S.hour.touch || e.target.closest(".det .x"))) openHour(null);
+  });
+  document.addEventListener("click", (e) => { if (e.target.closest(".rf")) refresh();
     const b = e.target.closest("#more, #menu button"), open = !$("#menu").hidden;       // the menu closes after any tap
     if (b?.id === "more" && !open) { openMenu(true); return; }
+    if (b?.className === "unit") return switchUnit();
     openMenu(false);
     if (b && b.className === "add") addToHome(); else if (b && !(b.id === "more" && open)) share(); });
   $("#info").addEventListener("click", (e) => { if (e.target.closest(".x")) select(null); });
@@ -757,8 +825,10 @@ async function start() {
   const last = localStorage.getItem("skiprep.cur");
   let resizeT = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.cur === "weather") renderWeatherTab(); }, 150); });
+  // what this device saved last time is on the screen at once; newer data follow
+  if (!SERVER) await Promise.all(Object.keys(S.resorts).map(async (k) => { const d = await savedLive(k); if (d?.items) { d.wx_fetched ||= d.fetched; S.live[k] = d; } }));
   await show(Object.hasOwn(S.resorts, go ?? "") ? go : !read(asked).length && last && mine().includes(last) ? last : "weather");       // the link first, then the last page
-  for (const k of Object.keys(S.resorts)) if (!S.live[k]?.items) loadLive(k).then(renderTabs).catch(() => {});       // lifts under the other names
+  for (const k of Object.keys(S.resorts)) if (needFile(k)) loadLive(k).then(renderTabs).catch(() => {});       // snow under the other names
   initOffline();                                            // after the first view, so that saving does not slow it
 }
 start();

@@ -140,7 +140,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   setPaper(); DARK.addEventListener("change", () => { setPaper(); S.dirty = true; });
   const DEPTH_U = { look: { value: new THREE.Vector3(0, -1, 0) }, dr: { value: new THREE.Vector2(0, 1) } };  // shared by terrain and trees
   const JUMP = 1.2;
-  let depthRT = null, terrainMesh = null, treeMesh = null, coverMap = null, glowMat = null;
+  let depthRT = null, liftMats = [], terrainMesh = null, treeMesh = null, coverMap = null, glowMat = null;
 
   /* ---------------- data ---------------- */
   const wy = (h) => (h - M.hmin) * EXAG;                    // world up from a height in metres
@@ -356,9 +356,10 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     const areaClosed = dashed(0x8d97a3, 2);
     const areaEdge = dashed(0xffffff, 5);              // white edge under the dashes: they stay visible on dark trees
     const MAT = {
-      case: lineMat(0xffffff, 7, 1), caseClosed: lineMat(0xffffff, 3, 0.45),
+      liftCase: lineMat(0xffffff, 7, 1), case: lineMat(0xffffff, 7, 1), caseClosed: lineMat(0xffffff, 3, 0.45),
       closed: lineMat(0xa9b2bd, 1.5), lift: lineMat(0xe03131, 3), liftClosed: lineMat(0xa9b2bd, 1.6), park: lineMat(0xf2780c, 3.8),
     };
+    liftMats = [[MAT.lift, 3], [MAT.liftCase, 7]];     // thinner when zoomed out, see updateCamera()
     glowMat = lineMat(0xffd43b, 11, 0.6);
     const byDiff = {};
     for (const [d, c] of Object.entries(COLOR)) byDiff[d] = lineMat(c, 3.8);
@@ -370,7 +371,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       const lift = f.kind === "lift";
       const line = lift ? (f.open ? MAT.lift : MAT.liftClosed)
                         : !f.open ? MAT.closed : f.park ? MAT.park : byDiff[f.difficulty] || MAT.closed;
-      f.mats = [[f.open ? MAT.case : MAT.caseClosed, ro], [line, ro + 1]];
+      f.mats = [[f.open ? (lift ? MAT.liftCase : MAT.case) : MAT.caseClosed, ro], [line, ro + 1]];
       drawLine(f, null);
       ro += 2;
     }
@@ -476,6 +477,9 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     DEPTH_U.dr.value.set(dc - half, dc + half * 2.2);
     EDGE_U.span.value = camera.far - camera.near;
     EDGE_U.jump.value = JUMP * V.mpp;                   // metres of depth bend, scaled with zoom
+    // open lifts: full width from 3 metres a pixel (close), down to 60% of it at 9 (the whole resort on a phone)
+    const thin = 1 - 0.4 * Math.min(1, Math.max(0, (V.mpp - 3) / 6));
+    for (const [m, width] of liftMats) m.linewidth = width * thin;
     const near = V.mpp < 2.6;                           // zoomed out: flat forest colour only (trees would be noise)
     if (near && !treeMesh) scene.add(treeMesh = trees(coverMap));              // made when first needed
     if (treeMesh) { treeMesh.visible = near; treeMesh.material.uniforms.right.value.set(cb, 0, sb); }

@@ -32,7 +32,7 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
 - **Side bar** weather: one line (now, wind, snow next 7 days) and a button to the Weather tab.
 - **Updated 9:20 PM** button (on the Weather tab and in the corner of the map; or key `R`) fetches new data now. Otherwise data are cached for 10 minutes.
 
-- **⋮** (top right): menu with Share, Add to Home Screen (phones, until it is added) and the version, for example "1.30 · Dec 16, 2026, 1:52 AM"
+- **⋮** (top right): menu with Share, Add to Home Screen (phones, until it is added), Temperature in °F or °C (kept on the device; snow stays in inches) and the version, for example "1.30 · Dec 16, 2026, 1:52 AM"
   (time of the change, in Colorado).
   The second number counts the commits, `build_site.py` writes it by itself; the 1 is changed by hand (`number()`) for a big step.
 - **⋮ › Share**: on a phone it opens the share menu (Copy, WhatsApp, WeChat, ...), elsewhere it copies
@@ -215,6 +215,12 @@ Notes:
   the inner part of its own area. The place that covers the fewest lines wins (open lines count more), and a name keeps
   its place until another one is clearly better. No names under the buttons over the map.
 - Phone header: one row of places that slides sideways; under each name its new snow of the past 24 h, or "closed".
+- Open lifts are drawn thinner when zoomed out (60% at 9 metres a pixel, the whole resort on a phone), full width from 3.
+- Refresh: the resorts on the screen are asked first, each one is drawn when its answer arrives, and the button counts them.
+  On a map only the numbers change; the map, the search and the chosen run stay. The other resorts follow without a sign.
+  When the page opens, the copy saved on the device is shown at once, then newer data.
+- A tap on a weather graph opens the numbers of that hour under the graph; the next tap anywhere closes them. With a mouse:
+  point to read an hour, click for the forecast text.
 - Phone list: a sheet over the map. Its low part (grip, lifts and runs open, new snow, base) is always visible; pull it up to half or
   full height, push it down, or tap the grip. Only at full height the list scrolls. The map does not move while the sheet does.
 - Parking lots: grey with a dark edge and white rows of cars; a blue "P" sign with the OSM name when zoomed in.
