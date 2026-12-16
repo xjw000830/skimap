@@ -122,6 +122,7 @@ function renderStats(key) {
     <div><b>${snow(sm.base_depth_in)}</b><span>base</span></div></div>` +
     (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = ${epic ? "planned for the next ski day" : "runs today"}.</div>` : "") +
     (epic ? `<div class="muted" style="font-size:12px;margin:4px 0 0">No snow numbers here. Status from the public project <a href="https://github.com/jacobschulman/ski-run-scraper" target="_blank" rel="noopener">Ski Run Scraper</a>, every 15 minutes.</div>` : "") +
+    (key === "aspen" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Aspen Mountain, Highlands and Buttermilk. Snow = the highest number of the three.</div>` : "") +
     (key === "loveland" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Loveland's report does not show short stops (wind, repairs) during the day.</div>` : "");
 }
 

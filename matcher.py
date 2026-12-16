@@ -73,6 +73,7 @@ def variants(name):
 def match(resort, status_items, osm_feats):
     """Return {status_index: [osm_index, ...]}."""
     alias = ALIASES.get(resort, {})
+    names_of = lambda s: alias.get(f"{s['kind']}: {s['name']}", alias.get(s["name"], [s["name"]]))     # "lift: Magic Carpet" when a run has the same name
     by_key = {}
     for j, f in enumerate(osm_feats):
         if f["name"]:
@@ -90,7 +91,7 @@ def match(resort, status_items, osm_feats):
     res = {}
     for i, s in enumerate(status_items):
         kind = s["kind"]
-        names = alias.get(s["name"], [s["name"]])
+        names = names_of(s)
         if isinstance(names, str):
             names = [names]
         if names == []:  # alias says: not on the map
@@ -144,7 +145,7 @@ def match(resort, status_items, osm_feats):
     for j, its in claims.items():
         if len(its) < 2:
             continue
-        own = [i for i in its if full(osm_feats[j]["name"]) in {full(n) for n in alias.get(status_items[i]["name"], [status_items[i]["name"]])}
+        own = [i for i in its if full(osm_feats[j]["name"]) in {full(n) for n in names_of(status_items[i])}
                | {full(status_items[i]["name"])}]
         if own:
             for i in its:
@@ -161,7 +162,7 @@ def match(resort, status_items, osm_feats):
     used = {j for js in res.values() for j in js}
     base_items = {}
     for i, s in enumerate(status_items):
-        names = alias.get(s["name"], [s["name"]])
+        names = names_of(s)
         if names == []:
             continue
         base_items.setdefault((s["kind"], strip_pos(pos_first(key(s["name"])))), set()).add(i)

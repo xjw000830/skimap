@@ -379,5 +379,135 @@
    "Basin": null,
    "Valley": null
   }
+ },
+ "snowmass": {
+  "peaks": [
+   {
+    "name": "Sam's Knob",
+    "lat": 39.1874325,
+    "lon": -106.9728817,
+    "ele": 3237
+   },
+   {
+    "name": "Burnt Mountain",
+    "lat": 39.1709907,
+    "lon": -106.9230318,
+    "ele": 3391
+   }
+  ],
+  "bases": [
+   {
+    "name": "Snowmass Base Village",
+    "sub": "Village",
+    "lift": "Elk Camp Gondola"
+   },
+   {
+    "name": "Two Creeks",
+    "sub": "Base area",
+    "lift": "Two Creeks"
+   }
+  ],
+  "areas": {
+   "Alpine Springs": null,
+   "Coney Express": null,
+   "Two Creeks": null,
+   "Pipes/Parks": null,
+   "Sam's Knob": null,
+   "Cirque": "The Cirque"
+  }
+ },
+ "aspen": {
+  "peaks": [
+   {
+    "name": "Aspen Mountain",
+    "lat": 39.1518726,
+    "lon": -106.8201769,
+    "ele": 3417
+   },
+   {
+    "name": "Highland Peak",
+    "lat": 39.1290563,
+    "lon": -106.8770592,
+    "ele": 3757
+   },
+   {
+    "name": "Loge Peak",
+    "lat": 39.1424264,
+    "lon": -106.8736079,
+    "ele": 3515
+   }
+  ],
+  "bases": [
+   {
+    "name": "Aspen",
+    "sub": "Town",
+    "lift": "Silver Queen Gondola"
+   },
+   {
+    "name": "Aspen Highlands",
+    "sub": "Village",
+    "lift": "Exhibition"
+   },
+   {
+    "name": "Buttermilk",
+    "sub": "Base area",
+    "lift": "Summit Express"
+   },
+   {
+    "name": "Tiehack",
+    "sub": "Base area",
+    "lift": "Tiehack Express"
+   },
+   {
+    "name": "West Buttermilk",
+    "sub": "Base area",
+    "lift": "West Buttermilk Express"
+   }
+  ],
+  "areas": {
+   "Aspen Mountain: Ajax Express": null,
+   "Aspen Mountain: F.I.S.": null,
+   "Aspen Mountain: Gated Areas": null,
+   "Aspen Mountain: Hero's": null,
+   "Aspen Mountain: Lower Mountain": null,
+   "Aspen Mountain: Silver Queen": null,
+   "Aspen Mountain: Ruthie's": null,
+   "Aspen Mountain: Shadow Mountain": "Shadow Mountain",
+   "Highlands: Lower Mountain": null,
+   "Highlands: Mid Mountain": null,
+   "Highlands: Upper Mountain": null,
+   "Highlands: Thunderbowl": null,
+   "Highlands: Highland Bowl": "Highland Bowl",
+   "Highlands: Olympic Side": "Olympic Side",
+   "Highlands: Steeplechase": "Steeplechase",
+   "Highlands: Temerity": "Temerity",
+   "Buttermilk: Main": null,
+   "Buttermilk: Pipes/Parks": null,
+   "Buttermilk: Tiehack": null,
+   "Buttermilk: West Buttermilk": null
+  }
+ },
+ "crestedbutte": {
+  "peaks": [
+   {
+    "name": "Crested Butte",
+    "lat": 38.883325,
+    "lon": -106.943655,
+    "ele": 3704
+   }
+  ],
+  "bases": [
+   {
+    "name": "Mt. Crested Butte",
+    "sub": "Base area",
+    "lift": "Silver Queen Express"
+   }
+  ],
+  "areas": {
+   "Front Side": null,
+   "Back Side": "Paradise",
+   "Learning Area": null,
+   "High Lift": null
+  }
  }
 }

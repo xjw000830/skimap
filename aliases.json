@@ -1,5 +1,5 @@
 {
- "_comment": "Resort status name -> OpenStreetMap name(s). Use [] when the item is not on the map.",
+ "_comment": "Resort status name -> OpenStreetMap name(s). Use [] when the item is not on the map. \"lift: X\" or \"run: X\" when a lift and a run share a name.",
  "eldora": {
   "4 O'Clock": "Four O'Clock Trail"
  },
@@ -155,5 +155,71 @@
   "No. Turtle Creek": "North Turtle Creek",
   "North Star Bowl": "North Star",
   "Wild Child Chutes": "Wild Child"
+ },
+ "snowmass": {
+  "Sky Cab Gondola": "Sky Cab",
+  "Meadows Carpet": [],
+  "run: Sheer Bliss": [
+   "Sheer Bliss",
+   "Shear Bliss"
+  ],
+  "Hanging Vly Glades": "Hanging Valley Glades",
+  "Hanging Vly Headwall": [
+   "way/1451781831"
+  ],
+  "West 1 & 2": [
+   "West I",
+   "West II"
+  ]
+ },
+ "aspen": {
+  "Silver Queen Gondola": "Silver Queen",
+  "lift: Magic Carpet": "Ski School Magic Carpet",
+  "One And Two Leaf": [
+   "1 & 2 Leaf",
+   "1 & 2 Leaf Bottom Half"
+  ],
+  "E=MSKI2 Glade": [
+   "way/1443980867"
+  ],
+  "Gentleman's Ridge": "Gent's Ridge",
+  "Buckhorn Cutoff": [
+   "way/423507039"
+  ],
+  "West 5th Avenue": "West 5th Ave",
+  "G-Zero": "G-0",
+  "No Name Bowl": [
+   "way/1466107548"
+  ],
+  "Ace's & 8\"s": "Aces & Eights",
+  "Midway Avenue": "Midway Ave",
+  "Alex's Alley (formerly Jacob's ladder)": "Jacob's Ladder",
+  "Timberdoodle Glad": "Timber Doodle Glade",
+  "Sunrise/Sunset": [
+   "Sunrise/Sunset",
+   "Sunrise"
+  ],
+  "Powerline": [
+   "Powerline I",
+   "Powerline II"
+  ],
+  "Pussyfoot Flats": "Pussyfoot",
+  "Pussyfoot Steeps": "Pussyfoot"
+ },
+ "crestedbutte": {
+  "High Lift T-Bar": "The High Lift",
+  "North Face Lift T-Bar": "North Face Lift",
+  "Spruce Carpet": "Spruce Conveyor",
+  "Grounds": "Coffey Grounds",
+  "Fredo's North Face Cliffs": [
+   "Fredo's",
+   "North Face Cliffs"
+  ],
+  "Banana High Entrance": "Upper Banana Entrance",
+  "Little Lizzy": "Little Lizzie",
+  "Lower Canaan": [
+   "Lower Canaan",
+   "Lower Canaan / Family Cross"
+  ]
  }
 }

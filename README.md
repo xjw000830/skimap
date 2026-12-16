@@ -2,12 +2,12 @@
 
 **https://whereweskiing.com/** (see "Public page")
 
-A web page for the 10 Colorado resorts that people from Denver and Boulder use most:
+A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mountains are 16 km apart):
 
 | Pass | Resorts |
 |---|---|
-| Ikon | Eldora, Winter Park, Copper, A-Basin, Steamboat |
-| Epic | Vail, Beaver Creek, Breckenridge, Keystone |
+| Ikon | Eldora, Winter Park, Copper, A-Basin, Steamboat, Snowmass, Aspen (Aspen Mountain, Highlands, Buttermilk) |
+| Epic | Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte |
 | Other | Loveland |
 
 - **My pass** (All, Ikon, Epic, Other, at the top): shows only the resorts of that pass, in the tabs and on the Weather
@@ -42,7 +42,7 @@ Then open http://localhost:8765. Only Python 3 is needed (no extra packages). Th
 
 https://whereweskiing.com/ runs at Cloudflare. `wrangler.jsonc` and `worker.js` run the page at Cloudflare: it serves the files that `build_site.py` makes, and the small
 server `worker.js` gives the newest status and weather of a resort in one small answer (`now/<resort>`, kept for 2 minutes).
-It also passes on the data of Eldora, Copper and Loveland (`relay/eldora`, `relay/copper`, `relay/loveland`), which
+It also passes on the data of Eldora, Copper, Loveland, Snowmass and Aspen (`relay/<resort>`), which
 do not answer other web pages. The page asks for newer data itself when it is opened, so no timer is needed.
 Settings at Cloudflare (Workers Builds, connected to this repository): build command `python3 build_site.py`, deploy command
 `npx wrangler deploy`. Every push to `main` builds and publishes again.
@@ -54,7 +54,7 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 ## On a phone
 
 - Put it on the home screen: in Safari, Share › Add to Home Screen, and open it once from there with signal. It then
-  saves itself and all maps (about 5 MB); "✓ Saved on this device" under the run list says it is ready. The home-screen
+  saves itself and all maps (about 7 MB); "✓ Saved on this device" under the run list says it is ready. The home-screen
   app and Safari keep separate copies; Safari may delete its copy after 7 days without a visit.
 - One finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). Tap a run for its status.
 - Arrow button: blue dot = you, light circle = accuracy, small pointer = the direction you face (iPhone compass, else
@@ -73,7 +73,8 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 |---|---|
 | Lift/run status, Winter Park, Steamboat, A-Basin | `mtnpowder.com/feed?resortId=…` (the resorts' own report feed) |
 | Lift/run status, Eldora, Copper | `api.eldora.com` / `api.coppercolorado.com` (`/api/v1/dor/drupal/lifts`, `/trails`, `/snow-reports`) |
-| Lift/run status, Vail, Beaver Creek, Breckenridge, Keystone | the public project [Ski Run Scraper](https://github.com/jacobschulman/ski-run-scraper) by Jacob Schulman (`data/<resort>/terrain/latest.json`, every 15 minutes) |
+| Lift/run status, Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte | the public project [Ski Run Scraper](https://github.com/jacobschulman/ski-run-scraper) by Jacob Schulman (`data/<resort>/terrain/latest.json`, every 15 minutes) |
+| Lift/run status, Snowmass, Aspen | `aspensnowmass.com/AspenSnowmass/{LiftStatus,GroomingReport,SnowReport}/Feed?mountain=…` (the feeds behind the resort's own report pages) |
 | Lift/run status, Loveland | the public report page `skiloveland.com/trail-lift-report/` (read from its tables) |
 | Run/lift shapes, buildings, roads | OpenStreetMap via Overpass API, saved in `data/osm_*.json`, `data/base_*.json` |
 | Forest | Eldora, Winter Park, Copper: OpenStreetMap; all others: ESA WorldCover 2021 (satellite, 10 m) |
@@ -111,7 +112,7 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 
 ## Notes
 
-- 1762 of the 1856 runs and lifts on the resorts' lists are on the maps. The rest (mostly learning carpets and small
+- 2350 of the 2515 runs and lifts on the resorts' lists are on the maps. The rest (mostly learning carpets and small
   park features) show a "not on map" tag in the list.
 - Weather is for one weather.gov grid point per resort (about 2.5 km cell). Its elevation is shown on the page.
 
@@ -131,7 +132,7 @@ Add a resort:
    (elevation), `python3 tools/fetch_base.py <resort>` (boundary, buildings, parking lots, roads). When OpenStreetMap
    has little forest there: `python3 tools/fetch_cover.py <resort>` (tree cover from satellite).
 3. Optional, when OpenStreetMap differs from the resort's map:
-   - `data/edits.json`: OSM pieces to drop, to show without status, or to draw as a zone;
+   - `data/edits.json`: OSM pieces to drop, to rename, to show without status, or to draw as a zone;
    - `data/trace_spec.json` + `python3 tools/trace_runs.py <resort>`: runs that OSM lacks, placed from the
      painted map ("along a lift", "between two runs", "down the fall line", "around learning lifts").
 4. `python3 tools/gen_3d.py <resort>` builds `web/gen/<resort>.bin`. It first applies the edits and cuts Upper/Lower
@@ -154,8 +155,8 @@ Notes:
   Upper and Middle Columbine; Steamboat's Bonanza and Easy Rider carpets.
 - Live data on the public page: the files api/live/*.json are only as new as the last build. web/direct.js gets newer data in
   two ways: first from our own server (`now/<resort>` in worker.js, which runs the same direct.js), and when that fails from the
-  sources themselves: weather.gov, mtnpowder.com, the Ski Run Scraper project, and `relay/<resort>` for Eldora, Copper and
-  Loveland, whose servers do not answer other web pages. When all fail, the page shows its last data and their age.
+  sources themselves: weather.gov, mtnpowder.com, the Ski Run Scraper project, and `relay/<resort>` for Eldora, Copper,
+  Loveland, Snowmass and Aspen, whose servers do not answer other web pages. When all fail, the page shows its last data and their age.
   direct.js repeats rules of sources.py; check both with
   `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site` (and once more with `now` at the end).
 - Light on phones: the ground has a point every 12 m and the forest one every 3 m (finer steps could not be seen), and only the
@@ -171,7 +172,10 @@ Notes:
   on the next ski day; outside its hours it counts as open, with a note. Breckenridge's boundary gates are left out.
 - Loveland: its report does not show short stops during the day, and it has no base depth. A run below two lifts counts as
   open when one of the two tables says so.
-- The painted trail maps of Vail, Beaver Creek, Breckenridge, Keystone and Loveland were not compared with these maps.
+- Aspen Snowmass: the Aspen tab joins the reports of three mountains; its snow numbers are the highest of the three. At night
+  Highlands writes "Closed" for every lift. Then a lift counts as open when its area has open runs, but only when that gives the
+  same count as the report's own number of open lifts; else the word of the feed stays.
+- The painted trail maps of Snowmass, Aspen, Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte and Loveland were not compared with these maps.
 - Labels: each label belongs to a ground point and keeps its size. While the map moves, every label follows its point
   and turns with its run in each frame (no stretching). The places are checked a few times a second during the move: a
   label that still fits stays; only labels that no longer fit fade out, and new ones fade in.

@@ -49,5 +49,20 @@
     ]
    }
   }
+ },
+ "crestedbutte": {
+  "show": [
+   "way/546370919",
+   "way/549384209"
+  ]
+ },
+ "aspen": {
+  "name": {
+   "way/1080644837": "Grand Prix",
+   "way/99957858": "Klaus' Way",
+   "way/1049084957": "Oly Bowl Catwalk",
+   "way/1049084953": "Aerobie",
+   "way/772755586": "Sepperator"
+  }
  }
 }

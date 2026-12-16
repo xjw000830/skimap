@@ -34,6 +34,16 @@ RESORTS = {
         "bbox": (40.425, -106.810, 40.487, -106.730),
         "wx": (40.453, -106.770), "bearing": 100,
     },
+    "snowmass": {
+        "name": "Snowmass", "pass": "ikon", "feed": ("aspen", {"Snowmass": None}),
+        "bbox": (39.153, -106.992, 39.219, -106.909),
+        "wx": (39.172, -106.966), "bearing": 190,
+    },
+    "aspen": {                          # three mountains close together; Snowmass is 5 km further west
+        "name": "Aspen", "pass": "ikon", "feed": ("aspen", {"AspenMountain": "Aspen Mountain", "AspenHighlands": "Highlands", "Buttermilk": "Buttermilk"}),
+        "bbox": (39.125, -106.892, 39.2115, -106.801),
+        "wx": (39.153, -106.821), "bearing": 195,
+    },
     "vail": {
         "name": "Vail", "pass": "epic", "feed": ("epic", "vail"),
         "bbox": (39.555, -106.404, 39.646, -106.290),
@@ -53,6 +63,11 @@ RESORTS = {
         "name": "Keystone", "pass": "epic", "feed": ("epic", "keystone"),
         "bbox": (39.535, -105.966, 39.609, -105.901),
         "wx": (39.5797, -105.9415), "bearing": 180,
+    },
+    "crestedbutte": {
+        "name": "Crested Butte", "pass": "epic", "feed": ("epic", "crestedbutte"),
+        "bbox": (38.873, -106.974, 38.9195, -106.913),
+        "wx": (38.888, -106.942), "bearing": 150,
     },
     "loveland": {
         "name": "Loveland", "pass": "other", "feed": ("loveland", "https://skiloveland.com/trail-lift-report/"),

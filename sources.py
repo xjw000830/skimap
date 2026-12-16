@@ -144,7 +144,7 @@ EPIC_DIFF = {"Green": "green", "Blue": "blue", "Black": "black", "DoubleBlack": 
 
 
 def epic(name):
-    """Vail, Beaver Creek, Breckenridge, Keystone. Their own pages do not answer programs; the public project "Ski Run
+    """Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte. Their own pages do not answer programs; the public project "Ski Run
     Scraper" saves their list of lifts and runs every 15 minutes. It has no snow numbers."""
     d = get_json(EPIC.format(name))
     now, out = datetime.now(ZoneInfo("America/Denver")).strftime("%H:%M"), []
@@ -199,9 +199,49 @@ def loveland(page):
     return lifts + list(runs.values()), {"new_24h_in": _num(text(snow.group(1)).rstrip('"”″')) if snow else None, "base_depth_in": None}
 
 
+ASPEN = "https://www.aspensnowmass.com/AspenSnowmass/{}/Feed?mountain={}"
+
+
+def aspen(mountains):
+    """The open feeds behind Aspen Snowmass's own report pages, per mountain: lifts, runs, snow. mountains = {name in the
+    feed: name before the area names, or None}. "X (Lower)" becomes "Lower X", as OpenStreetMap writes it."""
+    now, lifts, runs, snow = datetime.now(ZoneInfo("America/Denver")).strftime("%H:%M"), [], {}, []
+    for m, label in mountains.items():
+        ls = get_json(ASPEN.format("LiftStatus", m) + "&areas=&isSummer=False")["liftStatuses"]
+        areas = get_json(ASPEN.format("GroomingReport", m))["areas"]
+        rep = get_json(ASPEN.format("SnowReport", m))
+        full = lambda a: f"{label}: {a}" if label else a
+        for a in areas:
+            if a["name"] == "Uphill Routes":
+                continue
+            for t in a["trails"]:
+                name, d = re.sub(r"^(.*?)\s*\((Lower|Middle|Upper|West|East)\)$", r"\2 \1", t["name"].strip()), t["difficulty"].replace("-", " ")
+                r = runs.setdefault((full(a["name"]), name), {"name": name, "kind": "run", "status": "closed", "area": full(a["name"]),
+                                    "difficulty": norm_diff(d), "ex": d == "extreme", "groomed": False})
+                if t["isOpen"]:                          # a few names are listed twice
+                    r.update(status="open", groomed=r["groomed"] or bool(t["isGroomed"]))
+        mine = []
+        for l in ls:
+            h = re.fullmatch(r"(\d+):(\d\d) ([AP])M - (\d+):(\d\d) ([AP])M", l["hoursOfOperation"] or "")
+            t = [f"{int(h[i]) % 12 + 12 * (h[i + 2] == 'P'):02d}:{h[i + 1]}" for i in (1, 4)] if h else ["09:00", "16:00"]
+            mine.append({"name": l["liftName"].strip(), "kind": "lift", "status": norm_status(l["status"]), "area": full(l["area"]), "type": None,
+                         "difficulty": None, "hours": " – ".join(t) if h else None, "off": not t[0] <= now < t[1]})
+        # After 4 pm Highlands writes "Closed" for every lift; the others leave the status of the day. Then a lift counts as
+        # open (ran today) when its area has open runs, if this gives as many lifts as the resort's own report counts.
+        if all(l["status"] == "closed" and l["off"] for l in mine):
+            ran = [l for l in mine if any(r["status"] == "open" for (a, _), r in runs.items() if a == l["area"])]
+            if len(ran) == rep["lifts"]["openCount"]:
+                for l in ran:
+                    l["status"] = "open"
+        lifts += [{**{k: v for k, v in l.items() if k != "off"}, **({"night": True} if l["off"] and l["status"] == "open" else {})} for l in mine]
+        snow.append([_num((rep.get(k) or {}).get("inches")) for k in ("snow24Hours", "snowBase")])
+    most = lambda i: max((s[i] for s in snow if s[i] is not None), default=None)      # of several mountains: the highest number
+    return lifts + list(runs.values()), {"night": any(x.get("night") for x in lifts), "new_24h_in": most(0), "base_depth_in": most(1)}
+
+
 def resort_status(cfg):
     kind, arg = cfg["feed"]
-    return {"mtnpowder": mtnpowder, "powdr": powdr, "epic": epic, "loveland": loveland}[kind](arg)
+    return {"mtnpowder": mtnpowder, "powdr": powdr, "epic": epic, "loveland": loveland, "aspen": aspen}[kind](arg)
 
 
 # ---------- weather.gov ----------

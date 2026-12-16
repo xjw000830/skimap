@@ -181,6 +181,7 @@ def main(key, g=None):
     drop = set(ed.get("drop", []))
     geo = [f for f in geo if f["osm"] not in drop]
     for f in geo:
+        f["name"] = ed.get("name", {}).get(f["osm"], f["name"])          # a spelling mistake or an old name in OSM
         if f["osm"] in ed.get("show", []):
             f["show"] = True                     # on the resort map, but not on its status list: drawn grey
         w = ed.get("zone", {}).get(f["osm"])

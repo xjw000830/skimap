@@ -2,10 +2,10 @@
  *   1. our small server (worker.js) at now/<resort>: it asks the sources with this same program and keeps the answer for 2 minutes
  *   2. when that fails: the browser asks the sources itself, as follows.
  *   weather: weather.gov, all resorts          lifts and runs: mtnpowder.com (Winter Park, A-Basin, Steamboat) and the
- *   public project "Ski Run Scraper" (Vail, Beaver Creek, Breckenridge, Keystone)
+ *   public project "Ski Run Scraper" (Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte)
  *   (&t = number of this 5 minutes: the feed's network keeps copies, and a copy first asked for by a program has no
  *   permission for web pages; with an own address the copy is made for us; worker.js has another one, "s...")
- * The servers of Eldora, Copper and Loveland do not answer other web pages. Where the small server worker.js runs (Cloudflare), it
+ * The servers of Eldora, Copper, Aspen Snowmass and Loveland do not answer other web pages. Where the small server worker.js runs (Cloudflare), it
  * passes their data on at relay/<resort>; elsewhere their status comes only from api/live.
  * The same rules as in sources.py: a change there must be made here too (tools/check_direct.mjs compares the two).
  * newest(d) gives a copy of the answer d (api/live/<resort>.json) with newer parts. A part that fails stays as it was. */
@@ -76,6 +76,31 @@ const Direct = (() => {
     const snow = /<table id="tablepress-1".*?<tbody[^>]*>.*?<td[^>]*>.*?<\/td>\s*<td[^>]*>(.*?)<\/td>/.exec(s);
     return { now, summary: { new_24h_in: snow ? num(text(snow[1]).replace(/["”″]+$/, "")) : null, base_depth_in: null } };
   }
+  function aspen({ mountains }) {                      // Aspen Snowmass: [{ label, lifts, runs, snow }], one for each mountain
+    const now = new Map(), clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Denver", hour: "2-digit", minute: "2-digit" }).format(new Date()), all = [];
+    for (const { label, lifts, runs, snow } of mountains) {
+      const full = (a) => (label ? `${label}: ${a}` : a), busy = new Set();       // busy: areas with open runs
+      for (const a of runs.areas) if (a.name !== "Uphill Routes") for (const t of a.trails) {
+        const id = key("run", full(a.name), t.name.trim().replace(/^(.*?)\s*\((Lower|Middle|Upper|West|East)\)$/, "$2 $1")), old = now.get(id);
+        if (!old) now.set(id, { status: "closed", groomed: false });
+        if (t.isOpen) { busy.add(a.name); now.set(id, { status: "open", groomed: !!(old?.groomed || t.isGroomed) }); }
+      }
+      const mine = lifts.liftStatuses.map((l) => {
+        const h = /^(\d+):(\d\d) ([AP])M - (\d+):(\d\d) ([AP])M$/.exec(l.hoursOfOperation || ""), at = (i) => `${String(h[i] % 12 + (h[i + 2] === "P" ? 12 : 0)).padStart(2, "0")}:${h[i + 1]}`;
+        const [t0, t1] = h ? [at(1), at(4)] : ["09:00", "16:00"];
+        return { id: key("lift", full(l.area), l.liftName), area: l.area, status: word(l.status), hours: h ? `${t0} – ${t1}` : null, off: !(t0 <= clock && clock < t1) };
+      });
+      if (mine.every((l) => l.status === "closed" && l.off)) {                    // Highlands at night, see sources.py
+        const ran = mine.filter((l) => busy.has(l.area));
+        if (ran.length === snow.lifts.openCount) for (const l of ran) l.status = "open";
+      }
+      for (const l of mine) now.set(l.id, { status: l.status, night: (l.off && l.status === "open") || undefined, hours: l.hours });
+      all.push(snow);
+    }
+    const most = (f) => all.map((s) => num(s[f]?.inches)).reduce((a, b) => (a == null || b > a ? b : a), null);
+    return { now, summary: { new_24h_in: most("snow24Hours"), base_depth_in: most("snowBase") } };
+  }
+  const READ = { loveland, snowmass: aspen, aspen };   // the others at relay/: powdr
   function applyStatus(d, { now, summary }) {          // new status for the lifts and runs that we know
     let known = 0;
     const items = d.items.map((it) => { const n = now.get(key(it.kind, it.area, it.name)); known += !!n; return n ? { ...it, ...n } : it; });
@@ -86,7 +111,7 @@ const Direct = (() => {
   const status = (d, get, ask) => (typeof d.feed === "number"
     ? get(`https://mtnpowder.com/feed?resortId=${d.feed}&t=${ask ? "" : "s"}${Math.floor(Date.now() / 3e5)}`).then(mtnpowder)
     : d.feed ? get(`https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/${d.feed}/terrain/latest.json`).then(epic)
-    : get(`relay/${d.key}`).then(d.key === "loveland" ? loveland : powdr, (e) => { if (/: 404$/.test(e.message)) relay = false; throw e; }));
+    : get(`relay/${d.key}`).then(READ[d.key] || powdr, (e) => { if (/: 404$/.test(e.message)) relay = false; throw e; }));
 
   /* ---------- weather ---------- */
   const HOUR = 36e5, hourOf = (iso) => Math.floor(Date.parse(iso) / HOUR) * HOUR;
