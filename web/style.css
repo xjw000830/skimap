@@ -271,7 +271,7 @@ main { flex: 1; min-height: 0; }
   .info { bottom: 54px; width: calc(100% - 20px); max-width: none; } .info .x { font-size: 24px; padding: 4px 8px; top: 0; right: 0; }
 
   #weather { padding: 10px; }
-  .wxhead h2 { display: none; } .swb { padding: 7px 11px; } .swb small { display: none; }
+  .wxhead h2 { flex-basis: 100%; } .swb { padding: 7px 11px; } .swb small { display: none; }
   /* #weather scrolls both ways, so the date row can stay at the top and the names at the left */
   #weather { overscroll-behavior: contain; } .wxhead { position: sticky; left: 0; width: calc(100vw - 20px); }
   .wxt { width: 860px; min-width: 0; } .wxr.hd { top: -10px; }

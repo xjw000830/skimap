@@ -1,4 +1,4 @@
-/* Ski Prep page: tabs, weather graphs, run list, my location. The map itself is web/map3d.js.
+/* Where We Skiing: tabs, weather graphs, run list, my location. The map itself is web/map3d.js.
  * Data: api/*.json, from server.py (on this computer) or build_site.py (public page); same paths, same content. */
 "use strict";
 
@@ -236,7 +236,7 @@ const wxOn = Object.assign({ snow: true, temp: true, wind: true, sky: true }, JS
 function renderWeatherTab() {
   const el = $("#weather"), at = [el.scrollLeft, el.scrollTop], keys = mine();
   const ws = keys.map((k) => S.live[k]?.weather).filter((w) => w?.hourly?.length);
-  if (!ws.length) { el.innerHTML = `<h2>Weather</h2><div class="muted">Loading…</div>`; return; }
+  if (!ws.length) { el.innerHTML = `<h2>Where We Skiing?</h2><div class="muted">Loading…</div>`; return; }
   const t0 = Math.min(...ws.map((w) => +new Date(w.hourly[0].t)));
   const t1 = Math.max(...ws.map((w) => +new Date(w.hourly.at(-1).t) + HR));
   // one scale for all resorts, so the rows can be compared
@@ -244,7 +244,7 @@ function renderWeatherTab() {
   const sc = { t0, t1, tlo: Math.min(...temps) - 4, thi: Math.max(...temps) + 2,
     gmax: Math.max(40, ...ws.flatMap((w) => w.hourly.map((h) => h.gust_mph || h.wind_mph || 0))),
     smax: Math.max(1, ...ws.flatMap((w) => blocks(w, t0).map((b) => b.in))) };
-  el.innerHTML = `<div class="wxhead"><h2>Weather</h2>
+  el.innerHTML = `<div class="wxhead"><h2>Where We Skiing?</h2>
       <div class="sws">${WX_PARTS.map(([p, n, u]) => `<button class="swb ${p}" data-p="${p}" aria-pressed="${wxOn[p]}"><i></i>${n} <small>${u}</small></button>`).join("")}</div>
       <span class="muted">Snow number = total for that whole 6-hour bar</span></div>
     <div class="wxt"><div class="wxr hd"><div class="plot"></div></div>

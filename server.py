@@ -1,4 +1,4 @@
-"""Ski prep page server.
+"""Where We Skiing: local page server.
 
     python3 server.py          then open http://localhost:8765
 
@@ -143,5 +143,5 @@ if __name__ == "__main__":
     load_disk_cache()
     PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    print(f"Ski prep page: http://localhost:{PORT}")
+    print(f"Where We Skiing: http://localhost:{PORT}")
     srv.serve_forever()
