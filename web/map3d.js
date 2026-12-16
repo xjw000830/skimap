@@ -133,7 +133,10 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   root.prepend(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera();
-  const EDGE_U = { tDepth: { value: null }, px: { value: new THREE.Vector2(1, 1) }, span: { value: 1 }, jump: { value: 50 } };
+  const EDGE_U = { tDepth: { value: null }, px: { value: new THREE.Vector2(1, 1) }, span: { value: 1 }, jump: { value: 50 }, paper: { value: new THREE.Vector3() } };
+  // the mountain fades into the page's background at its edges: #eef2f8 by day, #1a2433 in the night version
+  const DARK = matchMedia("(prefers-color-scheme: dark)"), setPaper = () => EDGE_U.paper.value.set(...(DARK.matches ? [0.102, 0.141, 0.2] : [0.933, 0.949, 0.973]));
+  setPaper(); DARK.addEventListener("change", () => { setPaper(); S.dirty = true; });
   const DEPTH_U = { look: { value: new THREE.Vector3(0, -1, 0) }, dr: { value: new THREE.Vector2(0, 1) } };  // shared by terrain and trees
   const JUMP = 1.2;
   let depthRT = null, terrainMesh = null, treeMesh = null, glowMat = null;
@@ -200,7 +203,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
                       vD = clamp((dot(position, look) - dr.x) / (dr.y - dr.x), 0.0, 1.0);   // 0 = nearest, 1 = farthest
                       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
-        uniform sampler2D cover; uniform vec3 L; uniform vec2 size; uniform vec3 look;
+        uniform sampler2D cover; uniform vec3 L; uniform vec3 paper; uniform vec2 size; uniform vec3 look;
         uniform sampler2D tDepth; uniform vec2 px; uniform float span; uniform float jump;
         float far_(vec2 o) { return texture2D(tDepth, (gl_FragCoord.xy + o) * px).r * span; }
         varying vec3 vN; varying float vH; varying vec2 vUv; varying float vD;
@@ -228,7 +231,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
           c = mix(c, vec3(0.80, 0.85, 0.92), 0.38 * smoothstep(0.15, 1.0, vD));                // haze far away
           c = mix(c, vec3(0.43, 0.55, 0.78), 0.07 * iso(vH, 40.0) + 0.12 * iso(vH, 200.0));    // faint blue contours
           vec2 e = min(vUv, 1.0 - vUv) * size;                                                    // soft fade at the edges
-          c = mix(vec3(0.933, 0.949, 0.973), c, smoothstep(0.0, 300.0, min(e.x, e.y)));
+          c = mix(paper, c, smoothstep(0.0, 300.0, min(e.x, e.y)));
           gl_FragColor = vec4(c, 1.0);
         }`,
     });
