@@ -25,8 +25,8 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
 - **Map** of each resort: drawn from data in 3D (see "The map" below). Open runs are colored by difficulty, closed runs
   and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll to
   zoom, Cmd + drag (or right-drag) to turn and tilt, Q / E to turn.
-- **Search** box (key `/`): type a run or lift name; press Enter or click a row to highlight it on the map.
-  `Esc` clears it. "Open now / All" filters the list.
+- **Search** box (key `/`): type a run or lift name; click a row to highlight it on the map. `×` or `Esc` clears it.
+  Enter takes the first result; on a phone (blue Search key) it only closes the keyboard. "Open / All" filters the list; a search looks at all.
 - **Right column**: the `›` handle on the map's right edge (or key `L`) hides it, so the map gets the full width;
   `‹ Runs & lifts` shows it again. The page remembers the choice. Key `/` also shows it.
 - **Side bar** weather: one line (now, wind, snow next 7 days) and a button to the Weather tab.
@@ -228,7 +228,7 @@ Notes:
   while the page stays still (anywhere else it scrolls), at the edge of the screen the graphs scroll on; the next tap anywhere closes it. With a mouse:
   point to read an hour, click for the forecast text.
 - Phone list: a sheet over the map. Its low part (grip, lifts and runs open, new snow, base) is always visible; pull it up to half or
-  full height, push it down, or tap the grip. At half and full height the list scrolls; the grip and the rows above the list move the sheet. The map does not move while the sheet does.
+  full height, push it down, or tap the grip. At half and full height the list scrolls; the grip and the rows above the list move the sheet. While you type a search, the sheet shows only the box and the results, above the keyboard. The map does not move while the sheet does.
 - Parking lots: grey with a dark edge and white rows of cars; a blue "P" sign with the OSM name when zoomed in.
 - Copper's Upper/Lower Enchanted Forest follow the painted map (one above the other between Hallelujah Ridge and
   Wheeler Creek), not OSM: the "region" placement in data/trace_spec.json.

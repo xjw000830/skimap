@@ -68,10 +68,8 @@
       <div class="card" id="stats"></div>
       <div class="card" id="wx"></div>
       <div class="card grow">
-        <input id="q" type="search" placeholder="Search a run or lift" autocomplete="off" spellcheck="false">
-        <div class="seg small" id="listSeg">
-          <button data-f="open">Open now</button><button data-f="all">All</button>
-        </div>
+        <div class="find"><input id="q" type="search" placeholder="Search a run or lift" autocomplete="off" spellcheck="false" enterkeyhint="search"><button id="qx" hidden title="Clear the search" aria-label="Clear the search">×</button>
+          <div class="seg" id="listSeg"><button data-f="open" title="Only what is open now">Open</button><button data-f="all" title="Open and closed">All</button></div></div>
         <div id="list"></div>
       </div>
       <div id="offline" class="muted" hidden>✓ Saved on this device: opens without signal</div>

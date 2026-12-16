@@ -722,15 +722,42 @@ function putSheet(at) {                                     // the places themse
   const p = $("#panel");
   p.hidden = false; p.dataset.at = at; p.classList.remove("drag"); p.style.transform = "";
   if (at === "low") $("#list").scrollTop = 0;
-  if (at !== "full") $("#q").blur();
+  if (at !== "full") { p.classList.remove("typing"); $("#q").blur(); }
   clearTimeout(fitT); if (at === "half" && $("#list").clientHeight > p.offsetHeight * .5) fitT = setTimeout(fitList, 330); else fitList();      // from the top: only after the glide, so no gap shows below
   $("#grip").setAttribute("aria-expanded", at !== "low");
 }
 /* At half the lower part of the sheet is below the screen. The list must end at the edge of the screen, else its last rows could not be reached */
 let fitT = 0;
 function fitList(half = $("#panel").dataset.at === "half") {
-  const p = $("#panel"); p.style.paddingBottom = half && sheet() ? `${p.offsetHeight * .46 - $("#offline").offsetHeight}px` : "";
+  const p = $("#panel"), v = window.visualViewport, typing = p.classList.contains("typing");
+  const below = !sheet() ? 0 : typing && v ? p.getBoundingClientRect().bottom - v.offsetTop - v.height : half ? p.offsetHeight * .46 - $("#offline").offsetHeight : 0;
+  p.style.paddingBottom = below > 0 ? `${below}px` : "";
 }
+/* Search on a phone. The keyboard covers the lower half of the screen, and an iPhone pushes the whole page up if the search box is under it.
+   So the sheet goes up before the keyboard comes, at once and without the numbers: the box and the results fill the place above the
+   keyboard (fitList). Without the keyboard the sheet goes back to where it was */
+let typedFrom = "half";
+function startTyping() {
+  const p = $("#panel"), q = $("#q");
+  if (sheet() && !p.classList.contains("typing")) {
+    typedFrom = p.dataset.at === "full" ? "full" : "half";
+    p.classList.add("typing"); putSheet("full"); p.offsetHeight;      // offsetHeight: take the new place now, before the focus
+  }
+  if (document.activeElement !== q) q.focus({ preventScroll: true });
+}
+function stopTyping() {                                     // a little later: a tap on a result must first reach its row
+  setTimeout(() => {
+    const p = $("#panel"); if (!p.classList.contains("typing") || document.activeElement === $("#q")) return;
+    p.classList.remove("typing"); putSheet(typedFrom);
+  }, 80);
+}
+function keyboardMoved() {
+  if (!$("#panel").classList.contains("typing")) return;
+  if (window.scrollY || window.visualViewport.offsetTop) window.scrollTo(0, 0);      // the iPhone pushed the page up after all
+  fitList();
+}
+function search(text) { S.q = text; $("#qx").hidden = !text; renderList(); $("#list").scrollTop = 0; }
+function clearSearch() { $("#q").value = ""; search(""); startTyping(); }
 function dragSheet() {                                      // the sheet follows the finger; let go: it glides to the nearest place, or on in the direction of a quick push
   const p = $("#panel"), list = $("#list"), places = () => {
     const h = p.offsetHeight, low = h - ($("#resort").getBoundingClientRect().bottom - $(".mapwrap").getBoundingClientRect().bottom) - 18;      // 18: see style.css
@@ -745,7 +772,7 @@ function dragSheet() {                                      // the sheet follows
     if (!d) return;
     const t = e.touches[0], dy = t.clientY - d.y;
     if (!d.on) {
-      const scrolls = p.dataset.at !== "low" && d.inList && (dy < 0 ? p.dataset.at === "full" || list.scrollHeight > list.clientHeight + 1 : list.scrollTop > 0);      // the finger moves the list, not the sheet
+      const scrolls = p.dataset.at !== "low" && d.inList && (dy < 0 ? list.scrollHeight > list.clientHeight + 1 : list.scrollTop > 0);      // the finger moves the list, not the sheet
       if (dy && !scrolls && e.cancelable) e.preventDefault();
       if (Math.hypot(dy, t.clientX - d.x) < 6) return;
       if (scrolls || Math.abs(t.clientX - d.x) > Math.abs(dy)) { d = null; return; }
@@ -758,7 +785,10 @@ function dragSheet() {                                      // the sheet follows
     if (d.inList) list.scrollTop = Math.max(0, -want);      // the sheet is at the top: the same finger goes on to scroll the list
     d.trail = [...d.trail.filter(([, s]) => e.timeStamp - s < 90), [t.clientY, e.timeStamp]];
   }, { passive: false });
-  const end = () => {
+  const end = (e) => {
+    const on = e.type === "touchend" && d && !d.on && e.target;      // a tap: the sheet must move before the box gets the focus
+    if (on && on === $("#qx")) { e.preventDefault(); clearSearch(); }
+    else if (on && on === $("#q") && document.activeElement !== on) { e.preventDefault(); startTyping(); }
     if (d?.on) {
       const [a, b] = [d.trail[0], d.trail.at(-1)], v = b[1] > a[1] ? (b[0] - a[0]) / (b[1] - a[1]) : 0;      // px per ms, + = down
       const to = d.now + Math.max(-1, Math.min(1, v)) * 220, at = Object.entries(d.at);
@@ -780,7 +810,7 @@ function showPanel(on) {
 }
 
 async function show(key, refresh = false) {
-  S.cur = key; S.sel = null; S.q = ""; S.bad = ""; $("#q").value = ""; showInfo(null);
+  S.cur = key; S.sel = null; S.q = ""; S.bad = ""; $("#q").value = ""; $("#qx").hidden = true; showInfo(null);
   localStorage.setItem("skiprep.cur", key); history.replaceState(null, "", address());
   renderTabs(); tabInView();
   const wx = key === "weather";
@@ -876,10 +906,12 @@ async function start() {
     renderList();
   });
   $("#listSeg").querySelector('[data-f="open"]').classList.add("on");
-  $("#q").addEventListener("input", (e) => { S.q = e.target.value; renderList(); });
+  $("#q").addEventListener("input", (e) => search(e.target.value));
+  $("#qx").onclick = clearSearch;
   $("#q").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { const r = document.querySelector("#list .row"); if (r) select([+r.dataset.i]); }
-    if (e.key === "Escape") { e.target.value = ""; S.q = ""; select(null); }
+    if (e.key === "Enter" && small()) e.target.blur();      // a phone: the keyboard goes away, the results stay
+    else if (e.key === "Enter") { const r = document.querySelector("#list .row"); if (r) select([+r.dataset.i]); }
+    if (e.key === "Escape") { e.target.value = ""; search(""); select(null); }
   });
   $("#list").addEventListener("click", (e) => { const r = e.target.closest(".row"); if (r) select([+r.dataset.i]); });
   document.addEventListener("keydown", (e) => {
@@ -896,7 +928,8 @@ async function start() {
   dragSheet();
   const firstPanel = () => showPanel(!small() && localStorage.getItem("skiprep.panel") !== "0");
   firstPanel(); SMALL.addEventListener("change", firstPanel); UPRIGHT.addEventListener("change", firstPanel);
-  $("#q").addEventListener("focus", () => { if (sheet()) putSheet("full"); });     // room for the keyboard
+  $("#q").addEventListener("focus", startTyping); $("#q").addEventListener("blur", stopTyping);
+  for (const e of ["resize", "scroll"]) window.visualViewport?.addEventListener(e, keyboardMoved);
   $("#me").hidden = !(navigator.geolocation && navigator.maxTouchPoints > 0);
   $("#me").onclick = tapMe;
   document.addEventListener("visibilitychange", () => {           // back to the page after a while: newer status
