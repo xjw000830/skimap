@@ -271,7 +271,7 @@ function renderWeatherTab() {
       <button class="rf" title="Get the newest data now (R)"></button></div>
     <div class="wxt"><div class="wxr hd"><div class="plot"></div></div>
     ${keys.map((k, i) => `${S.pass.size > 1 && S.resorts[k].pass !== S.resorts[keys[i - 1]]?.pass ? `<div class="wxg"><span>${PASS_HEAD[S.resorts[k].pass] || PASS_HEAD.other}</span></div>` : ""}<div class="wxr" data-k="${k}"><div class="inf"></div><div class="plot"></div><div class="det" hidden></div></div>`).join("")}</div>`;
-  el.insertAdjacentHTML("beforeend", `<div class="own muted">Snow number = total for that whole 6-hour bar. Wind = purple band: steady wind (lower edge, thin number) up to gusts (upper edge, bold number).<br>Made by a skier for friends. Not connected to Ikon Pass, Epic Pass or the resorts; their names and logos belong to them.</div>`);
+  el.insertAdjacentHTML("beforeend", `<div class="own muted"><b>Snow:</b> total for each 6 hours<br><b>Wind:</b> steady (thin number) to gusts (bold number)</div>`);
   el.querySelector(".sws").onclick = (e) => {
     const b = e.target.closest(".swb"); if (!b) return;
     wxOn[b.dataset.p] = !wxOn[b.dataset.p];
@@ -765,7 +765,8 @@ function dragSheet() {                                      // the sheet follows
   };
   let d = null;
   p.addEventListener("touchstart", (e) => {
-    const t = e.touches[0];
+    const t = e.touches[0], foot = parseFloat(getComputedStyle(document.body).getPropertyValue("--foot")) || 0;
+    if (t.clientY > $("#resort").getBoundingClientRect().bottom - Math.max(20, foot)) { d = null; return; }      // at the bottom edge: the swipe to the phone's home screen, not for the sheet
     d = sheet() && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, from: new DOMMatrix(getComputedStyle(p).transform).m42, at: places(), inList: list.contains(e.target), trail: [] } : d;
   }, { passive: true });
   p.addEventListener("touchmove", (e) => {
@@ -789,7 +790,8 @@ function dragSheet() {                                      // the sheet follows
     const on = e.type === "touchend" && d && !d.on && e.target;      // a tap: the sheet must move before the box gets the focus
     if (on && on === $("#qx")) { e.preventDefault(); clearSearch(); }
     else if (on && on === $("#q") && document.activeElement !== on) { e.preventDefault(); startTyping(); }
-    if (d?.on) {
+    if (d?.on && e.type === "touchcancel") putSheet(p.dataset.at);      // the phone took the finger (home screen, a call): back to where it was
+    else if (d?.on) {
       const [a, b] = [d.trail[0], d.trail.at(-1)], v = b[1] > a[1] ? (b[0] - a[0]) / (b[1] - a[1]) : 0;      // px per ms, + = down
       const to = d.now + Math.max(-1, Math.min(1, v)) * 220, at = Object.entries(d.at);
       putSheet(at.reduce((m, q) => (Math.abs(q[1] - to) < Math.abs(m[1] - to) ? q : m))[0]);
