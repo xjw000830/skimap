@@ -6,6 +6,7 @@ Edits, in this order:
   2. zone: a glade that OSM has as a line but the resort map draws as a zone becomes an outline: the line
      widened by the given half-width (m), with round ends.
   2b. show: a piece the resort map shows but its status list lacks (Lower Enchanted Forest): drawn grey.
+  2c. cut: one OSM piece cut in two at the point nearest to "at"; the halves get the two names.
   3. traced: runs that OSM does not have, traced from the resort's painted map (data/traced_<key>.json).
   4. Upper/Lower split: the resort list has "X (U)" and "X (L)" (or "X" and "X Upper"), each with its own
      status, but OSM has one run "X". The run is cut in two:
@@ -15,6 +16,8 @@ Edits, in this order:
          nearest to half its length (only crossings between 20% and 80% count; none: cut at half).
          Other pieces go to the part whose height they are at.
      The two parts get the resort's names, so the matcher finds each one by its exact name.
+  5. Upper/Middle/Lower (Vail's Riva Ridge): the same with three to five parts ("Upper Middle" and "Lower Middle" too).
+     The run is cut at equal steps of its height; each cut moves to the nearest crossing when one is close.
 The resort names come from the last saved status (data/live_<key>.json). Run this again when OSM data,
 edits, traced runs or the resort's run list change; then run tools/gen_3d.py.
 
@@ -24,6 +27,7 @@ import json, re, sys
 from pathlib import Path
 
 import numpy as np
+from scipy import ndimage
 from shapely.geometry import LineString, Point
 from shapely.ops import substring
 
@@ -121,6 +125,54 @@ def split_ul(key, geo, items, g):
     return out, report
 
 
+PARTS = ["upper", "upper middle", "middle", "lower middle", "lower"]
+PART = re.compile(r"^(.*?)[\s-]+(upper middle|lower middle|upper|middle|lower)$|^(upper|middle|lower)\s+(.*)$", re.I)
+
+
+def part_of(name):
+    """'Riva Ridge - Upper' -> ('rivaridge', 0); None when the name has no such word."""
+    m = PART.match(name)
+    return m and (mkey(m[1] or m[4]), PARTS.index((m[2] or m[3]).lower()))
+
+
+def split_many(key, geo, items, g):
+    """Step 5: several items share one run: cut it by height."""
+    m, groups, replace, report = match(key, items, geo), {}, {}, []
+    for i, it in enumerate(items):
+        p = it["kind"] == "run" and part_of(it["name"])
+        if p: groups.setdefault(p[0], []).append((p[1], i))
+    for base, ps in groups.items():
+        ps.sort(); n = len(ps)
+        js = sorted({j for _, i in ps for j in m.get(i, [])} | {j for j, f in enumerate(geo) if f["kind"] == "run" and
+                    (mkey(f["name"]) == base or (part_of(f["name"]) or [None])[0] == base)})
+        # only when two or more items have no piece of their own
+        alone = sum(1 for _, i in ps if m.get(i) and not any(set(m[i]) & set(m.get(k, [])) for _, k in ps if k != i))
+        if n < 3 or len({r for r, _ in ps}) < n or n - alone < 2 or not js or any(geo[j].get("area") for j in js):
+            continue
+        lines = [np.array(LineString(g.xy(ln)).segmentize(5).coords) for j in js for ln in geo[j]["lines"] if len(ln) > 1]
+        hs = [g.h(xy) for xy in lines]; top, low = max(h.max() for h in hs), min(h.min() for h in hs)
+        others = [LineString(g.xy(ln)) for j, f in enumerate(geo) if j not in js and not f.get("area") for ln in f["lines"] if len(ln) > 1]
+        cross = [h[k] for xy, h in zip(lines, hs) for o in others if LineString(xy).distance(o) < 6
+                 for k in [int(np.argmin([o.distance(Point(q)) for q in xy]))]]
+        cuts = []
+        for k in range(1, n):
+            want = top - (top - low) * k / n; near = [c for c in cross if abs(c - want) < (top - low) / n * 0.35]
+            cuts.append(min(near, key=lambda c: abs(c - want)) if near else want)
+        parts = [[] for _ in ps]
+        for xy, h in zip(lines, hs):                  # each 5 m step goes to the part of its height; steps of one part join to a line
+            of = [sum(x < c for c in cuts) for x in ndimage.uniform_filter1d(h, 9)]; a = 0
+            for b in range(1, len(of) + 1):
+                if b == len(of) or of[b] != of[a]:
+                    seg = xy[a:min(b + 1, len(of))]
+                    if len(seg) > 1: parts[of[a]].append(g.ll(seg).round(7).tolist())
+                    a = b
+        f0, oid = geo[js[0]], "+".join(geo[j]["osm"] for j in js)
+        replace[js[0]] = [dict(f0, name=items[i]["name"], osm=f"{oid}#{r}", lines=ls) for (r, i), ls in zip(ps, parts) if ls]
+        for j in js[1:]: replace[j] = []
+        report.append(f"  {base}: {n} parts, cut at {', '.join(f'{c:.0f}' for c in cuts)} m of {top:.0f}-{low:.0f} m")
+    return [x for j, f in enumerate(geo) for x in replace.get(j, [f])], report
+
+
 def main(key, g=None):
     geo = json.loads((ROOT / "data" / f"osm_{key}.json").read_text())
     items = json.loads((ROOT / "data" / f"live_{key}.json").read_text())["items"]
@@ -134,10 +186,17 @@ def main(key, g=None):
         w = ed.get("zone", {}).get(f["osm"])
         if w and not f.get("area"):
             f["lines"] = [to_zone(ln, w, g) for ln in f["lines"]]; f["area"] = True
+    for osm, c in ed.get("cut", {}).items():
+        j = next(j for j, f in enumerate(geo) if f["osm"] == osm); ln = LineString(g.xy(geo[j]["lines"][0]))
+        s = ln.project(Point(g.xy([c["at"]])[0]))
+        geo[j:j + 1] = [dict(geo[j], name=n, osm=f"{osm}#{i}", lines=[g.ll(np.array(substring(ln, a, b).coords)).round(7).tolist()])
+                        for i, (n, a, b) in enumerate(zip(c["names"], (0, s), (s, ln.length)))]
     tf = ROOT / "data" / f"traced_{key}.json"
     traced = json.loads(tf.read_text()) if tf.exists() else []
     geo += traced
+    geo, many = split_many(key, geo, items, g)
     geo, report = split_ul(key, geo, items, g)
+    report = many + report
     (ROOT / "data" / f"geo_{key}.json").write_text(json.dumps(geo, separators=(",", ":")))
     print(f"{key}: dropped {len(drop)}, zones {len(ed.get('zone', {}))}, traced {len(traced)}, split {len(report)}:")
     print("\n".join(report))

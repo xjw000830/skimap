@@ -9,7 +9,7 @@ const DIFF_ORDER = ["green", "blue", "blueblack", "black", "double", "park", nul
 const RANK = { open: 3, hold: 2, expected: 2, closed: 1, unknown: 0 };
 
 const S = {
-  resorts: {}, cur: null, live: {},
+  resorts: {}, pass: "all", cur: null, live: {},
   sel: null, q: "", filter: "open",
 };
 const $ = (s) => document.querySelector(s);
@@ -17,6 +17,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const FMT = {};                                  // one formatter per option set (making one is slow)
 const fmt = (t, opt) => (FMT[JSON.stringify(opt)] ||= new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...opt })).format(new Date(t));
 const SHORT = { "Arapahoe Basin": "A-Basin", "Copper Mountain": "Copper" };
+/* The season pass of the visitor: only its resorts are shown. Kept on this device; "?pass=epic" in a link sets it too. */
+const PASSES = [["all", "All"], ["ikon", "Ikon"], ["epic", "Epic"], ["other", "Other"]];
+const PASS_HEAD = { ikon: "Ikon Pass", epic: "Epic Pass", other: "Other resorts" };
+const keysOf = (pass) => Object.keys(S.resorts).filter((k) => pass === "all" || (S.resorts[k].pass || "other") === pass);
+const mine = () => keysOf(S.pass);
 const shortName = (key) => SHORT[S.resorts[key].name] || S.resorts[key].name;
 
 async function getJSON(url) {
@@ -53,7 +58,8 @@ function saveLive(key) {
   if (navigator.serviceWorker?.controller) caches.open("live").then((c) => c.put(liveURL(key),
     new Response(JSON.stringify(S.live[key]), { headers: { "Content-Type": "application/json" } }))).catch(() => {});
 }
-const stamp = (k) => S.live[k]?.[S.cur === "weather" ? "wx_fetched" : "fetched"];      // age of what this tab shows
+// age of what this tab shows; as_of = time of the status itself, when the source says it (Epic resorts)
+const stamp = (k) => { const d = S.live[k]; return S.cur === "weather" ? d?.wx_fetched : d?.summary?.as_of || d?.fetched; };
 const MAPS = {};                                 // map files, as promises of bytes; asked for once
 const mapFile = (key) => (MAPS[key] ||= fetch(`gen/${key}.bin`).then((r) => { if (!r.ok) throw new Error(`map file: ${r.status}`); return r.arrayBuffer(); })
   .catch((e) => { delete MAPS[key]; throw e; }));
@@ -108,13 +114,15 @@ const sym = (it) => `<i class="sym ${it.kind === "lift" ? "lift" : it.difficulty
 function renderStats(key) {
   const d = S.live[key], its = d?.items || [], sm = d?.summary || {};
   const lifts = its.filter((i) => i.kind === "lift"), runs = its.filter((i) => i.kind === "run");
-  const open = (a) => a.filter((i) => i.status === "open").length;
+  const open = (a) => a.filter((i) => i.status === "open").length, epic = S.resorts[key].pass === "epic", snow = (v) => (v == null ? "–" : `${v}"`);
   $("#stats").innerHTML = `<div class="stats">
     <div><b>${open(lifts)}<small>/${lifts.length}</small></b><span>lifts open</span></div>
     <div><b>${open(runs)}<small>/${runs.length}</small></b><span>runs open</span></div>
-    <div><b>${sm.new_24h_in ?? "–"}"</b><span>new 24 h</span></div>
-    <div><b>${sm.base_depth_in ?? "–"}"</b><span>base</span></div></div>` +
-    (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = runs today.</div>` : "");
+    <div><b>${snow(sm.new_24h_in)}</b><span>new 24 h</span></div>
+    <div><b>${snow(sm.base_depth_in)}</b><span>base</span></div></div>` +
+    (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = ${epic ? "planned for the next ski day" : "runs today"}.</div>` : "") +
+    (epic ? `<div class="muted" style="font-size:12px;margin:4px 0 0">No snow numbers here. Status from the public project <a href="https://github.com/jacobschulman/ski-run-scraper" target="_blank" rel="noopener">Ski Run Scraper</a>, every 15 minutes.</div>` : "") +
+    (key === "loveland" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Loveland's report does not show short stops (wind, repairs) during the day.</div>` : "");
 }
 
 /* weather icon drawn as SVG (32 x 32): sun, moon, cloud, snow, rain, storm, fog, wind */
@@ -226,7 +234,7 @@ const WX_PARTS = [["snow", "Snow", "in per 6 h"], ["temp", "Temperature", "°F"]
 const wxOn = Object.assign({ snow: true, temp: true, wind: true, sky: true }, JSON.parse(localStorage.getItem("skiprep.wx") || "{}"));
 
 function renderWeatherTab() {
-  const el = $("#weather"), at = [el.scrollLeft, el.scrollTop], keys = Object.keys(S.resorts);
+  const el = $("#weather"), at = [el.scrollLeft, el.scrollTop], keys = mine();
   const ws = keys.map((k) => S.live[k]?.weather).filter((w) => w?.hourly?.length);
   if (!ws.length) { el.innerHTML = `<h2>Weather</h2><div class="muted">Loading…</div>`; return; }
   const t0 = Math.min(...ws.map((w) => +new Date(w.hourly[0].t)));
@@ -240,7 +248,7 @@ function renderWeatherTab() {
       <div class="sws">${WX_PARTS.map(([p, n, u]) => `<button class="swb ${p}" data-p="${p}" aria-pressed="${wxOn[p]}"><i></i>${n} <small>${u}</small></button>`).join("")}</div>
       <span class="muted">Snow number = total for that whole 6-hour bar</span></div>
     <div class="wxt"><div class="wxr hd"><div class="plot"></div></div>
-    ${keys.map((k) => `<div class="wxr" data-k="${k}"><div class="inf"></div><div class="plot"></div><div class="det" hidden></div></div>`).join("")}</div>`;
+    ${keys.map((k, i) => `${S.pass === "all" && S.resorts[k].pass !== S.resorts[keys[i - 1]]?.pass ? `<div class="wxg"><span>${PASS_HEAD[S.resorts[k].pass] || PASS_HEAD.other}</span></div>` : ""}<div class="wxr" data-k="${k}"><div class="inf"></div><div class="plot"></div><div class="det" hidden></div></div>`).join("")}</div>`;
   el.querySelector(".sws").onclick = (e) => {
     const b = e.target.closest(".swb"); if (!b) return;
     wxOn[b.dataset.p] = !wxOn[b.dataset.p];
@@ -460,8 +468,18 @@ function renderTabs() {
     const lifts = (S.live[k]?.items || []).filter((i) => i.kind === "lift");
     return lifts.length ? `${lifts.filter((i) => i.status === "open").length}/${lifts.length} lifts` : "&nbsp;";
   };
-  const all = [["weather", "Weather"], ...Object.keys(S.resorts).map((k) => [k, shortName(k)])];
-  $("#tabs").innerHTML = all.map(([k, n]) => `<button data-k="${k}"${S.cur === k ? ' class="on" aria-current="page"' : ""}>${esc(n)}<small>${line(k)}</small></button>`).join("");
+  const all = [["weather", "Weather"], ...mine().map((k) => [k, shortName(k)])], group = (k) => S.resorts[k]?.pass;
+  $("#tabs").innerHTML = all.map(([k, n], i) => `<button${i && group(k) !== group(all[i - 1][0]) ? ' data-first' : ""} data-k="${k}"${S.cur === k ? ' class="on" aria-current="page"' : ""}>${esc(n)}<small>${line(k)}</small></button>`).join("");
+}
+function renderPass() {
+  $("#pass").innerHTML = "<span>My pass</span>" + PASSES.map(([p, n]) => `<button data-p="${p}" aria-pressed="${p === S.pass}" title="${p === "all" ? "Show all resorts" : `Show only: ${keysOf(p).map(shortName).join(", ")}`}">${n}</button>`).join("");
+}
+function choosePass(p) {
+  S.pass = p; localStorage.setItem("skiprep.pass", p);
+  history.replaceState(null, "", p === "all" ? location.pathname : `?pass=${p}`);       // the address can be sent to friends
+  renderPass(); $("#tabs").scrollLeft = 0;
+  if (S.cur === "weather" || !mine().includes(S.cur)) { $("#weather").scrollTop = 0; show("weather"); }
+  else { renderTabs(); tabInView(); }
 }
 function tabInView() {                                      // the chosen tab goes to the middle, so its neighbours can be seen
   const row = $("#tabs"), b = row.querySelector(".on");
@@ -469,7 +487,7 @@ function tabInView() {                                      // the chosen tab go
 }
 
 function renderUpdated() {
-  const keys = S.cur === "weather" ? Object.keys(S.resorts) : [S.cur];
+  const keys = S.cur === "weather" ? mine() : [S.cur];
   const ts = keys.map(stamp).filter(Boolean).sort((a, b) => new Date(a) - new Date(b));
   const age = ts.length ? (Date.now() - new Date(ts[0])) / HR : 0, clock = { hour: "numeric", minute: "2-digit" };
   renderTabs();
@@ -500,11 +518,12 @@ async function show(key, refresh = false) {
   $("#weather").hidden = !wx; $("#resort").hidden = wx;
   if (wx) {
     renderWeatherTab(); renderUpdated();
-    await Promise.all(Object.keys(S.resorts).map((k) =>
+    const keys = mine();
+    await Promise.all(keys.map((k) =>
       (refresh || !S.live[k]?.items ? loadLive(k, refresh) : Promise.resolve())
         .catch((e) => { S.live[k] = { errors: { load: e.message } }; })
         .then(() => { if (S.cur === "weather") { renderWeatherTab(); renderUpdated(); } })));
-    const newer = await Promise.all(Object.keys(S.resorts).map((k) => freshen(k, refresh)));
+    const newer = await Promise.all(keys.map((k) => freshen(k, refresh)));
     if (newer.some(Boolean) && S.cur === "weather") { renderWeatherTab(); renderUpdated(); }
     mapProgram().catch(() => {});                           // the weather is shown: get ready for the next tab
     return;
@@ -539,6 +558,11 @@ async function refresh() {
 
 async function start() {
   S.resorts = await getJSON("api/resorts.json");
+  const asked = new URLSearchParams(location.search).get("pass")?.toLowerCase(), known = (p) => PASSES.some(([k]) => k === p);
+  S.pass = [asked, localStorage.getItem("skiprep.pass")].find(known) || "all";
+  if (known(asked)) localStorage.setItem("skiprep.pass", asked);
+  renderPass();
+  $("#pass").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) choosePass(b.dataset.p); });
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); });
   $("#refresh").addEventListener("click", refresh);
   $("#info").addEventListener("click", (e) => { if (e.target.closest(".x")) select(null); });
@@ -571,13 +595,13 @@ async function start() {
   $("#me").hidden = !(navigator.geolocation && navigator.maxTouchPoints > 0);
   $("#me").onclick = tapMe;
   document.addEventListener("visibilitychange", () => {           // back to the page after a while: newer status
-    const t = stamp(S.cur === "weather" ? Object.keys(S.resorts)[0] : S.cur);
+    const t = S.live[S.cur === "weather" ? mine()[0] : S.cur]?.[S.cur === "weather" ? "wx_fetched" : "fetched"];
     if (!document.hidden && t && Date.now() - new Date(t) > 15 * 60e3) refresh();
   });
   const last = localStorage.getItem("skiprep.cur");
   let resizeT = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.cur === "weather") renderWeatherTab(); }, 150); });
-  await show(last && (last === "weather" || S.resorts[last]) ? last : "weather");
+  await show(last && (last === "weather" || mine().includes(last)) ? last : "weather");
   for (const k of Object.keys(S.resorts)) if (!S.live[k]?.items) loadLive(k).then(renderTabs).catch(() => {});       // lifts under the other names
   initOffline();                                            // after the first view, so that saving does not slow it
 }

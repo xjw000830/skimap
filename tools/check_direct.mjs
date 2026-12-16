@@ -1,4 +1,4 @@
-/* Compare web/direct.js (with worker.js for Eldora and Copper) with sources.py: both read the sources now and must give the same answer.
+/* Compare web/direct.js (with worker.js for Eldora, Copper and Loveland) with sources.py: both read the sources now and must give the same answer.
  *   python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site */
 import fs from "fs"; import vm from "vm";
 const dir = process.argv[2], here = new URL("..", import.meta.url).pathname;

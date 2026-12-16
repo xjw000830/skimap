@@ -29,7 +29,7 @@ _pool = ThreadPoolExecutor(8)
 
 
 def resorts():
-    return {k: {"name": r["name"]} for k, r in RESORTS.items()}
+    return {k: {"name": r["name"], "pass": r["pass"]} for k, r in RESORTS.items()}
 
 
 def public(d):
@@ -56,7 +56,7 @@ def live(key, refresh=False):
     (status, err_s), (wx, err_w) = f_status.result(), f_wx.result()
 
     kind, arg = cfg["feed"]
-    out = {"key": key, "feed": arg if kind == "mtnpowder" else None,      # web/direct.js asks this feed itself
+    out = {"key": key, "feed": arg if kind in ("mtnpowder", "epic") else None,      # web/direct.js asks this feed itself
            "fetched": datetime.now().astimezone().isoformat(timespec="seconds"), "errors": {}}
     if status:
         items, summary = status

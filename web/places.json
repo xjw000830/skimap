@@ -192,5 +192,192 @@
    "Steamboat": null,
    "Terrain Parks": null
   }
+ },
+ "vail": {
+  "peaks": [
+   {
+    "name": "Vail Mountain",
+    "lat": 39.6060971,
+    "lon": -106.3564172,
+    "ele": 3402
+   },
+   {
+    "name": "Ptarmigan Point",
+    "lat": 39.5999475,
+    "lon": -106.3766063,
+    "ele": 3345
+   },
+   {
+    "name": "Battle Mountain",
+    "lat": 39.5635972,
+    "lon": -106.3280831,
+    "ele": 3502
+   }
+  ],
+  "bases": [
+   {
+    "name": "Vail Village",
+    "lift": "Gondola One"
+   },
+   {
+    "name": "Lionshead",
+    "lift": "Eagle Bahn Gondola #19"
+   },
+   {
+    "name": "Golden Peak",
+    "lift": "Riva Bahn Express #6"
+   }
+  ],
+  "areas": {
+   "Golden Peak": null,
+   "Lionshead": null,
+   "Vail Village": null,
+   "Mid-Vail": "Mid-Vail",
+   "North East Bowl": "Northeast Bowl"
+  }
+ },
+ "beavercreek": {
+  "peaks": [
+   {
+    "name": "Bachelor Gulch Mountain",
+    "lat": 39.6057539,
+    "lon": -106.5459053,
+    "ele": 2914
+   },
+   {
+    "name": "Arrowhead Mountain",
+    "lat": 39.6122482,
+    "lon": -106.5530681
+   }
+  ],
+  "bases": [
+   {
+    "name": "Beaver Creek Village",
+    "lift": "Centennial Express: Chair 6"
+   },
+   {
+    "name": "Bachelor Gulch",
+    "lift": "Bachelor Gulch Express"
+   },
+   {
+    "name": "Arrowhead",
+    "lift": "Arrow Bahn Express"
+   },
+   {
+    "name": "Beaver Creek Landing",
+    "lift": "Lower BC Mtn Express"
+   }
+  ],
+  "areas": {
+   "Arrowhead": null,
+   "Bachelor Gulch": null,
+   "Beaver Creek Landing": null,
+   "Beaver Creek Lower": null,
+   "Beaver Creek Upper": null,
+   "Resort Skiways": null,
+   "Elkhorn": null
+  }
+ },
+ "breckenridge": {
+  "peaks": [
+   {
+    "name": "Peak 6",
+    "lat": 39.4938658,
+    "lon": -106.1115798,
+    "ele": 3835
+   },
+   {
+    "name": "Peak 7",
+    "lat": 39.4783202,
+    "lon": -106.1055762,
+    "ele": 3857
+   },
+   {
+    "name": "Peak 8",
+    "lat": 39.4727092,
+    "lon": -106.102479,
+    "ele": 3955
+   },
+   {
+    "name": "Peak 9",
+    "lat": 39.4516532,
+    "lon": -106.105206,
+    "ele": 3992
+   }
+  ],
+  "bases": [
+   {
+    "name": "Peak 8 Base",
+    "lift": "Colorado SuperChair"
+   },
+   {
+    "name": "Peak 7 Base",
+    "lift": "Independence SuperChair"
+   },
+   {
+    "name": "Peak 9 Base",
+    "lift": "Quicksilver SuperChair"
+   },
+   {
+    "name": "Breckenridge",
+    "sub": "Town",
+    "lift": "BreckConnect Gondola"
+   }
+  ],
+  "areas": {
+   "Peak 6": null,
+   "Peak 7": null,
+   "Peak 8": null,
+   "Peak 9": null,
+   "Peak 7 Alpine": null,
+   "Peak 8 Imperial": null,
+   "T-Bar": null,
+   "Peak 10": "Peak 10",
+   "Back Bowls": "Back Bowls"
+  }
+ },
+ "keystone": {
+  "peaks": [
+   {
+    "name": "Keystone Mountain",
+    "lat": 39.5590303,
+    "lon": -105.9106028
+   }
+  ],
+  "bases": [
+   {
+    "name": "River Run",
+    "sub": "Base area",
+    "lift": "River Run Gondola"
+   },
+   {
+    "name": "Mountain House",
+    "sub": "Base area",
+    "lift": "Peru Express"
+   }
+  ],
+  "areas": {
+   "Terrain Park": null,
+   "Bergman": "Bergman Bowl"
+  }
+ },
+ "loveland": {
+  "peaks": [],
+  "bases": [
+   {
+    "name": "Loveland Basin",
+    "sub": "Base area",
+    "lift": "Chet's Dream"
+   },
+   {
+    "name": "Loveland Valley",
+    "sub": "Base area",
+    "lift": "Lift 3"
+   }
+  ],
+  "areas": {
+   "Basin": null,
+   "Valley": null
+  }
  }
 }

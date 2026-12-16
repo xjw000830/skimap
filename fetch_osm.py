@@ -9,8 +9,8 @@ from pathlib import Path
 
 from resorts import RESORTS
 
-MIRRORS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-           "https://overpass.kumi.systems/api/interpreter",
+MIRRORS = ["https://overpass.kumi.systems/api/interpreter",
+           "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
            "https://overpass-api.de/api/interpreter"]
 UA = "SkiPrepPage/0.1 (personal use)"
 OUT = Path(__file__).parent / "data"

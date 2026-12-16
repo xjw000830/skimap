@@ -4,18 +4,20 @@ Every resort is turned into the same simple form:
     {"name", "kind": "lift"|"run", "status": "open"|"closed"|"hold"|"expected",
      "difficulty": "green"|"blue"|"blueblack"|"black"|"double"|"park"|None, "area", "groomed", "hours", "type"}
 """
-import json, re, urllib.request
+import html, json, re, urllib.request
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 UA = "SkiPrepPage/0.1 (personal use)"
 
 
-def get_json(url, headers=None, timeout=30):
-    h = {"User-Agent": UA, "Accept": "application/json, application/geo+json"}
-    h.update(headers or {})
-    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
-        return json.load(r)
+def get_text(url, accept="text/html", timeout=30):
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept}), timeout=timeout) as r:
+        return r.read().decode()
+
+
+def get_json(url):
+    return json.loads(get_text(url, "application/json, application/geo+json"))
 
 
 # ---------- status words ----------
@@ -137,9 +139,69 @@ def powdr(base):
     return out, summary
 
 
+EPIC = "https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/{}/terrain/latest.json"
+EPIC_DIFF = {"Green": "green", "Blue": "blue", "Black": "black", "DoubleBlack": "double", "Extreme": "double", "TerrainPark": "park"}
+
+
+def epic(name):
+    """Vail, Beaver Creek, Breckenridge, Keystone. Their own pages do not answer programs; the public project "Ski Run
+    Scraper" saves their list of lifts and runs every 15 minutes. It has no snow numbers."""
+    d = get_json(EPIC.format(name))
+    now, out = datetime.now(ZoneInfo("America/Denver")).strftime("%H:%M"), []
+    for a in d["GroomingAreas"]:
+        area = a["Name"].strip()
+        for l in a["Lifts"]:
+            st, (t0, t1) = norm_status(l["Status"]), (l.get("OpenTime") or "08:30", l.get("CloseTime") or "16:00")
+            # "Scheduled" = runs on the next ski day. Outside the lift's hours it is only stopped for the night.
+            night = st == "expected" and not t0 <= now < t1
+            out.append({"name": l["Name"].strip(), "kind": "lift", "status": "open" if night else st, "area": area, "type": l.get("Type"),
+                        "difficulty": None, "hours": f"{l['OpenTime']} – {l['CloseTime']}" if l.get("OpenTime") and l.get("CloseTime") else None,
+                        **({"night": True} if night else {})})
+        for t in a["Trails"]:
+            if t["Difficulty"] == "Unknown" and re.search(r"\bGate\b", t["Name"]):       # Breckenridge lists its boundary gates too
+                continue
+            out.append({"name": t["Name"].strip(), "kind": "run", "status": "open" if t["IsOpen"] else "closed", "area": area,
+                        "difficulty": EPIC_DIFF.get(t["Difficulty"]), "ex": t["Difficulty"] == "Extreme", "groomed": bool(t["IsGroomed"])})
+    return out, {"as_of": re.sub(r"\.\d+", "", d["Date"]), "night": any(x.get("night") for x in out)}
+
+
+LOVELAND_DIFF = {"beginner": "green", "more_difficult": "blue", "most_difficult": "black", "expert": "double", "terrainpark": "park"}
+
+
+def loveland(page):
+    """Loveland's public report page: for each lift a heading "Lift 2 - OPEN", then a table of its runs, with pictures for
+    difficulty, status and grooming. A run below two lifts counts as open when one of them says so."""
+    s = re.sub(r"\s+", " ", get_text(page))
+    text = lambda h: html.unescape(re.sub(r"<[^>]+>", "", h)).strip()
+    lifts, runs = [], {}
+    for head, body in re.findall(r'<h2 id="tablepress-\d+-name"[^>]*>(.*?)</h2>.*?<tbody[^>]*>(.*?)</tbody>', s):
+        m = re.fullmatch(r"(.*?)\s*[-–—]\s*(\w[\w ]*)", text(head))
+        if not m:
+            continue
+        area = None
+        for cells in (re.findall(r"<td[^>]*>(.*?)</td>", r) for r in re.findall(r"<tr[^>]*>(.*?)</tr>", body)):
+            name = text(cells[2]) if len(cells) > 4 else ""
+            if not name:
+                continue
+            area = area or text(cells[4]) or None
+            icon = re.search(r"icon_(\w+?)\.png", cells[0])
+            r = {"name": name, "kind": "run", "status": "open" if "icon_open" in cells[1] else "closed", "area": text(cells[4]) or None,
+                 "difficulty": LOVELAND_DIFF.get(icon.group(1)) if icon else None, "groomed": "grooming" in cells[3]}
+            old = runs.setdefault((r["area"], name), r)
+            if r["status"] == "open" and old["status"] != "open":
+                old.update(status="open", groomed=r["groomed"])
+        name = m.group(1)
+        lifts.append({"name": name.title() if name.isupper() else name, "kind": "lift", "status": norm_status(m.group(2)), "area": area, "type": None,
+                      "difficulty": None, "hours": None})
+    if not lifts or not runs:
+        raise ValueError("the report page has changed")
+    snow = re.search(r'<table id="tablepress-1".*?<tbody[^>]*>.*?<td[^>]*>.*?</td>\s*<td[^>]*>(.*?)</td>', s)      # row: time, 24 h, ...
+    return lifts + list(runs.values()), {"new_24h_in": _num(text(snow.group(1)).rstrip('"”″')) if snow else None, "base_depth_in": None}
+
+
 def resort_status(cfg):
     kind, arg = cfg["feed"]
-    return mtnpowder(arg) if kind == "mtnpowder" else powdr(arg)
+    return {"mtnpowder": mtnpowder, "powdr": powdr, "epic": epic, "loveland": loveland}[kind](arg)
 
 
 # ---------- weather.gov ----------

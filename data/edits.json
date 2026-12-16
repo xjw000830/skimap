@@ -1,5 +1,5 @@
 {
- "_doc": "Hand edits to OSM shapes, by OSM id (see tools/edit_geo.py). drop: the resort map does not show this piece. show: drawn although not on the status list. zone: the resort map draws this glade as a zone; the OSM line is widened by this many metres each side.",
+ "_doc": "Hand edits to OSM shapes, by OSM id (see tools/edit_geo.py). drop: the resort map does not show this piece. show: drawn although not on the status list. zone: the resort map draws this glade as a zone; the OSM line is widened by this many metres each side. cut: cut the OSM piece at the point nearest to 'at' and give the halves these names.",
  "copper": {
   "drop": [
    "way/191640046",
@@ -35,5 +35,19 @@
    "way/237694598",
    "way/397898190"
   ]
+ },
+ "beavercreek": {
+  "cut": {
+   "way/1560068778": {
+    "at": [
+     39.5948,
+     -106.5396
+    ],
+    "names": [
+     "Primrose-Larkspur to Straw",
+     "Primrose- Straw. Park to BG"
+    ]
+   }
+  }
  }
 }

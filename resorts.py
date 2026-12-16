@@ -1,4 +1,6 @@
-"""Resort settings: status feed, map area, and weather point.
+"""Resort settings: pass, status feed, map area, and weather point.
+
+pass = the season pass that the resort belongs to ("ikon", "epic" or "other"); the page sorts the resorts by it.
 
 bbox = (south, west, north, east), from the OSM ski-area outline plus a small margin.
 wx = a point near the upper mountain, used for the weather.gov forecast.
@@ -8,28 +10,53 @@ bearing = compass direction shown as "up" on the map at the start, so it faces l
 """
 RESORTS = {
     "eldora": {
-        "name": "Eldora", "feed": ("powdr", "https://api.eldora.com/api/v1/dor/drupal"),
+        "name": "Eldora", "pass": "ikon", "feed": ("powdr", "https://api.eldora.com/api/v1/dor/drupal"),
         "bbox": (39.926, -105.616, 39.956, -105.570),
         "wx": (39.937, -105.597), "bearing": 230,
     },
     "winterpark": {
-        "name": "Winter Park", "feed": ("mtnpowder", 5),
+        "name": "Winter Park", "pass": "ikon", "feed": ("mtnpowder", 5),
         "bbox": (39.828, -105.820, 39.914, -105.745),
         "wx": (39.865, -105.785), "bearing": 195,
     },
     "copper": {
-        "name": "Copper Mountain", "feed": ("powdr", "https://api.coppercolorado.com/api/v1/dor/drupal"),
+        "name": "Copper Mountain", "pass": "ikon", "feed": ("powdr", "https://api.coppercolorado.com/api/v1/dor/drupal"),
         "bbox": (39.449, -106.196, 39.506, -106.130),
         "wx": (39.470, -106.168), "bearing": 205,
     },
     "abasin": {
-        "name": "Arapahoe Basin", "feed": ("mtnpowder", 93),
+        "name": "Arapahoe Basin", "pass": "ikon", "feed": ("mtnpowder", 93),
         "bbox": (39.6085, -105.897, 39.651, -105.852),
         "wx": (39.628, -105.879), "bearing": 155,
     },
     "steamboat": {
-        "name": "Steamboat", "feed": ("mtnpowder", 6),
+        "name": "Steamboat", "pass": "ikon", "feed": ("mtnpowder", 6),
         "bbox": (40.425, -106.810, 40.487, -106.730),
         "wx": (40.453, -106.770), "bearing": 100,
+    },
+    "vail": {
+        "name": "Vail", "pass": "epic", "feed": ("epic", "vail"),
+        "bbox": (39.555, -106.404, 39.646, -106.290),
+        "wx": (39.605, -106.357), "bearing": 180,
+    },
+    "beavercreek": {
+        "name": "Beaver Creek", "pass": "epic", "feed": ("epic", "beavercreek"),
+        "bbox": (39.557, -106.583, 39.641, -106.490),
+        "wx": (39.583, -106.517), "bearing": 190,
+    },
+    "breckenridge": {
+        "name": "Breckenridge", "pass": "epic", "feed": ("epic", "breckenridge"),
+        "bbox": (39.447, -106.117, 39.503, -106.045),
+        "wx": (39.470, -106.084), "bearing": 245,
+    },
+    "keystone": {
+        "name": "Keystone", "pass": "epic", "feed": ("epic", "keystone"),
+        "bbox": (39.535, -105.966, 39.609, -105.901),
+        "wx": (39.5797, -105.9415), "bearing": 180,
+    },
+    "loveland": {
+        "name": "Loveland", "pass": "other", "feed": ("loveland", "https://skiloveland.com/trail-lift-report/"),
+        "bbox": (39.660, -105.929, 39.697, -105.871),
+        "wx": (39.6797, -105.9057), "bearing": 230,
     },
 }

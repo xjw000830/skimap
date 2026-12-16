@@ -50,6 +50,13 @@ button { font: inherit; cursor: pointer; }
 }
 #tabs button:hover { background: var(--hover); color: var(--ink); }
 #tabs button.on { background: var(--on); color: var(--accent); font-weight: 650; }
+#tabs button[data-first] { margin-left: 13px; position: relative; }         /* a thin line between the passes */
+#tabs button[data-first]::before { content: ""; position: absolute; left: -7px; top: 22%; bottom: 22%; border-left: 1px solid var(--edge); }
+#pass { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; background: var(--soft); }
+#pass span { font-size: 12px; color: var(--muted); padding: 0 6px 0 8px; white-space: nowrap; }
+#pass button { border: 0; background: none; padding: 5px 11px; border-radius: 7px; color: var(--ink2); font-weight: 550; font-size: 13px; }
+#pass button:hover { color: var(--ink); }
+#pass button[aria-pressed="true"] { background: var(--accent); color: var(--panel); font-weight: 650; }
 .upd { display: flex; align-items: center; gap: 10px; font-size: 12.5px; white-space: nowrap; }
 #refresh { border: 1px solid var(--line); background: var(--raised); border-radius: 8px; padding: 6px 12px; font-weight: 600; color: var(--accent);
   display: flex; align-items: center; gap: 6px; }
@@ -64,6 +71,15 @@ button { font: inherit; cursor: pointer; }
 
 main { flex: 1; min-height: 0; }
 #resort { height: 100%; display: flex; }
+
+/* all 10 places on a computer: the bar is full, so the less important words make room */
+@media (min-width: 701px) and (max-width: 1560px) {
+  .top:has([data-p="all"][aria-pressed="true"]) { gap: 12px; padding: 0 12px;
+    .brand b, #pass span, #updated { display: none; }
+    #tabs { gap: 0; } #tabs button { padding: 8px; } #tabs button[data-first] { margin-left: 9px; } #tabs button[data-first]::before { left: -5px; }
+    #refresh { padding: 4px 9px; flex-wrap: wrap; max-width: 96px; column-gap: 5px; row-gap: 0; justify-content: center; line-height: 1.2; } #refresh small { display: block; font-weight: 500; font-size: 10.5px; color: var(--muted); }
+  }
+}
 
 /* ---------- map ---------- */
 .mapwrap { flex: 1; min-width: 0; position: relative; }
@@ -99,6 +115,7 @@ main { flex: 1; min-height: 0; }
 .stats div + div { border-left: 1px solid var(--line); }
 .stats b { display: block; font-size: 19px; letter-spacing: -.3px; }
 .stats b small { font-size: 12px; color: var(--muted); font-weight: 500; }
+#stats a { color: var(--accent); }
 .stats span { font-size: 11px; color: var(--muted); }
 
 .wxi { flex: none; display: block; }
@@ -169,6 +186,8 @@ main { flex: 1; min-height: 0; }
 .swb[aria-pressed="false"] i { opacity: .3; }
 .wxt { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 760px; }
 .wxr { border-top: 1px solid var(--edge); }
+.wxg { border-top: 1px solid var(--edge); background: var(--head); padding: 5px 0; font-size: 12px; font-weight: 650; color: var(--ink2); }
+.wxg span { position: sticky; left: 0; padding: 0 8px; } .wxg + .wxr { border-top-color: var(--line); }
 .wxr.hd { border-top: 0; position: sticky; top: -14px; background: var(--head); border-radius: 12px 12px 0 0; z-index: 4; }
 .wxr .plot { position: relative; min-width: 0; }
 .wxr .plot svg { display: block; }
@@ -220,9 +239,13 @@ main { flex: 1; min-height: 0; }
   body { height: 100dvh; touch-action: manipulation; background: var(--panel);
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   /* top bar: the places slide sideways under the fixed refresh button; a name cut at the edge shows that there are more */
-  .top { height: 58px; gap: 0; padding: 0; }
+  /* two rows: pass, then places; the refresh button stands beside both */
+  .top { height: 88px; gap: 0; padding: 0; display: grid; grid-template: 36px 1fr / minmax(0, 1fr) auto; }
+  #pass { background: none; padding: 4px 6px 0 8px; gap: 5px; } #pass span { padding: 0 3px 0 4px; font-size: 13px; }
+  #pass button { flex: 1; max-width: 84px; padding: 5px 4px; border-radius: 999px; background: var(--soft); font-size: 14px; line-height: 20px; }
+  .upd { grid-area: 1 / 2 / 3 / 3; }
   .brand, #updated, #refresh span { display: none; }
-  #tabs { align-self: stretch; gap: 0; padding: 0 22px 0 6px; scrollbar-width: none; overscroll-behavior-x: contain;
+  #tabs { grid-area: 2 / 1; align-self: stretch; gap: 0; padding: 0 22px 0 6px; scrollbar-width: none; overscroll-behavior-x: contain;
     mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
   #tabs::-webkit-scrollbar { display: none; }
   #tabs button { flex: none; padding: 2px 11px 0; border-radius: 0; border-bottom: 3px solid transparent; font-size: 16px; line-height: 20px; font-weight: 600; color: var(--ink2); }

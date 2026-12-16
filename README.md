@@ -1,6 +1,16 @@
 # Ski Prep page
 
-A local web page for 5 Colorado resorts (Eldora, Winter Park, Copper, A-Basin, Steamboat):
+A web page for the 10 Colorado resorts that people from Denver and Boulder use most:
+
+| Pass | Resorts |
+|---|---|
+| Ikon | Eldora, Winter Park, Copper, A-Basin, Steamboat |
+| Epic | Vail, Beaver Creek, Breckenridge, Keystone |
+| Other | Loveland |
+
+- **My pass** (All, Ikon, Epic, Other, at the top): shows only the resorts of that pass, in the tabs and on the Weather
+  tab. The page remembers the choice. A link with `?pass=ikon`, `?pass=epic` or `?pass=other` opens it directly, so it can
+  be sent to friends.
 
 - **Weather** tab (first tab): one graph per resort, all on one time line and one scale, for the whole weather.gov
   forecast (about 7 days). Parameters overlap in the graph: snow = blue bars, temperature = orange line with dots
@@ -37,8 +47,8 @@ GitHub switches timed jobs off when the repository has no activity for 60 days; 
 ## At Cloudflare
 
 `wrangler.jsonc` and `worker.js` run the page at Cloudflare: it serves the files that `build_site.py` makes, and the small
-server `worker.js` passes on the data of Eldora and Copper (`relay/eldora`, `relay/copper`), which do not answer other web
-pages. The page then asks every source itself when it is opened, so no timer and no Mac helper are needed.
+server `worker.js` passes on the data of Eldora, Copper and Loveland (`relay/eldora`, `relay/copper`, `relay/loveland`), which
+do not answer other web pages. The page then asks every source itself when it is opened, so no timer and no Mac helper are needed.
 Settings at Cloudflare (Workers Builds, connected to this repository): build command `python3 build_site.py`, deploy command
 `npx wrangler deploy`. Every push to `main` builds and publishes again.
 Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site` compares the page's answers with `sources.py`.
@@ -46,7 +56,7 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 ## On a phone
 
 - Put it on the home screen: in Safari, Share › Add to Home Screen, and open it once from there with signal. It then
-  saves itself and all maps (about 3 MB); "✓ Saved on this device" under the run list says it is ready. The home-screen
+  saves itself and all maps (about 7 MB); "✓ Saved on this device" under the run list says it is ready. The home-screen
   app and Safari keep separate copies; Safari may delete its copy after 7 days without a visit.
 - One finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). Tap a run for its status.
 - Arrow button: blue dot = you, light circle = accuracy, small pointer = the direction you face (iPhone compass, else
@@ -65,8 +75,10 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 |---|---|
 | Lift/run status, Winter Park, Steamboat, A-Basin | `mtnpowder.com/feed?resortId=…` (the resorts' own report feed) |
 | Lift/run status, Eldora, Copper | `api.eldora.com` / `api.coppercolorado.com` (`/api/v1/dor/drupal/lifts`, `/trails`, `/snow-reports`) |
+| Lift/run status, Vail, Beaver Creek, Breckenridge, Keystone | the public project [Ski Run Scraper](https://github.com/jacobschulman/ski-run-scraper) by Jacob Schulman (`data/<resort>/terrain/latest.json`, every 15 minutes) |
+| Lift/run status, Loveland | the public report page `skiloveland.com/trail-lift-report/` (read from its tables) |
 | Run/lift shapes, buildings, roads | OpenStreetMap via Overpass API, saved in `data/osm_*.json`, `data/base_*.json` |
-| Forest | OpenStreetMap; A-Basin and Steamboat: ESA WorldCover 2021 (satellite, 10 m), because OpenStreetMap has little forest there |
+| Forest | Eldora, Winter Park, Copper: OpenStreetMap; all others: ESA WorldCover 2021 (satellite, 10 m) |
 | Elevation | AWS Terrain Tiles |
 | Weather | `api.weather.gov` points → forecast (day/night text), hourly (short text), grid data (hourly temperature, feels-like, wind, gusts, sky cover, snowfall blocks) |
 
@@ -77,7 +89,7 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 - `sources.py` – reads the resort feeds and weather.gov
 - `matcher.py` – matches resort names to OSM names (exact → aliases → variants → close spelling)
 - `aliases.json` – hand-made name links for names that differ a lot. Add one here if a run is "not on map".
-- `resorts.py` – resort list, map area, weather point
+- `resorts.py` – resort list, pass, map area, weather point
 - `fetch_osm.py` – re-download run shapes (once per season): `python3 fetch_osm.py`
 - `tools/` – builds the map data (see "The map"); `tools/terrain.py` holds the shared ground helpers
 - `trailmaps/<resort>/<map>/source.*` (only on the owner's computer; copyrighted, so not in the repository) – the resorts' own painted maps (PDF or image), only to look at when a run is
@@ -100,7 +112,7 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 
 ## Notes
 
-- 811 of the 835 runs and lifts on the resorts' lists are on the maps. The rest (mostly learning carpets and small
+- 1762 of the 1856 runs and lifts on the resorts' lists are on the maps. The rest (mostly learning carpets and small
   park features) show a "not on map" tag in the list.
 - Weather is for one weather.gov grid point per resort (about 2.5 km cell). Its elevation is shown on the page.
 
@@ -115,7 +127,7 @@ list are drawn.
 
 Add a resort:
 
-1. Put its feed, map area and bearing into `resorts.py`.
+1. Put its pass, feed, map area and bearing into `resorts.py`.
 2. Download the data: `python3 fetch_osm.py <resort>` (runs and lifts), `python3 tools/fetch_dem.py <resort>`
    (elevation), `python3 tools/fetch_base.py <resort>` (boundary, buildings, parking lots, roads). When OpenStreetMap
    has little forest there: `python3 tools/fetch_cover.py <resort>` (tree cover from satellite).
@@ -136,13 +148,15 @@ Notes:
   grey when closed) over the trees, with the name along its fall line; the forest inside is thinner.
 - Upper/Lower: when the resort lists "X (U)" and "X (L)" with their own status but OSM has one run X, the run is
   cut where another run or lift crosses it, nearest to half way (tools/edit_geo.py prints each cut).
+- Upper/Middle/Lower (Vail's Riva Ridge and others): one OSM run is cut by height into equal steps, and each cut moves to a
+  crossing when one is near. So the cut places are about right, not exact.
 - Traced runs are hand placed, so they are about right, not exact. Not on the painted maps, so not drawn:
   Copper's Bucksaw, Kid's Arena, Tubing Hill, Easy Road Traverse; Eldora's Caribou Crossing; A-Basin's Black Forest,
   Upper and Middle Columbine; Steamboat's Bonanza and Easy Rider carpets.
 - Live data on the public page: the files api/live/*.json are made by GitHub's timer, which may be late or not run at
   all. So web/direct.js also asks the sources from the browser when a part is older than 5 minutes: weather.gov for all
-  resorts, mtnpowder.com for Winter Park, A-Basin and Steamboat. Eldora's and Copper's servers refuse requests from other
-  web pages (code 403), so their lift status is as old as the file. direct.js repeats rules of sources.py; check both with
+  resorts, mtnpowder.com for Winter Park, A-Basin and Steamboat, and the Ski Run Scraper project for the Epic resorts. The
+  servers of Eldora, Copper and Loveland do not answer other web pages, so there their lift status is as old as the file. direct.js repeats rules of sources.py; check both with
   `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`.
 - GitHub's timer did not start once on the first day (2026-12-15). Backup: `tools/mac_update.sh install` lets a Mac start
   the update every 15 minutes from 5 AM to 6 PM Denver time, when the online data are older than 12 minutes. It needs the
@@ -152,6 +166,12 @@ Notes:
   A-Basin and Steamboat write "Scheduled" for lifts that run the next day. The number StatusId is the dot on the
   resorts' own pages: 0 = green (stopped for the night), 1 = red (closed all day). Green lifts count as open, with a
   note under the counts. Checked against the dots of A-Basin (9 of 9) and Steamboat (24 of 24) on 2026-12-15.
+- Epic resorts: the resorts' own pages do not answer programs, and this page does not go around that. If the project above
+  stops, the page shows the age of the last status and warns after 3 hours. It has no snow numbers. "Scheduled" = the lift runs
+  on the next ski day; outside its hours it counts as open, with a note. Breckenridge's boundary gates are left out.
+- Loveland: its report does not show short stops during the day, and it has no base depth. A run below two lifts counts as
+  open when one of the two tables says so.
+- The painted trail maps of Vail, Beaver Creek, Breckenridge, Keystone and Loveland were not compared with these maps.
 - Labels: each label belongs to a ground point and keeps its size. While the map moves, every label follows its point
   and turns with its run in each frame (no stretching). The places are checked a few times a second during the move: a
   label that still fits stays; only labels that no longer fit fade out, and new ones fade in.
@@ -172,6 +192,6 @@ Notes:
   (Winter Park's Village Way: Bowl, Switchyard, Switchyard to Mountain Road, Mountain Road, Tunnel to Parkway,
   Parkway Bypass; split at the Switchyard run, High Lonesome Express, the tunnel and Upper Parkway).
 
-Map data © OpenStreetMap contributors (Open Database License). Forest of A-Basin and Steamboat: © ESA WorldCover project 2021 /
+Map data © OpenStreetMap contributors (Open Database License). Forest of all resorts except Eldora, Winter Park and Copper: © ESA WorldCover project 2021 /
 Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0). Elevation: AWS Terrain Tiles. Forecast: National Weather Service.
 This is a personal project. It is not made or checked by the resorts: always follow the signs and ropes on the mountain.

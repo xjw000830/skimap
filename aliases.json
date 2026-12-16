@@ -83,5 +83,77 @@
   "BC Lift Line": "BC Liftline",
   "Skidaddle": "Ski Daddle",
   "Sunshine Lift Line Lower": "Sunshine Liftline Lower"
+ },
+ "vail": {
+  "Golden Peak T-Bar": "Golden Peak",
+  "Mongolia Platter #22": "Mongolia",
+  "Wapiti Platter #24": "Wapiti",
+  "Adventure Ridge Tubing #28": "Tubing Hill Lift",
+  "Inner Mongolia": "Inner Mongolia Bowl",
+  "Outer Mongolia": "Outer Mongolia Bowl"
+ },
+ "beavercreek": {
+  "Lower BC Mtn Express": "Lower Beaver Creek Mountain Express Lift",
+  "Upper BC Mtn Express": "Upper Beaver Creek Mountain Express Lift",
+  "Kestrel  Lower": [
+   "Kestral",
+   "Kestrel  Lower"
+  ],
+  "Kestrel  Middle": [
+   "Kestral",
+   "Kestrel  Middle"
+  ],
+  "Kestrel  Upper": [
+   "Kestral",
+   "Kestrel  Upper"
+  ],
+  "BC Expressway - Lower": [
+   "Beaver Creek Mountain Expressway",
+   "BC Expressway - Lower"
+  ],
+  "BC Expressway - Upper": [
+   "Beaver Creek Mountain Expressway",
+   "BC Expressway - Upper"
+  ],
+  "Larkspur - Lower": [
+   "Larkspur Bowl",
+   "Larkspur - Lower"
+  ],
+  "Larkspur - Upper": [
+   "Larkspur Bowl",
+   "Larkspur - Upper"
+  ],
+  "Borders": "Borders Skiway",
+  "Creekside": "Creekside Skiway",
+  "Pines/Chateau": "Borders Pines Chateau Skiway",
+  "Primrose-Larkspur to Straw": [
+   "Primrose-Larkspur to Straw",
+   "way/1560068780"
+  ],
+  "Primrose- Straw. Park to BG": [
+   "Primrose- Straw. Park to BG",
+   "way/1560068779",
+   "way/17041964",
+   "way/1560068783"
+  ],
+  "Primrose- BG to AH": [
+   "way/1324577898"
+  ],
+  "Ridgepoint": "Ridgepoint Skiway",
+  "Rhubarb": "Rihubarb Skiway",
+  "Wampum": "Wampum Skiway"
+ },
+ "breckenridge": {
+  "Snowbirds": [
+   "West Snowbird",
+   "Middle Snowbird",
+   "East Snowbird"
+  ]
+ },
+ "loveland": {
+  "So. Turtle Creek": "South Turtle Creek",
+  "No. Turtle Creek": "North Turtle Creek",
+  "North Star Bowl": "North Star",
+  "Wild Child Chutes": "Wild Child"
  }
 }

@@ -1,8 +1,9 @@
 /* Live data straight from the source, so that the page does not depend on when api/live/*.json was made.
- *   weather: weather.gov, all resorts          lifts and runs: mtnpowder.com (Winter Park, A-Basin, Steamboat)
+ *   weather: weather.gov, all resorts          lifts and runs: mtnpowder.com (Winter Park, A-Basin, Steamboat) and the
+ *   public project "Ski Run Scraper" (Vail, Beaver Creek, Breckenridge, Keystone)
  *   (&t = number of this 5 minutes: the feed's network keeps copies, and a copy first asked for by a program has no
  *   permission for web pages; with an own address the copy is made for us)
- * Eldora's and Copper's servers do not answer other web pages. Where the small server worker.js runs (Cloudflare), it
+ * The servers of Eldora, Copper and Loveland do not answer other web pages. Where the small server worker.js runs (Cloudflare), it
  * passes their data on at relay/<resort>; elsewhere their status comes only from api/live.
  * The same rules as in sources.py: a change there must be made here too (tools/check_direct.mjs compares the two).
  * newest(d) returns a copy of the answer d (api/live/<resort>.json) with newer parts. A part that fails stays as it was. */
@@ -43,6 +44,36 @@ const Direct = (() => {
     const last = snow.reduce((a, b) => (!a || (b.date || "") >= (a.date || "") ? b : a), null);
     return { now, summary: last ? { new_24h_in: num(last.computed?.["24_hour"]), base_depth_in: num(last.base_depth) } : null };
   }
+  function epic(feed) {
+    const now = new Map(), clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Denver", hour: "2-digit", minute: "2-digit" }).format(new Date());
+    for (const a of feed.GroomingAreas) {
+      for (const l of a.Lifts) {
+        const st = word(l.Status), night = st === "expected" && !((l.OpenTime || "08:30") <= clock && clock < (l.CloseTime || "16:00"));   // runs on the next ski day
+        now.set(key("lift", a.Name, l.Name), { status: night ? "open" : st, night: night || undefined, hours: l.OpenTime && l.CloseTime ? `${l.OpenTime} – ${l.CloseTime}` : null });
+      }
+      for (const t of a.Trails) now.set(key("run", a.Name, t.Name), { status: t.IsOpen ? "open" : "closed", groomed: !!t.IsGroomed });
+    }
+    return { now, summary: { as_of: feed.Date.replace(/\.\d+/, "") } };
+  }
+  function loveland({ page }) {                        // for each lift a heading "Lift 2 - OPEN", then a table of its runs
+    const now = new Map(), s = page.replace(/\s+/g, " "), SIGN = { amp: "&", quot: '"', apos: "'", nbsp: " ", lt: "<", gt: ">" };
+    const text = (h) => h.replace(/<[^>]+>/g, "").replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (m, d, x, w) => (w ? SIGN[w] ?? m : String.fromCodePoint(d ? +d : parseInt(x, 16)))).trim();
+    const parts = (h, tag) => [...h.matchAll(new RegExp(`<${tag}[^>]*>(.*?)</${tag}>`, "g"))].map((m) => m[1]);
+    for (const [, head, body] of s.matchAll(/<h2 id="tablepress-\d+-name"[^>]*>(.*?)<\/h2>.*?<tbody[^>]*>(.*?)<\/tbody>/g)) {
+      const m = /^(.*?)\s*[-–—]\s*(\w[\w ]*)$/.exec(text(head)); let area = "";
+      if (!m) continue;
+      for (const c of parts(body, "tr").map((r) => parts(r, "td"))) {
+        const name = c.length > 4 ? text(c[2]) : ""; if (!name) continue;
+        area ||= text(c[4]);
+        const id = key("run", text(c[4]), name), n = { status: c[1].includes("icon_open") ? "open" : "closed", groomed: c[3].includes("grooming") };
+        if (!now.has(id) || (n.status === "open" && now.get(id).status !== "open")) now.set(id, n);
+      }
+      const name = /[a-z]/.test(m[1]) ? m[1] : m[1].toLowerCase().replace(/(^|[^a-z])[a-z]/g, (x) => x.toUpperCase());
+      now.set(key("lift", area, name), { status: word(m[2]), hours: null });
+    }
+    const snow = /<table id="tablepress-1".*?<tbody[^>]*>.*?<td[^>]*>.*?<\/td>\s*<td[^>]*>(.*?)<\/td>/.exec(s);
+    return { now, summary: { new_24h_in: snow ? num(text(snow[1]).replace(/["”″]+$/, "")) : null, base_depth_in: null } };
+  }
   function applyStatus(d, { now, summary }) {          // new status for the lifts and runs that we know
     let known = 0;
     const items = d.items.map((it) => { const n = now.get(key(it.kind, it.area, it.name)); known += !!n; return n ? { ...it, ...n } : it; });
@@ -50,9 +81,10 @@ const Direct = (() => {
     return { items, summary: { ...(summary || d.summary), night: items.some((x) => x.night) } };
   }
   let relay = true;                                    // false: there is no small server here
-  const status = (d) => (d.feed
+  const status = (d) => (typeof d.feed === "number"
     ? json(`https://mtnpowder.com/feed?resortId=${d.feed}&t=${Math.floor(Date.now() / 3e5)}`).then(mtnpowder)
-    : json(`relay/${d.key}`).then(powdr, (e) => { if (/: 404$/.test(e.message)) relay = false; throw e; }));
+    : d.feed ? json(`https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/${d.feed}/terrain/latest.json`).then(epic)
+    : json(`relay/${d.key}`).then(d.key === "loveland" ? loveland : powdr, (e) => { if (/: 404$/.test(e.message)) relay = false; throw e; }));
 
   /* ---------- weather ---------- */
   const HOUR = 36e5, hourOf = (iso) => Math.floor(Date.parse(iso) / HOUR) * HOUR;
