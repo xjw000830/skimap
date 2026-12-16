@@ -104,7 +104,7 @@ function select(sel, zoom = true) {
   const drawn = M3?.selectItems(sel || [], zoom);
   renderList();
   showInfo(sel && popHTML(sel) + (drawn ? "" : `<div class="meta"><i>Not drawn on this map.</i></div>`));
-  if (sel) document.querySelector(".row.sel")?.scrollIntoView({ block: "nearest" });
+  if (sel && !small()) document.querySelector(".row.sel")?.scrollIntoView({ block: "nearest" });       // on a phone the list is below the screen: this would push the whole page up
 }
 
 /* Info about the selected run: a small bar at the bottom of the map, so the map around the run stays visible. */
@@ -561,7 +561,7 @@ function initOffline() {
   };
   const check = () => look().catch(() => {});
   sw.register("sw.js").then((r) => {
-    const ask = () => { if (!document.hidden) { r.update().catch(() => {}); check(); } };
+    const ask = () => { if (!document.hidden) { if (!newVersion) r.update().catch(() => {}); check(); } };
     document.addEventListener("visibilitychange", ask); $("#more").addEventListener("click", ask);
   }).catch((e) => console.warn("no offline copy:", e));
   sw.addEventListener("controllerchange", check);

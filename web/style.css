@@ -269,7 +269,7 @@ main { flex: 1; min-height: 0; }
   body { height: 100dvh; touch-action: manipulation; background: linear-gradient(var(--bar) 50%, var(--panel) 50%) var(--bar);
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
     --foot: env(safe-area-inset-bottom, 0px); }      /* height of the iPhone's own line at the bottom: graphs and map go under it, buttons stay above it */
-  main, #errors { background: var(--panel); }
+  main, #errors { background: var(--panel); } main { overflow: clip; }      /* the sheet reaches below the screen: nothing may scroll the page down to it */
   .top { grid-template: 46px 46px / auto 1fr; }
   .brand { font-size: 33px; padding-left: 11px; }
   .right { padding-right: 5px; gap: 3px; } #pass { gap: 5px; } #pass button { width: 55px; } #more { width: 28px; }

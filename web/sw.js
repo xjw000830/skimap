@@ -29,7 +29,20 @@ async function save(name, files) {
   }));
 }
 
+/* Cloudflare can send the old sw.js once more after the new one: a saved newer version must stay */
+const parts = (v) => v.split(".").map((n) => parseInt(n) || 0);
+async function newerIsSaved() {
+  for (const k of await caches.keys()) {
+    const v = k.startsWith("page-") && (await (await (await caches.open(k)).match("./"))?.text())?.match(/name="version" content="([^"]*)"/)?.[1];
+    if (!v) continue;
+    const [a, b] = parts(v), [c, d] = parts(NUMBER);
+    if (a > c || (a === c && b > d)) return true;
+  }
+  return false;
+}
+
 self.addEventListener("install", (e) => e.waitUntil((async () => {
+  if (await newerIsSaved()) throw new Error(`${NUMBER} is older than the saved version`);
   for (const [name, files] of Object.entries(FILES)) {
     if (await caches.has(name)) continue;                              // this version is here already
     try { await save(name, files); }
