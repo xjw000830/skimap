@@ -10,9 +10,10 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
 | Epic | Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte |
 | Other | Loveland |
 
-- **My pass** (All, Ikon, Epic, Other, at the top): shows only the resorts of that pass, in the tabs and on the Weather
-  tab. The page remembers the choice. A link with `?pass=ikon`, `?pass=epic` or `?pass=other` opens it directly, so it can
-  be sent to friends.
+- **Passes** (Ikon, Epic, Other, at the top): each button switches the resorts of that pass on or off, in the tabs and on
+  the Weather tab. The page remembers the choice. A link with `?pass=ikon` or `?pass=ikon,other` opens it directly, so it
+  can be sent to friends. The Ikon and Epic logos on the buttons are trademarks of their owners; this page is not
+  connected to them.
 
 - **Weather** tab (first tab): one graph per resort, all on one time line and one scale, for the whole weather.gov
   forecast (about 7 days). Parameters overlap in the graph: snow = blue bars, temperature = orange line with dots
@@ -28,7 +29,7 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
 - **Right column**: the `›` handle on the map's right edge (or key `L`) hides it, so the map gets the full width;
   `‹ Runs & lifts` shows it again. The page remembers the choice. Key `/` also shows it.
 - **Side bar** weather: one line (now, wind, snow next 7 days) and a button to the Weather tab.
-- **Refresh** button (or key `R`) fetches new data now. Otherwise data are cached for 10 minutes.
+- **Updated 9:20 PM** button (on the Weather tab and in the corner of the map; or key `R`) fetches new data now. Otherwise data are cached for 10 minutes.
 
 ## Start
 
