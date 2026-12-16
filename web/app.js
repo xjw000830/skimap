@@ -152,16 +152,6 @@ function wxIcon(short, day, size = 32) {
   }[k];
   return `<svg class="wxi" width="${size}" height="${size}" viewBox="0 0 32 32" aria-label="${esc(short)}">${body}</svg>`;
 }
-/* temperature colour: blue when very cold, through white-ish, to orange when mild */
-function tempCol(t) {
-  const stops = [[-10, [76, 110, 245]], [10, [34, 139, 230]], [25, [21, 170, 191]], [35, [148, 216, 45]], [50, [252, 196, 25]], [65, [253, 126, 20]]];
-  if (t <= stops[0][0]) return `rgb(${stops[0][1]})`;
-  for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) {
-    const [t0, a] = stops[i - 1], [t1, b] = stops[i], k = (t - t0) / (t1 - t0);
-    return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * k))})`;
-  }
-  return `rgb(${stops[stops.length - 1][1]})`;
-}
 const gustCls = (g) => (g >= 40 ? "hi" : g >= 25 ? "mid" : "");
 const HR = 3600e3;
 const skyWord = (c) => (c == null ? "" : c < 15 ? "Clear" : c < 40 ? "Mostly clear" : c < 70 ? "Partly cloudy" : c < 90 ? "Mostly cloudy" : "Cloudy");
@@ -189,7 +179,7 @@ function renderWxLine(key) {
   if (!w?.hourly?.length) { el.innerHTML = `<div class="muted">${d?.errors?.weather ? "Weather: " + esc(d.errors.weather) : "Weather loading…"}</div>`; return; }
   const h = w.hourly[0], t = +new Date(h.t), tot = snowTotal(w, t), txt = h.short || skyWord(h.sky);
   el.innerHTML = `<div class="wxline">${wxIcon(txt, daylight(t + HR / 2, w.lat, w.lon), 34)}
-    <div><b style="color:${tempCol(h.temp_f)}">${h.temp_f}°</b> <span class="muted">feels ${h.feel_f ?? h.temp_f}°</span> · ${esc(txt)}<br>
+    <div><b class="tc">${h.temp_f}°</b> <span class="muted">feels ${h.feel_f ?? h.temp_f}°</span> · ${esc(txt)}<br>
     Wind ${h.wind_mph} mph${h.gust_mph ? `, gusts <span class="g ${gustCls(h.gust_mph)}">${h.gust_mph}</span>` : ""} ·
     ${tot >= 0.1 ? `<b class="sn">${tot.toFixed(1)}"</b> snow next 7 days` : "no snow next 7 days"}</div>
     <button class="go" title="Open the Weather tab">7 days ›</button></div>`;
@@ -278,7 +268,7 @@ function axisSVG(sc, lat, lon) {                          // day names, hours, n
   for (let t = sc.t0; t < sc.t1; t += HR) if (!daylight(t + HR / 2, lat, lon)) g += `<rect x="${x(t)}" y="18" width="${x(t + HR) - x(t) + 0.5}" height="16" class="night"/>`;
   for (const [a, b] of daySegs(sc)) {
     const w = x(b) - x(a);
-    if (a !== sc.t0) g += `<line x1="${x(a)}" x2="${x(a)}" y1="0" y2="34" stroke="#cfd6e0"/>`;
+    if (a !== sc.t0) g += `<line x1="${x(a)}" x2="${x(a)}" y1="0" y2="34" class="mid"/>`;
     if (w >= 46) g += `<text x="${(x(a) + x(b)) / 2}" y="14" text-anchor="middle" class="dn">${fmt(a, { weekday: "short" })} <tspan class="muted">${fmt(a, { day: "numeric" })}</tspan></text>`;
     if (w >= 110) for (let t = a; t < b; t += HR) {
       const hr = localHour(t);

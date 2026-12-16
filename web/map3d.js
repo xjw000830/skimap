@@ -35,7 +35,7 @@ const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag)
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 const CSS = `
-.m3d { position: absolute; inset: 0; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; background: linear-gradient(#dfe8f3, #eef2f8 45%); }
+.m3d { position: absolute; inset: 0; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; background: var(--sky); }
 .m3d canvas { display: block; cursor: grab; }
 .m3d canvas.drag { cursor: grabbing; }
 .m3d .lay { position: absolute; inset: 0; pointer-events: none; }
@@ -76,16 +76,16 @@ const CSS = `
                   text-transform: uppercase; fill: #fff; }
 .m3d .lift-lbl rect { stroke: #fff; stroke-width: 1.2; }
 .m3d .lift-lbl.hl rect { stroke: #ffd43b; stroke-width: 3.5; }
-.m3d .turn { position: absolute; right: 12px; top: 12px; background: #ffffffe8; border-radius: 12px; padding: 6px 9px;
+.m3d .turn { position: absolute; right: 12px; top: 12px; background: var(--glass); border-radius: 12px; padding: 6px 9px;
         box-shadow: 0 1px 6px #0002; display: flex; align-items: center; gap: 7px; font-size: 12px; }
-.m3d .turn button { border: 0; background: #eef1f5; border-radius: 8px; height: 28px; min-width: 28px; font-size: 14px; cursor: pointer; }
-.m3d .turn .dir { width: 88px; color: #6b7684; }
+.m3d .turn button { border: 0; color: var(--ink); background: var(--soft); border-radius: 8px; height: 28px; min-width: 28px; font-size: 14px; cursor: pointer; }
+.m3d .turn .dir { width: 88px; color: var(--muted); }
 .m3d .turn svg { width: 32px; height: 32px; cursor: pointer; }
-.m3d .tip { position: absolute; pointer-events: none; background: #fff; border-radius: 8px; padding: 4px 8px; font-size: 12.5px;
+.m3d .tip { position: absolute; pointer-events: none; background: var(--raised); border-radius: 8px; padding: 4px 8px; font-size: 12.5px;
        box-shadow: 0 2px 8px #0003; white-space: nowrap; z-index: 3; }
 .m3d .tip .pill { margin-left: 6px; }
-.m3d .loading { position: absolute; inset: 0; display: grid; place-items: center; color: #6b7684; font-size: 14px; }
-.m3d .help { position: absolute; right: 12px; bottom: 12px; font-size: 11px; color: #6b7684; background: #ffffffc0;
+.m3d .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; }
+.m3d .help { position: absolute; right: 12px; bottom: 12px; font-size: 11px; color: var(--muted); background: var(--glass);
         border-radius: 8px; padding: 3px 8px; pointer-events: none; }
 /* "you are here": blue dot, accuracy on the ground, and a pointer for the direction you face */
 .m3d .me { pointer-events: none; }
@@ -95,7 +95,7 @@ const CSS = `
 .m3d .me.old .dot, .m3d .me.old .face { fill: #868e96; }
 @media (max-width: 700px) {
   .m3d .turn { padding: 5px; } .m3d .turn button, .m3d .turn .dir { display: none; } .m3d .turn svg { width: 40px; height: 40px; }
-  .m3d .help { top: 70px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); font-size: 12px; white-space: nowrap; background: #ffffffe8; }
+  .m3d .help { top: 70px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); font-size: 12px; white-space: nowrap; background: var(--glass); }
 }
 `;
 
@@ -822,7 +822,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       const g = Math.atan2(b[1] - a[1], b[0] - a[0]);
       if (!claim(row(at[0], at[1], w, h * 0.55 + gap(), h * 0.6, Math.cos(g), Math.sin(g)), d === now)) continue;
       put({ key, f, kind: "lift", cls: "lift-lbl", sig: f.label_name + f.open, at: world(at), from: world(a), to: world(b), draw(n) {
-        el("rect", { x: -bw / 2, y: -bh / 2, width: bw, height: bh, rx: 2.5, fill: f.open ? "#e03131" : "#a9b2bd" }, n);
+        el("rect", { x: -bw / 2, y: -bh / 2, width: bw, height: bh, rx: 2.5, fill: f.open ? "#d92c2c" : "#6c7786" }, n);
         el("text", { "text-anchor": "middle", dy: FL * 0.36 }, n).textContent = f.label_name;
       } });
       return;
@@ -978,7 +978,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
         (f.park ? "Terrain park" : f.ex ? "Extreme terrain" : DNAME[f.difficulty] || "Run");
     const names = [...new Set(f.items.map((x) => x.name))].join(" · ") || f.name;
     return `<b>${esc(names)}</b><span class="pill ${f.status}">${f.items.length ? f.status : "not on status list"}</span>` +
-           `<div style="color:#6b7684;font-size:12px;margin-top:2px">${kind}${it?.hours ? " · " + esc(it.hours) : ""}` +
+           `<div style="color:var(--muted);font-size:12px;margin-top:2px">${kind}${it?.hours ? " · " + esc(it.hours) : ""}` +
            `${it?.night ? " · stopped for the night" : ""}</div>`;
   }
   function setHover(f) {
