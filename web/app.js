@@ -47,7 +47,8 @@ const SERVER = location.port === "8765";
 async function freshen(key, refresh = false) {
   const d = S.live[key];
   if (SERVER || !d || (!refresh && Date.now() - Math.min(new Date(d.fetched), new Date(d.wx_fetched)) < 5 * 60e3)) return false;
-  const n = await Direct.newest(d);
+  S.asking = (S.asking || 0) + 1;                // no "hours old" warning while newer data are on the way
+  const n = await Direct.newest(d).finally(() => { S.asking--; });
   if (S.live[key] !== d || (n.fetched === d.fetched && n.wx_fetched === d.wx_fetched)) return false;
   S.live[key] = n; saveLive(key);
   return true;
@@ -186,7 +187,7 @@ const snowTotal = (w, from) => blocks(w, from).reduce((s, b) => s + b.in, 0);
 /* one weather line in the side bar; the full forecast is on the Weather tab */
 function renderWxLine(key) {
   const d = S.live[key], w = d?.weather, el = $("#wx");
-  if (!w?.hourly?.length) { el.innerHTML = `<div class="muted">${d?.errors?.weather ? "Weather: " + esc(d.errors.weather) : "Weather loading…"}</div>`; return; }
+  if (!w?.hourly?.length) { el.innerHTML = `<div class="muted">${d ? "No forecast at the moment." : "Weather loading…"}</div>`; return; }
   const h = w.hourly[0], t = +new Date(h.t), tot = snowTotal(w, t), txt = h.short || skyWord(h.sky);
   el.innerHTML = `<div class="wxline">${wxIcon(txt, daylight(t + HR / 2, w.lat, w.lon), 34)}
     <div><b class="tc">${h.temp_f}°</b> <span class="muted">feels ${h.feel_f ?? h.temp_f}°</span> · ${esc(txt)}<br>
@@ -297,7 +298,7 @@ function fillWxRow(row, k, sc) {
     (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small class="muted">in 7 days</small></div>` : "");
   row.querySelector(".rn").onclick = () => show(k);
   if (!ok) {
-    plot.innerHTML = `<div class="muted" style="padding:34px 12px 20px">${d?.errors?.weather ? "No forecast: " + esc(d.errors.weather) : "Loading…"}</div>`;
+    plot.innerHTML = `<div class="muted" style="padding:34px 12px 20px">${d ? "No forecast at the moment." : "Loading…"}</div>`;
     return;
   }
   const { x, W } = sc, { H, TOP, BOT } = WX, dx = x(sc.t0 + HR) - x(sc.t0), bl = blocks(w, sc.t0);
@@ -512,6 +513,11 @@ async function share() {
 const ICON = {
   add: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M12 8v8M8 12h8"/></svg>',
   share: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7 12 2.5 16.5 7M8 10.5H5.5V21h13V10.5H16"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  lines: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+  again: '<svg viewBox="0 0 24 24"><path d="M19 13a7 7 0 1 1-7-7h2M11 2.5 14.5 6 11 9.5"/></svg>',
+  tabs: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5.5 15A2.5 2.5 0 0 1 3 12.5V5.5A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5"/></svg>',
   dots: '<svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></svg>',
   dotsUp: '<svg viewBox="0 0 24 24"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="4"/></svg>',
 };
@@ -521,11 +527,13 @@ window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); ques
 window.addEventListener("appinstalled", () => { question = null; renderMore(); });
 const canAdd = () => (IPHONE || /Android/.test(UA)) && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches;
 function addSteps() {                                       // as few words as possible
-  const add = `Find ${ICON.add} <b>Add to Home Screen</b>`;
+  const add = `Tap ${ICON.add} <b>Add to Home Screen</b><small>Not there? Tap ${ICON.down} <b>View More</b> or scroll down.</small>`;
+  // Safari's own bar as iOS 26.3 draws it, so nobody takes our "⋮" for it. The user may choose another bar; a page cannot read which
+  const bar = `<span class="bar" aria-hidden="true"><i>${ICON.back}</i><i><b>${ICON.lines}</b><span>whereweskiing.com</span>${ICON.again}</i><i>${ICON.tabs}</i></span><small>Another bar? Tap ${ICON.share} or ${ICON.dots} there.</small>`;
   if (/MicroMessenger|FBA[NV]|Instagram|Line\//.test(UA)) return [`Tap ${ICON.dots} at the top right`, `Tap <b>Open in ${IPHONE ? "Safari" : "Browser"}</b>`, `Tap ${ICON.dotsUp} there again`];      // a chat app cannot add a page
   if (!IPHONE) return [`Tap ${ICON.dotsUp} in the browser`, "Tap <b>Add to Home screen</b> or <b>Install</b>"];
   // Safari 26 and later has the share button behind "..."; before that, and in Chrome, it is on the screen
-  return [/Version\/(2[6-9]|[3-9]\d)/.test(UA) && /iPhone/.test(UA) ? `Tap ${ICON.dots}, then ${ICON.share} <b>Share</b>` : `Tap ${ICON.share} <b>Share</b> in the browser`, add, "Tap <b>Add</b>"];
+  return [/Version\/(2[6-9]|[3-9]\d)/.test(UA) && /iPhone/.test(UA) ? `In <b>Safari's bar</b>, tap ${ICON.lines}, then ${ICON.share} <b>Share</b>${bar}` : `In the <b>browser's own bar</b>, tap ${ICON.share} <b>Share</b>`, add, "Tap <b>Add</b>"];
 }
 /* The button at the right end of the top bar, on every page. A phone's browser: "⋮" with Share and Add to Home Screen.
    When only Share is left (a computer, or opened from the home screen), the button is Share itself */
@@ -543,7 +551,7 @@ function openMenu(on) {
 async function addToHome() {
   if (question) { const q = question; question = null; q.prompt(); return; }       // it can be shown only once; the next tap shows the steps
   const el = $("#how");
-  el.innerHTML = `<div class="app"><img src="icon-180.png?v=2" alt=""><div><b>Where We Skiing</b><span>Opens like an app, also without signal</span></div></div>
+  el.innerHTML = `<div class="app"><img src="icon-180.png?v=2" alt=""><div><b>We Skiing</b><span>Opens like an app, also without signal</span></div></div>
     <ol>${addSteps().map((t) => `<li><div>${t}</div></li>`).join("")}</ol><button class="ok">OK</button>`;
   el.onclick = (e) => { if (e.target === el || e.target.closest(".ok")) el.close(); };
   el.showModal();
@@ -573,8 +581,12 @@ function renderUpdated() {
   renderTabs();
   const when = ts.length ? fmt(ts[0], age > 12 ? { weekday: "short", ...clock } : clock) : "";
   S.when = when; renderRefresh();
-  const errs = keys.flatMap((k) => Object.entries(S.live[k]?.errors || {}).map(([p, e]) => `${S.resorts[k].name} ${p}: ${e}`));
-  if (age > 3) errs.unshift(`These data are ${Math.round(age)} hours old. ${S.cur === "weather" ? "The forecast" : "Lifts and runs"} may have changed.`);
+  // only what a visitor should know, in plain words; the technical reason stays in S.live[k].errors
+  const wx = S.cur === "weather", part = wx ? "weather" : "items", what = wx ? "forecast" : "lift and run status", errs = [];
+  const names = (l) => l.map(shortName).join(", "), none = keys.filter((k) => S.live[k] && !S.live[k][part]);
+  const old = keys.filter((k) => stamp(k) && Date.now() - new Date(stamp(k)) > 3 * HR);
+  if (none.length) errs.push(`No ${what} for ${names(none)} at the moment.`);
+  if (old.length && !S.asking) errs.push(`The ${what}${wx && old.length < keys.length ? ` for ${names(old)}` : ""} is ${Math.round(age)} hours old and may have changed.`);
   if (S.bad) errs.push(S.bad);
   $("#errors").innerHTML = errs.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join("");
 }
@@ -605,7 +617,7 @@ async function show(key, refresh = false) {
         .catch((e) => { S.live[k] = { errors: { load: e.message } }; })
         .then(() => { if (S.cur === "weather") { renderWeatherTab(); renderUpdated(); } })));
     const newer = await Promise.all(keys.map((k) => freshen(k, refresh)));
-    if (newer.some(Boolean) && S.cur === "weather") { renderWeatherTab(); renderUpdated(); }
+    if (S.cur === "weather") { if (newer.some(Boolean)) renderWeatherTab(); renderUpdated(); }
     mapProgram().catch(() => {});                           // the weather is shown: get ready for the next tab
     return;
   }
@@ -618,7 +630,7 @@ async function show(key, refresh = false) {
   if (S.cur !== key) return;
   const status = () => { renderStats(key); renderWxLine(key); renderUpdated(); renderList(); };
   status();
-  const newer = freshen(key, refresh).then((x) => { if (x && S.cur === key) status(); return x; });
+  const newer = freshen(key, refresh).then((x) => { if (S.cur === key) { if (x) status(); else renderUpdated(); } return x; });
   try {
     M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); },
       avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)") });

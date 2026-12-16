@@ -56,8 +56,9 @@ def live(key, refresh=False):
     (status, err_s), (wx, err_w) = f_status.result(), f_wx.result()
 
     kind, arg = cfg["feed"]
+    now = datetime.now().astimezone().isoformat(timespec="seconds")
     out = {"key": key, "feed": arg if kind in ("mtnpowder", "epic") else None,      # web/direct.js asks this feed itself
-           "fetched": datetime.now().astimezone().isoformat(timespec="seconds"), "errors": {}}
+           "fetched": now, "wx_fetched": now, "errors": {}}
     if status:
         items, summary = status
         out.update(items=items, summary=summary)
@@ -68,12 +69,12 @@ def live(key, refresh=False):
     else:
         out["errors"]["weather"] = err_w
 
-    # If one part failed, keep the last good copy of that part (marked as old).
+    # If one part failed, keep the last good copy of that part, with its own time (so the page asks again at once).
     if c:
-        for part in ("items", "summary", "weather"):
+        for part, time_of in (("items", "fetched"), ("summary", "fetched"), ("weather", "wx_fetched")):
             if part not in out and part in c:
                 out[part] = c[part]
-                out["errors"][part + "_stale_from"] = c["fetched"]
+                out[time_of] = c["errors"].get(part + "_stale_from") or c.get(time_of) or c["fetched"]
     if "items" in out:          # match again also for an old copy: the shapes (data/geo_<key>.json) may have changed
         m = match(key, out["items"], json.loads((DATA / f"geo_{key}.json").read_text()))
         for i, it in enumerate(out["items"]):

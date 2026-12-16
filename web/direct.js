@@ -145,8 +145,8 @@ const Direct = (() => {
   let server = true;                                   // false: our small server is not there
   async function newest(d, { get = json, ask = true } = {}) {      // ask: use now/<resort> first (worker.js itself does not)
     const out = { ...d, errors: { ...d.errors } };
-    const gotStatus = (x, t) => { Object.assign(out, applyStatus(d, x), { fetched: t }); for (const k of ["status", "items_stale_from", "summary_stale_from"]) delete out.errors[k]; };
-    const gotWeather = (w, t) => { Object.assign(out, { weather: w, wx_fetched: t }); for (const k of ["weather", "weather_stale_from"]) delete out.errors[k]; };
+    const gotStatus = (x, t) => { Object.assign(out, applyStatus(d, x), { fetched: t }); delete out.errors.status; };
+    const gotWeather = (w, t) => { Object.assign(out, { weather: w, wx_fetched: t }); delete out.errors.weather; };
     const warn = (e) => console.warn("no direct data:", e.message), fresh = (t) => Date.now() - new Date(t) < 10 * 60e3;
     let n = null;
     if (ask && server) try {

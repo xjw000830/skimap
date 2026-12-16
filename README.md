@@ -59,6 +59,7 @@ Test: `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site`
 
 - **⋮ › Add to Home Screen** (top right, phones only): Android asks at once; an iPhone does not let a page do this, so
   a window shows the steps for this browser (Safari, Chrome, or a chat app such as WeChat, which must open Safari first).
+  Only the browser's own share menu has this function, not the one that a page can open. The name there is "We Skiing".
   The phone keeps the name and icon of that day; everything else updates by itself. Open it once from there with signal. It then
   saves itself and all maps (about 7 MB); "✓ Saved on this device" under the run list says it is ready. The home-screen
   app and Safari keep separate copies; Safari may delete its copy after 7 days without a visit.
