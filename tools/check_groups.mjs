@@ -1,10 +1,10 @@
 /* Checks the rules of a group (groups.js): node tools/check_groups.mjs */
 import assert from "node:assert/strict";
 import { answer, endOf, newCode, cleanCode, RULE } from "../groups.js";
-const T = 1e12, MIN = 60e3, key = (c) => c.repeat(24);
+const T = Date.parse("2026-12-16T09:00-07:00"), MIN = 60e3, key = (c) => c.repeat(24);
 let g = null;
-for (const [made, end] of [["2026-12-16T08:00-07:00", "2026-12-16T17:00-07:00"], ["2026-12-16T15:59-07:00", "2026-12-16T17:00-07:00"], ["2026-12-16T16:01-07:00", "2026-12-17T17:00-07:00"], ["2026-12-16T22:00-07:00", "2026-12-17T17:00-07:00"],
-  ["2026-12-17T00:10-07:00", "2026-12-17T17:00-07:00"], ["2027-03-13T20:00-07:00", "2027-03-14T17:00-06:00"], ["2027-03-14T01:00-07:00", "2027-03-14T17:00-06:00"], ["2026-10-31T20:00-06:00", "2026-11-01T17:00-07:00"]])       // the last three: the clocks change
+for (const [made, end] of [["2026-12-16T08:00-07:00", "2026-12-16T17:00-07:00"], ["2026-12-16T15:59-07:00", "2026-12-16T17:00-07:00"], ["2026-12-16T16:00-07:00", "2026-12-16T22:00-07:00"], ["2026-12-16T20:59-07:00", "2026-12-16T22:00-07:00"], ["2026-12-16T21:00-07:00", "2026-12-17T17:00-07:00"], ["2026-12-16T22:00-07:00", "2026-12-17T17:00-07:00"],
+  ["2026-12-17T00:10-07:00", "2026-12-17T17:00-07:00"], ["2027-03-13T22:00-07:00", "2027-03-14T17:00-06:00"], ["2027-03-14T01:00-07:00", "2027-03-14T17:00-06:00"], ["2026-10-31T22:00-06:00", "2026-11-01T17:00-07:00"]])       // the last three: the clocks change
   assert.equal(new Date(endOf(Date.parse(made))).toISOString(), new Date(end).toISOString(), made);
 const DAY = endOf(T) - T;
 const ask = (who, what, more = {}, at = T) => { const r = answer(g && structuredClone(g), { do: what, key: key(who), ...more }, at, "427183"); g = r.group; return r; };
@@ -47,6 +47,17 @@ for (const live of ["0b".repeat(18), undefined, "x", key("b")]) assert.equal(ans
 assert.equal(answer(null, { do: "live", live: L, pos: pos() }, T, "427183").status, 404);
 r = ask("b", "sync", {}, T + 11 * MIN); assert.ok(!JSON.stringify(r.reply).includes(L)); assert.equal(r.reply.heard, undefined); assert.equal(ask("a", "sync", {}, T + 11 * MIN).reply.heard, 10 * MIN);
 g.people[0].heard = g.people[0].pos.at = T + 11 * MIN; assert.equal(ask("b", "sync", {}, T + 11 * MIN).reply.next, RULE.slow);       // a friend with a locked phone: no reason to ask often
+// silent: at rest, or no signal?
+g = null; ask("a", "create", { name: "A", live: L }); ask("b", "join", { name: "B" });
+const app = (t, lat, slow) => { g = answer(structuredClone(g), { do: "live", live: L, pos: pos(0, lat), slow }, t, "427183").group; }, sees = (t) => ask("b", "sync", {}, t).reply.people[0];
+app(T, 39.1, false); app(T + MIN, 39.103, false); let s = sees(T + 5 * MIN); assert.ok(!("rest" in s) && !s.lost); assert.equal(sees(T + 8 * MIN).lost, true);       // it moved, then nothing: no signal
+app(T + 9 * MIN, 39.11, false); app(T + 10 * MIN, 39.111, true); s = sees(T + 40 * MIN); assert.equal(s.rest, 30 * MIN); assert.ok(!s.lost);       // the early one: rests
+ask("a", "sync", { pos: pos(0, 39.111) }, T + 41 * MIN); assert.equal(sees(T + 42 * MIN).rest, 32 * MIN);       // it looks at the page at the table: still resting
+app(T + 45 * MIN, 39.1112, true); assert.ok(!("rest" in sees(T + 46 * MIN))); assert.equal(sees(T + 52 * MIN).lost, true);       // starts again
+app(T + 53 * MIN, 39.1113, true); app(T + 54 * MIN, 39.1114, true); ask("a", "sync", { pos: pos(0, 39.12) }, T + 55 * MIN); assert.ok(!("rest" in sees(T + 55 * MIN)));       // the page shows it somewhere else
+// two friends look for each other
+const both = (lat, gap = 0) => { ask("b", "sync", { pos: pos(0, 39.2) }, T + 60 * MIN); return ask("a", "sync", { pos: pos(0, lat) }, T + 60 * MIN + gap).reply.next; };
+assert.equal(both(39.202), RULE.near); assert.equal(both(39.2001), RULE.fast); assert.equal(both(39.21), RULE.fast); assert.equal(both(39.202, 80e3), RULE.fast); g.sent = RULE.many; assert.equal(both(39.202), RULE.slow);
 console.log("groups: all good");
 
 /* the public server (worker.js) with a storage in memory: the same storage for one code, deleted on time */

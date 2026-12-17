@@ -24,7 +24,7 @@ function* day(h) {                                                      // a pla
   }
 }
 
-let clock = 1.8e12; Date.now = () => clock;
+let clock = Date.parse("2026-12-26T09:30-07:00"); Date.now = () => clock;
 const n = { live: 0, group: 0, objects: 0, rows: 0 }, all = new Map();
 class Store {
   data = new Map(); at = null;
@@ -54,7 +54,7 @@ for (let s = 1; s <= HOURS * 3600; s++) {
     const was = p.now.rest; p.now = p.walk.next().value; const [lat, lon] = p.now.at;
     if (p.now.rest ? !was : !p.last || dist(p.last, p.now.at) >= metres || s - p.lastAt >= 300) {                  // the helper app
       p.last = p.now.at; p.lastAt = s; sent++;
-      await ask("live", new URLSearchParams({ id: p.live, lat, lon, timestamp: Math.round(clock / 1e3), accuracy: 8 }));
+      await ask("live", new URLSearchParams({ id: p.live, lat, lon, timestamp: Math.round(clock / 1e3), accuracy: 8, speed: p.now.rest ? 0 : 15 }));
     }
     if ((s + p.look) % 600 < 60) {                                      // looks at the page for a minute
       if ((s + p.look) % 600 === 0) p.next = s;

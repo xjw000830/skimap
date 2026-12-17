@@ -92,8 +92,8 @@ async function numbers(request, env) {
 /* POST /live: the helper app Traccar Client sends one position of a phone that is locked. It knows only its own secret ("id"), not the group.
  * So the phone has a page in an address book (class Phone): secret -> code of today's group. The code stays in the cache for an hour, to ask
  * the book less often; when the group does not know the phone, the book is asked again. A phone without a group (forgotten after 5 PM, when
- * all groups end) is remembered for 5 minutes: until then its positions cost one question each and nothing more. Everything else that the app sends (speed, height,
- * battery, a token for messages) is dropped here. The answer is always "OK", also when there is no group: the app would try again for nothing. */
+ * all groups end) is remembered for 5 minutes: until then its positions cost one question each and nothing more. The speed only tells if the
+ * phone rests, and is not kept; everything else that the app sends (height, battery, a token for messages) is dropped here. The answer is always "OK", also when there is no group: the app would try again for nothing. */
 const book = (env, live) => (what, body) => env.PHONES.get(env.PHONES.idFromName(live)).fetch(`https://phone/${what}`, { method: "POST", body });
 const NOBODY = "-";
 async function live(request, env, ctx) {
@@ -102,7 +102,7 @@ async function live(request, env, ctx) {
   const pos = { lat: num("lat"), lon: num("lon"), acc: num("accuracy", 50), age: late > 180e3 ? late : 0 };       // the clock of the phone may be wrong by a minute or two
   if (!id || !Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) return ok;
   const cache = globalThis.caches?.default, at = new URL(`/live/${id}`, request.url).href;
-  const tell = async (code) => (await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q: { do: "live", live: id, pos }, code }) })).ok;
+  const tell = async (code) => (await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q: { do: "live", live: id, pos, slow: num("speed", 0) < 1 }, code }) })).ok;
   const kept = await (await cache?.match(at))?.text();
   if (kept === NOBODY || kept && await tell(kept)) return ok;
   const code = await (await book(env, id)("where")).text(), good = code && code !== kept && await tell(code);

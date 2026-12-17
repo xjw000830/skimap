@@ -117,9 +117,9 @@ Friends in a group see each other on the map. The button with two people stands 
 computer and on the test page; on the public page only after one visit with `?friends=1`, or through an invitation.
 
 - Create a group, or join with the link or the 6-digit code. No account. A name is enough; this phone remembers it. At most 12
-  people; every group ends at 5 PM in Colorado (a group made after 4 PM: the next day at 5 PM, for night skiing or for tomorrow; `endOf` in `groups.js`).
+  people; every group ends at 5 PM in Colorado (made from 4 PM on: at 10 PM, for night skiing; from 9 PM on: the next day at 5 PM; `endOf` in `groups.js`).
 - In a group = sharing. The page sends the position and asks for the others every 20 s, only while it is on the screen;
-  every 60 s when no friend is live or the group has sent 2,000 positions. The server says it (`pace` in `groups.js`).
+  every 60 s when no friend is live or the group has sent 2,000 positions; every 5 s when two friends look at the page and are 30 to 500 m apart. The server says it (`pace` in `groups.js`).
   The free plan of Cloudflare allows 100,000 questions and 100,000 writes a day; one position = one of each.
   "Leave" deletes the person and the position at once (without signal: as soon as there is signal again).
 - 6 digits = 1,000,000 codes. So that nobody can try them all, one internet connection gets 20 wrong codes an hour (`Door` in `worker.js`); the number
@@ -135,6 +135,7 @@ computer and on the test page; on the public page only after one visit with `?fr
   `Phone` in `worker.js` is the address book: secret -> code of today's group (deleted when the person leaves, or when the group ends). Speed, height and battery are dropped.
   - Settings: one position after 300 m (`metres` in `groups.js`) or 5 minutes, one exact position when the phone comes to rest, then nothing; no old positions later.
     The app cannot be slowed down by the server, so this distance decides the load. A new value in `groups.js` makes the page ask each phone to connect again.
+  - "Resting" or "no signal?": while the phone moves, the app sends at least every 5 minutes; when it comes to rest it sends one early position, then nothing (`rest` in `groups.js`).
   - After 5 PM nobody can stop the app from outside: only a tap on the phone can. A web page that is closed cannot either. So the page shows a red button at the next visit,
     and the server throws the positions away with one question each (no store is asked for 5 minutes). `tools/ski_day.mjs` counts them too.
   - `node tools/ski_day.mjs` plays ski days on real runs through the real `worker.js` and counts questions and saved rows.
