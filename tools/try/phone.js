@@ -13,7 +13,7 @@
   const real = window.fetch.bind(window);
   window.fetch = (u, o) => (now.offline && String(u) === "group" ? Promise.reject(new TypeError("no signal")) : real(u, o));
   Object.defineProperty(document, "hidden", { get: () => now.locked });
-  const tell = ([ok, bad]) => (now.blocked ? bad?.({ code: 1 }) : now.pos && !now.locked && ok({ timestamp: Date.now(), coords: { latitude: now.pos.lat, longitude: now.pos.lon, accuracy: now.pos.acc, speed: 0, heading: null } }));
+  const tell = ([ok, bad]) => (now.blocked ? bad?.({ code: 1 }) : now.pos && !now.locked && ok({ timestamp: Date.now(), coords: { latitude: now.pos.lat, longitude: now.pos.lon, accuracy: now.pos.acc, speed: now.pos.v, heading: now.pos.h } }));
   Object.defineProperty(navigator, "geolocation", { value: {
     watchPosition(ok, bad) { watchers.set(++n, [ok, bad]); const id = n; setTimeout(() => watchers.has(id) && tell([ok, bad]), 300); return id; },
     clearWatch(id) { watchers.delete(id); },

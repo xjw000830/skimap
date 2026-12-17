@@ -1,7 +1,7 @@
 /* What does a busy ski day cost at Cloudflare?  node tools/ski_day.mjs [groups=34] [people in a group=5] [metres]
  * Plays ski days of 6 hours on real runs and lifts (data/geo_*.json). Each person has the helper app Traccar Client (a locked phone) and looks
  * at the page for one minute every 10 minutes. All questions go through the real worker.js, with a storage in memory and a fast clock.
- * The app's rule, read in its source: one position after `metres` or 300 s; at rest one last position, then nothing. After the day, 1 of 3 people forgets to stop the app and drives home. Not in this test: no signal, a GPS
+ * The app's rule, read in its source: one position after `metres` or 300 s; 60 s after it came to rest one last position, then nothing. After the day, 1 of 3 people forgets to stop the app and drives home. Not in this test: no signal, a GPS
  * that is wrong, a phone that takes a chairlift for rest. */
 import fs from "node:fs";
 import worker, { Group, Door, Phone } from "../worker.js";
@@ -30,11 +30,12 @@ class Store {
   data = new Map(); at = null;
   async get(k) { return structuredClone(this.data.get(k)); }
   async put(k, v) { this.data.set(k, structuredClone(v)); n.rows++; }
+  async delete(k) { for (const x of [k].flat()) this.data.delete(x); n.rows++; }
   async deleteAll() { n.rows += this.data.size; this.data.clear(); }
   async getAlarm() { return this.at; }  async setAlarm(t) { this.at = t; n.rows++; }  async deleteAlarm() { this.at = null; }
 }
-const space = (Kind) => ({ idFromName: (k) => k, get: (k) => { const id = Kind.name + k; if (!all.has(id)) all.set(id, new Kind({ storage: new Store() })); return { fetch: (u, o) => { n.objects++; return all.get(id).fetch(new Request(u, o)); } }; } });
-const env = { GROUPS: space(Group), DOORS: space(Door), PHONES: space(Phone) };       // no cache here: the address book is asked each time (the worst case)
+const space = (Kind) => ({ idFromName: (k) => k, get: (k) => { const id = Kind.name + k; if (!all.has(id)) all.set(id, new Kind({ storage: new Store(), waitUntil() {} }, env)); return { fetch: (u, o) => { n.objects++; return all.get(id).fetch(new Request(u, o)); } }; } });
+const env = { TRACCAR_KEY: "x" }; Object.assign(env, { GROUPS: space(Group), DOORS: space(Door), PHONES: space(Phone) }); let tells = 0; globalThis.fetch = async () => { tells++; return Response.json({ responses: [{ success: true }] }); };       // no cache here: the address book is asked each time (the worst case)
 const ask = (path, body) => { n[path]++; return worker.fetch(new Request(`${HOME}/${path}`, { method: "POST", headers: { Origin: HOME, "CF-Connecting-IP": "1.1.1.1" }, body }), env, { waitUntil() {} }); };
 const hex = () => [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -44,6 +45,7 @@ for (let g = 0; g < groups; g++) {
   for (let i = 0; i < people; i++) {
     const p = { key: hex(), live: hex(), walk: day(h), look: Math.floor(Math.random() * 600), next: 0 }; p.now = p.walk.next().value;
     const r = await (await ask("group", JSON.stringify({ do: i ? "join" : "create", code, key: p.key, live: p.live, name: `P${i}` }))).json();
+    await worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams({ id: p.live, notificationToken: "t".repeat(40) }) }), env, { waitUntil() {} });
     p.code = code ||= r.code; p.n = r.you; p.friends = null; crowd.push(p);
   }
   for (const p of crowd.slice(-people)) p.mates = crowd.slice(-people);
@@ -51,8 +53,8 @@ for (let g = 0; g < groups; g++) {
 for (let s = 1; s <= HOURS * 3600; s++) {
   clock += 1000;
   for (const p of crowd) {
-    const was = p.now.rest; p.now = p.walk.next().value; const [lat, lon] = p.now.at;
-    if (p.now.rest ? !was : !p.last || dist(p.last, p.now.at) >= metres || s - p.lastAt >= 300) {                  // the helper app
+    const was = p.quiet === 60; p.now = p.walk.next().value; p.quiet = p.now.rest ? Math.min(60, (p.quiet || 0) + 1) : 0; const [lat, lon] = p.now.at;
+    if (p.now.rest ? !was && p.quiet === 60 : !p.last || dist(p.last, p.now.at) >= metres || s - p.lastAt >= 300) {                  // the helper app
       p.last = p.now.at; p.lastAt = s; sent++;
       await ask("live", new URLSearchParams({ id: p.live, lat, lon, timestamp: Math.round(clock / 1e3), accuracy: 8, speed: p.now.rest ? 0 : 15 }));
     }
@@ -66,7 +68,7 @@ for (let s = 1; s <= HOURS * 3600; s++) {
   }
 }
 /* The way home after 5 PM: some forgot to stop the helper app. 120 km = Keystone to Denver; every position is thrown away. */
-const FORGET = 1 / 3, KM = 120, skied = { ...n }, lost = crowd.filter(() => Math.random() < FORGET), cache = new Map();
+const asked = tells; const FORGET = 1 / 3, KM = 120, skied = { ...n }, lost = crowd.filter(() => Math.random() < FORGET), cache = new Map();
 globalThis.caches = { default: { async match(u) { const x = cache.get(u); return x && x.end > clock ? new Response(x.text) : undefined; }, async put(u, r) { cache.set(u, { text: await r.text(), end: clock + 1e3 * r.headers.get("Cache-Control").match(/\d+/)[0] }); }, async delete(u) { cache.delete(u); } } };
 clock += 24 * 3600e3;
 for (let m = metres; m <= KM * 1000; m += metres) { clock += metres / 25 * 1e3; for (const p of lost) await ask("live", new URLSearchParams({ id: p.live, lat: 39.7, lon: -105.5, timestamp: Math.round(clock / 1e3), accuracy: 8 })); }
@@ -78,6 +80,7 @@ console.log(`  page, positions of friends    ${pc(n.group)}`);
 console.log(`  page, lifts and weather       ${pc(other)}   (estimate: 1.3 at each look)`);
 console.log(`  = questions to the server     ${pc(sum)}`);
 console.log(`  questions to the small stores ${pc(n.objects)}   (without a cache)`);
+console.log(`  "send your position now": ${(asked / N / HOURS).toFixed(2)} for each phone and hour`);
 console.log(`  saved rows                    ${pc(n.rows)}`);
 console.log(`A friend on the map is ${q(off, .5)} m beside the real place (middle), ${q(off, .95)} m or less in 95%; the position is ${q(ages, .5)} s old (middle), 95%: ${q(ages, .95)} s`);
 console.log(`Forgotten on the way home (${KM} km): ${lost.length} people = ${pc(home.live).trim()} more questions, ${home.objects} to the small stores. If all ${N} forget: ${pc(Math.round(N * KM * 1e3 / metres)).trim()}`);

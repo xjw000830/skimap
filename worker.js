@@ -93,32 +93,69 @@ async function numbers(request, env) {
  * So the phone has a page in an address book (class Phone): secret -> code of today's group. The code stays in the cache for an hour, to ask
  * the book less often; when the group does not know the phone, the book is asked again. A phone without a group (forgotten after 5 PM, when
  * all groups end) is remembered for 5 minutes: until then its positions cost one question each and nothing more. The speed only tells if the
- * phone rests, and is not kept; everything else that the app sends (height, battery, a token for messages) is dropped here. The answer is always "OK", also when there is no group: the app would try again for nothing. */
+ * phone rests and where the dot goes until the next position; height and battery are dropped here. The answer is always "OK", also when there is no group: the app would try again for nothing.
+ *
+ * The other way round, the server can tell a phone: "send your position now" or "stop". The app takes such messages only through the message
+ * service of its maker (traccar.org), with the owner's key: the secret TRACCAR_KEY in the Cloudflare settings. Without the key nothing is
+ * sent or kept, and people stop the app with the button on the page. The service learns the phone's message address and the command, nothing else. */
+const TELL = "https://www.traccar.org/push/", AGAIN = 900e3, TOKEN = 30 * 24 * 3600e3;
+async function message(env, token, command) {                          // -> "ok", "gone" (the app is not there any more) or "bad"
+  try {
+    const r = await fetch(TELL, { method: "POST", headers: { Authorization: `key=${env.TRACCAR_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "client", registration_ids: [token], data: { command, deviceId: "skier" } }), signal: AbortSignal.timeout(8e3) });
+    if (!r.ok) throw new Error(`answer ${r.status}`);
+    const bad = (await r.json()).responses?.find((x) => !x.success); if (!bad) return "ok";
+    return /not.?registered|not found|invalid/i.test(JSON.stringify(bad.error || "")) ? "gone" : "bad";
+  } catch (e) { console.error("message", e.message); return "bad"; }
+}
 const book = (env, live) => (what, body) => env.PHONES.get(env.PHONES.idFromName(live)).fetch(`https://phone/${what}`, { method: "POST", body });
 const NOBODY = "-";
 async function live(request, env, ctx) {
   const ok = new Response("OK"), q = new URLSearchParams((await request.text()).slice(0, 2000)), num = (k, or) => (q.get(k) ? Number(q.get(k)) : or);
-  const id = cleanLive(q.get("id")), late = Date.now() - num("timestamp", NaN) * 1000;
-  const pos = { lat: num("lat"), lon: num("lon"), acc: num("accuracy", 50), age: late > 180e3 ? late : 0 };       // the clock of the phone may be wrong by a minute or two
+  const id = cleanLive(q.get("id")), token = q.get("notificationToken"), late = Date.now() - num("timestamp", NaN) * 1000;
+  const pos = { lat: num("lat"), lon: num("lon"), acc: num("accuracy", 50), v: num("speed", -1) * .5144, h: num("bearing", -1), age: late > 180e3 ? late : 0 };       // the clock of the phone may be wrong by a minute or two
+  if (id && token && env.TRACCAR_KEY && /^[\w:-]{20,400}$/.test(token)) { await book(env, id)("token", token); return ok; }
   if (!id || !Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) return ok;
   const cache = globalThis.caches?.default, at = new URL(`/live/${id}`, request.url).href;
   const tell = async (code) => (await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q: { do: "live", live: id, pos, slow: num("speed", 0) < 1 }, code }) })).ok;
   const kept = await (await cache?.match(at))?.text();
   if (kept === NOBODY || kept && await tell(kept)) return ok;
   const code = await (await book(env, id)("where")).text(), good = code && code !== kept && await tell(code);
+  if (!good) ctx.waitUntil(book(env, id)("stop"));                      // group over, left, or gone home, and the app still sends
   if (cache) ctx.waitUntil(cache.put(at, new Response(good ? code : NOBODY, { headers: { "Cache-Control": `max-age=${good ? 3600 : 300}` } })));
   return ok;
 }
+/* Kept: code (today's group), token (the phone's message address, deleted 30 days after the last group), told (when we said stop), still (it sent on after that) */
 export class Phone {
-  constructor(ctx) { this.store = ctx.storage; }
+  constructor(ctx, env) { this.store = ctx.storage; this.env = env; }
   async fetch(request) {
-    const what = new URL(request.url).pathname, old = await this.store.get("code"), [code, ends] = (await request.text()).split(" ");
+    const what = new URL(request.url).pathname, old = await this.store.get("code"), text = await request.text(), [code, ends] = text.split(" "), yes = (x) => new Response(x ? "yes" : "");
     if (what === "/where") return new Response(old || "");
-    if (what === "/in" && code !== old) { await this.store.put("code", code); await this.store.setAlarm(+ends); }
-    if (what === "/out" && code === old) await this.alarm();
-    return new Response(null, { status: 204 });
+    if (what === "/token") { if (text !== await this.store.get("token")) { await this.store.put("token", text); if (await this.store.getAlarm() == null) await this.store.setAlarm(Date.now() + TOKEN); } return yes(true); }
+    if (what === "/in") {
+      if (code !== old) { await this.store.delete(["told", "still"]); await this.store.put("code", code); await this.store.setAlarm(+ends); }
+      return yes(this.env.TRACCAR_KEY && await this.store.get("token"));      // yes: this phone can be stopped from here
+    }
+    if (what === "/out" && code === old) return yes(await this.end());
+    if (what === "/ask") { const token = await this.store.get("token"); return yes(token && this.env.TRACCAR_KEY && await message(this.env, token, "positionSingle") === "ok"); }
+    if (what === "/stop") return yes(await this.stop());
+    if (what === "/stopped") return yes(await this.store.get("told") && !await this.store.get("still"));
+    return yes(false);
   }
-  async alarm() { await this.store.deleteAlarm(); await this.store.deleteAll(); }
+  async stop() {                                                       // at most every 15 minutes -> told?
+    const token = await this.store.get("token"), told = await this.store.get("told"), now = Date.now(); if (!token || !this.env.TRACCAR_KEY) return false;
+    if (told && now - told > 60e3) await this.store.put("still", true);
+    if (told && now - told < AGAIN) return false;
+    const r = await message(this.env, token, "positionStop"); if (r === "gone") await this.store.delete("token");
+    if (r === "ok") await this.store.put("told", now);
+    return r === "ok";
+  }
+  async end() {                                                        // the group is over for this phone
+    await this.store.delete("code"); await this.store.deleteAlarm(); const told = await this.stop();
+    if (await this.store.get("token")) await this.store.setAlarm(Date.now() + TOKEN); else await this.store.deleteAll();
+    return told;
+  }
+  async alarm() { if (await this.store.get("code")) await this.end(); else await this.store.deleteAll(); }
 }
 
 /* A group of friends. Cloudflare keeps one small object with its own storage for each group ("Durable Object"); its name is the code.
@@ -131,12 +168,12 @@ async function group(request, env) {
   if (q.do === "live") return no(400, "bad");                          // only through /live
   const ask = async (code) => {
     const r = await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q, code }) });
-    if (r.ok && cleanLive(q.live)) {                                   // the page sends it once in each group
-      await book(env, q.live)(q.do === "leave" ? "out" : "in", q.do === "leave" ? code : `${code} ${Date.now() + (await r.clone().json()).left}`);
-      await globalThis.caches?.default?.delete(new URL(`/live/${q.live}`, request.url).href);
-    }
-    return r;
+    if (!r.ok || !cleanLive(q.live)) return r;                         // the page sends it once in each group
+    const d = await r.json(), yes = await (await book(env, q.live)(q.do === "leave" ? "out" : "in", q.do === "leave" ? code : `${code} ${Date.now() + d.left}`)).text() === "yes";
+    await globalThis.caches?.default?.delete(new URL(`/live/${q.live}`, request.url).href);
+    return Response.json({ ...d, [q.do === "leave" ? "stopped" : "remote"]: yes }, { headers: { "Cache-Control": "no-store" } });
   };
+  if (q.do === "stopped") return Response.json({ stopped: !!cleanLive(q.live) && await (await book(env, q.live)("stopped")).text() === "yes" }, { headers: { "Cache-Control": "no-store" } });       // the page asks after the end of a group
   if (q.do !== "create") {
     const code = cleanCode(q.code); if (!code) return no(404, "gone");
     if (q.do !== "join") return ask(code);                             // only a person of the group gets an answer
@@ -150,11 +187,12 @@ async function group(request, env) {
   return no(503, "net");
 }
 export class Group {
-  constructor(ctx) { this.store = ctx.storage; }
+  constructor(ctx, env) { this.store = ctx.storage; this.ctx = ctx; this.env = env; }
   async fetch(request) {
     const { q, code } = await request.json(), old = await this.store.get("group"), was = JSON.stringify(old);
     const r = answer(old || null, q, Date.now(), code);
     if (JSON.stringify(r.group ?? undefined) !== was) await this.keep(r.group);
+    if (this.env.TRACCAR_KEY) for (const id of r.ask || []) this.ctx.waitUntil(book(this.env, id)("ask"));
     return Response.json(r.reply, { status: r.status, headers: { "Cache-Control": "no-store" } });
   }
   async keep(group) {

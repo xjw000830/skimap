@@ -490,21 +490,20 @@ const OLD_FIX = 30e3;                             // a position older than this 
 function tapMe() {
   if (ME.watch == null) {
     Object.assign(ME, { follow: true, first: true, far: false, note: "Looking for GPS…", pos: null });
-    ME.watch = navigator.geolocation.watchPosition(gotPos, noPos, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    ME.watch = Track.gps.on(gotPos, noPos);                                                        // clean points, see track.js
     ME.timer = setInterval(() => { if (ME.pos) updateMe(); }, 10e3);                                // turn grey when no news comes
     const D = window.DeviceOrientationEvent;                                                      // iPhone asks once for the compass
     if (D?.requestPermission) D.requestPermission().then((r) => { if (r === "granted") addEventListener("deviceorientation", turned); }).catch(() => {});
   } else if (!ME.follow && !ME.far) { ME.follow = true; ME.first = true; updateMe(); }
   else {
-    navigator.geolocation.clearWatch(ME.watch); clearInterval(ME.timer); removeEventListener("deviceorientation", turned);
+    ME.watch(); clearInterval(ME.timer); removeEventListener("deviceorientation", turned);
     Object.assign(ME, { watch: null, pos: null, face: null, compass: null, follow: false, note: "" }); updateMe();
   }
   renderMe(); Friends.draw();
 }
 function gotPos(p) {
-  const c = p.coords;
-  ME.pos = { lat: c.latitude, lon: c.longitude, acc: c.accuracy }; ME.at = Date.now();
-  if (ME.compass == null && c.speed > 1 && c.heading != null && !Number.isNaN(c.heading)) ME.face = c.heading;    // no compass: the way you move
+  ME.pos = p; ME.at = p.t;
+  if (ME.compass == null && p.v > 1 && p.h != null) ME.face = p.h;    // no compass: the way you move
   updateMe();
 }
 function noPos(e) {
@@ -525,12 +524,12 @@ function updateMe() {
   if (S.cur === "weather" || !M3?.itemsOnMap(S.cur)) return;         // no map yet: show() calls this again
   const h = drawMe(), p = ME.pos;
   if (p) {
-    const n = M3.nearest(p.lat, p.lon), it = n && items()[n.items[0]], old = Date.now() - ME.at > OLD_FIX;
+    const n = M3.where("me"), it = n && items()[n.items[0]], old = Date.now() - ME.at > OLD_FIX;
     const gps = old ? `position is ${Math.round((Date.now() - ME.at) / 60e3) || "<1"} min old` : `GPS ±${Math.round(p.acc)} m`;
     const on = n && n.d < 2000;                              // farther than 2 km from every run: not at this resort
     if (!on) ME.note = `You are ${n ? Math.round(n.d / 1609) + " miles" : "far"} from ${esc(shortName(S.cur))}`;
-    else ME.note = (n.d <= Math.max(40, p.acc) ? `<b>${esc(it.name)}</b> <span class="pill ${n.status}">${n.status}</span>` : `${Math.round(n.d)} m from <b>${esc(it.name)}</b>`) +
-      `<br><small>${h ? Math.round(h * 3.28084).toLocaleString() + " ft · " : ""}${gps}</small>`;
+    else ME.note = (n.on || n.d <= Math.max(40, p.acc) ? `<b>${esc(it.name)}</b> <span class="pill ${n.status}">${n.status}</span>` : `${Math.round(n.d)} m from <b>${esc(it.name)}</b>`) +
+      `<br><small>${h ? Math.round(h * 3.28084).toLocaleString() + " ft · " : ""}${gps}${M3.hereHidden() ? "<br>Behind the mountain: turn the map" : ""}</small>`;
     ME.far = !on;
     if (!on) { ME.follow = false; ME.first = false; }
     else if (ME.follow) { M3.goHere(ME.first); ME.first = false; }
@@ -874,7 +873,7 @@ async function show(key, refresh = false) {
   status();
   try {
     M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); }, onFriend: (n) => Friends.pick(n, false),
-      avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)") });
+      avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)"), covered: () => (sheet() && $("#panel").dataset.at === "half" ? $("#panel").offsetHeight * .54 : 0) });
     if (!(await M3.load(key, file, items())) || S.cur !== key) return;
   } catch (e) { console.error(e); bad = `The map did not load (${e.message}). Check the connection, then press ↻.`; }
   if (S.cur !== key) return;

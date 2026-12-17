@@ -14,12 +14,13 @@ let groups = new Map(), bots = [];
 const book = new Map();                                                 // helper app -> code of the group
 function live(form) {
   const q = new URLSearchParams(form), id = q.get("id"), code = book.get(id);
-  if (code && q.get("lat")) group({ do: "live", live: id, code, pos: { lat: +q.get("lat"), lon: +q.get("lon"), acc: +q.get("accuracy") || 50, age: 0 }, slow: !(q.get("speed") >= 1) });
+  if (code && q.get("lat")) group({ do: "live", live: id, code, pos: { lat: +q.get("lat"), lon: +q.get("lon"), acc: +q.get("accuracy") || 50, age: 0, v: q.get("speed") * .5144, h: q.get("bearing") ? +q.get("bearing") : null }, slow: !(q.get("speed") >= 1) });
   return { status: 200, body: {} };
 }
 const PARTY = "123456";                                                 // a group that is always there: to try "Join with a code"
 
 function group(q) {
+  if (q.do === "stopped") return { status: 200, body: { stopped: false } };       // here nobody can stop the helper app
   let code = cleanCode(q.code);
   if (q.do === "create") do code = newCode(); while (groups.has(code));
   if (code === PARTY && !answer(groups.get(code) || null, { do: "sync", key: "x".repeat(20) }, now(), code).group) party();
@@ -49,7 +50,8 @@ class Skier {
     const h = hill(resort); this.way = h.runs[Math.floor(Math.random() * h.runs.length)]; this.lift = false; this.at = this.way[0]; this.k = 1;
   }
   move(sec) {
-    if (this.still) return;
+    if (this.still) { this.v = 0; return; }
+    const was = this.at;
     for (let left = sec; left > 0;) {
       const to = this.way[this.k];
       if (!to) {                                                        // the end: the nearest lift, or one of the nearest runs
@@ -60,8 +62,9 @@ class Skier {
       const d = dist(this.at, to), v = this.lift ? 4.5 : this.k ? 9 : 5, t = d / v;      // m/s
       if (t <= left) { this.at = to; this.k++; left -= t; } else { const f = left / t; this.at = [this.at[0] + (to[0] - this.at[0]) * f, this.at[1] + (to[1] - this.at[1]) * f]; left = 0; }
     }
+    if (sec > .3) { this.v = Math.min(12, dist(was, this.at) / sec); this.h = (Math.atan2((this.at[1] - was[1]) * Math.cos(was[0] * R), this.at[0] - was[0]) / R + 360) % 360; }
   }
-  fix() { const e = () => (Math.random() - .5) * 1e-4; return { lat: this.at[0] + e(), lon: this.at[1] + e(), acc: 8, age: 0 }; }       // about 5 m beside, as a real GPS
+  fix() { const e = () => (Math.random() - .5) * 1e-4; return { lat: this.at[0] + e(), lon: this.at[1] + e(), acc: 8, age: 0, v: this.v ?? 0, h: this.h ?? null }; }       // about 5 m beside, as a real GPS
 }
 
 /* ---------- fake friends: they talk to the group as a real phone does ---------- */

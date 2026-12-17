@@ -94,6 +94,7 @@ const CSS = `
 .m3d .me .dot { fill: #1a73e8; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 1px 2px #0007); }
 .m3d .me .face { fill: #1a73e8; stroke: #fff; stroke-width: 1.5; }
 .m3d .me.old .dot, .m3d .me.old .face { fill: #868e96; }
+.m3d .me.hid .dot, .m3d .me.hid .face, .m3d .pal.hid { opacity: .45; }       /* behind a mountain */
 /* friends: a dot with the first letter, and the name. Pale = some minutes old, only a ring = older than 15 minutes */
 .m3d .pal { pointer-events: auto; cursor: pointer; font-family: -apple-system, "Segoe UI", sans-serif; }
 .m3d .pal circle { fill: var(--c); stroke: #fff; stroke-width: 2.5; filter: drop-shadow(0 1px 2px #0008); } .m3d .pal .tap { fill: transparent; stroke: none; filter: none; }
@@ -106,7 +107,7 @@ const CSS = `
 }
 `;
 
-export function createMap(container, { onSelect = () => {}, onDrag = () => {}, onFriend = () => {}, avoid = () => [] } = {}) {
+export function createMap(container, { onSelect = () => {}, onDrag = () => {}, onFriend = () => {}, avoid = () => [], covered = () => 0 } = {}) {       // covered: pixels at the bottom of the map that lie under the sheet
   if (!document.getElementById("m3d-css")) { const s = document.createElement("style"); s.id = "m3d-css"; s.textContent = CSS; document.head.append(s); }
   const root = document.createElement("div"); root.className = "m3d";
   root.innerHTML = `
@@ -350,6 +351,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       f.shown = f.items.length > 0 || !!f.show;     // show: on the resort map but not on its status list (data/edits.json)
     }
     shown = Object.values(F).filter((f) => f.shown);
+    const ids = Object.keys(F).filter((i) => F[i].shown).join(); if (ids !== netOf) { netOf = ids; net = null; people.clear(); }       // other lines: look again where everybody is
     const onLine = new Set(shown.filter((f) => !f.area).flatMap((f) => f.itemIdx));
     for (const f of shown) if (f.area) f.lineToo = f.itemIdx.some((i) => onLine.has(i));      // the item also has a run line
     buildLines(); findPlaces(); highlight();
@@ -656,19 +658,57 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     l.node.classList.add("out"); leaving.add(l);
     setTimeout(() => { l.node.remove(); leaving.delete(l); }, 220);
   }
+  /* ---------------- where people are (web/track.js) ---------------- */
+  let net = null, netOf = ""; const people = new Map();     // who ("me", or the number of a friend) -> the run or lift, from net.follow()
+  function track(who, p) {                               // p: { lat, lon, acc, v, h, t }
+    const was = people.get(who), [x, z] = flat(p.lat, p.lon); if (was && was.x === x && was.z === z && Math.abs(was.t - p.t) < 3000) return was;       // the same position again
+    net ||= Track.net(shown); const r = net.follow(was && p.t > was.t ? was : null, { x, z, acc: p.acc, v: p.v, h: p.h, t: p.t });
+    people.set(who, r); return r;
+  }
+  function spot(r, sec, most) {                          // the point on the map, sec after the last news
+    const [x, y, z] = sec > 0 ? net.ahead(r, sec, most) : r.at, g = groundY(x, z); return [x, y ?? (g > -1e8 ? g + LINE_UP * EXAG : g), z];
+  }
+  /* what the page says about a person: { items, status, d: metres beside it, lift, left: metres to the top of the lift }; beside every line: the nearest one */
+  function where(who) {
+    const r = people.get(who); if (!r) return null;
+    const f = r.w?.f; if (!f?.items.length) return nearest(...back(r.x, r.z));
+    return { items: f.itemIdx, status: f.status, d: r.w.area ? Math.min(r.d, 5) : r.d, on: true, lift: r.w.lift, left: r.w.len - r.s };
+  }
+  /* The dots glide to their new place instead of jumping, about 12 pictures a second; a move of less than a pixel is not drawn */
+  const gliding = new Set(); let glideT = 0;
+  function glide(o, to, ms = 950) {
+    const px = o.at ? Math.hypot(to[0] - o.at[0], to[1] - o.at[1], to[2] - o.at[2]) / V.mpp : 1e9;
+    if (px < 1 || px > 250 || document.hidden) { o.at = to; gliding.delete(o); return; }
+    Object.assign(o, { from: o.at, to, t0: performance.now(), ms }); gliding.add(o); glideT ||= setTimeout(glideOn, 80);
+  }
+  function glideOn() {
+    const now = performance.now();
+    for (const o of gliding) { const f = Math.min(1, (now - o.t0) / o.ms); o.at = o.from.map((a, i) => a + (o.to[i] - a) * f); if (f === 1) gliding.delete(o); }
+    glideT = gliding.size ? setTimeout(glideOn, 80) : 0; drawFriends(); drawHere(); if (!glideT) veil();
+  }
+  const behind = (at) => !isSeen(at[0], at[1] + 8, at[2]);
+  function veil() {                                      // pale when a mountain is in front: after a move of the dot or of the map
+    if (here && here.at[1] > -1e8) hereEl.classList.toggle("hid", here.hid = behind(here.at));
+    for (const p of friends) p.node.classList.toggle("hid", behind(p.at));
+  }
   /* ---------------- friends (web/friends.js) ---------------- */
   let friends = [];                                      // { n, at: ground point, node }
   const friendsEl = el("g", {}, ovEl);
-  function setFriends(list) {                            // [{ n, name, letter, color, lat, lon, look: live | old | gone, on }]
-    friendsEl.replaceChildren();
-    friends = !M ? [] : list.map((p) => ({ ...p, at: ground(p.lat, p.lon) })).filter((p) => p.at[1] > -1e8).sort((a, b) => a.n - b.n);      // only those on this map
+  let palsOf = "";
+  function setFriends(list) {                            // [{ n, name, letter, color, lat, lon, acc, v, h, t, sec: since the last news, most, look: live | old | gone, on }]
+    list = !M ? [] : list.map((p) => ({ ...p, to: spot(track(p.n, p), p.sec, p.most) })).filter((p) => p.to[1] > -1e8).sort((a, b) => a.n - b.n);      // only those on this map
+    const same = JSON.stringify(list.map((p) => [p.n, p.name, p.letter, p.color, p.look, p.on]));
+    if (same === palsOf) { list.forEach((p, i) => glide(friends[i], p.to)); if (!gliding.size) { drawFriends(); veil(); } return; }       // only new places
+    palsOf = same; const old = new Map(friends.map((p) => [p.n, p])); for (const p of friends) gliding.delete(p);
+    friendsEl.replaceChildren(); friends = list.map((p) => ({ ...p, at: old.get(p.n)?.at || p.to }));
     for (const p of friends) {
       p.node = el("g", { class: `pal ${p.look}${p.on ? " on" : ""}`, style: `--c:${p.color}` }, friendsEl);
       p.node.innerHTML = `<g class="tag"><rect y="-9" height="18" rx="9"/><text class="nm" y="4.4">${esc(p.name)}</text></g><circle class="tap" r="20"/><circle r="10.5"/><text class="in" y="4.2">${esc(p.letter)}</text>`;
       p.tag = p.node.querySelector(".tag"); p.w = p.tag.lastChild.getComputedTextLength() + 23; p.tag.firstChild.setAttribute("width", p.w); p.side = 0;
       p.node.addEventListener("click", (e) => { e.stopPropagation(); onFriend(p.n); });
+      glide(p, p.to);
     }
-    drawFriends();
+    drawFriends(); veil();
   }
   function drawFriends() {
     const done = [];
@@ -683,13 +723,14 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       p.side = side; p.tag.firstChild.setAttribute("x", side > 0 ? 0 : -p.w); p.tag.lastChild.setAttribute("x", side > 0 ? 14 : 9 - p.w);
     });
   }
-  function goTo(lat, lon) { const [x, y, z] = ground(lat, lon); if (y > -1e8) flyTo(x, z, Math.min(V.mpp, 2.4)); }
+  function goTo(lat, lon, n) { const [x, y, z] = friends.find((p) => p.n === n)?.at || ground(lat, lon); if (y > -1e8) flyTo(x, z, Math.min(V.mpp, 2.4)); }
   /* ---------------- "you are here" ---------------- */
   let here = null;                                       // { at: ground point, acc: metres, face: compass degrees or null }
   const hereEl = el("g", { class: "me", visibility: "hidden" }, ovEl);
   const accEl = el("ellipse", { class: "acc" }, hereEl), faceEl = el("path", { class: "face", d: "M0,-21 L6.5,-11 L-6.5,-11Z" }, hereEl);
   el("circle", { class: "dot", r: 7.5 }, hereEl);
   const flat = (lat, lon) => [(lon - M.center[1]) * 111320 * Math.cos(M.center[0] * R), -(lat - M.center[0]) * 110540];   // lat, lon -> world x, z
+  const back = (x, z) => [M.center[0] - z / 110540, M.center[1] + x / (111320 * Math.cos(M.center[0] * R))];
   const ground = (lat, lon) => { const [x, z] = flat(lat, lon); return [x, groundY(x, z), z]; };                          // ... and the point on the terrain
   function drawHere() {
     const on = M && here && here.at[1] > -1e8;             // -1e9 = outside this map
@@ -704,12 +745,14 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       faceEl.setAttribute("transform", `rotate(${(Math.atan2(p[0] - sx, sy - p[1]) / R).toFixed(1)})`);
     }
   }
-  /* p: { lat, lon, acc, face, old } or null; returns the height of the ground there (m), or null outside this map */
+  /* p: { lat, lon, acc, v, h, t, face, old } or null; returns the height of the ground there (m), or null outside this map */
   function setHere(p) {
-    here = M && p ? { at: ground(p.lat, p.lon), acc: p.acc, face: p.face } : null;
-    hereEl.classList.toggle("old", !!p?.old); drawHere();
-    return here && here.at[1] > -1e8 ? here.at[1] / EXAG + M.hmin : null;
+    if (!M || !p) { if (here) gliding.delete(here); here = null; people.delete("me"); }
+    else { const to = spot(track("me", p), 0); here = Object.assign(here || {}, { acc: p.acc, face: p.face }); if (to[1] > -1e8) glide(here, to); else { gliding.delete(here); here.at = to; } }
+    hereEl.classList.toggle("old", !!p?.old); drawHere(); if (here && !gliding.size) veil();
+    const y = here && groundY(here.at[0], here.at[2]); return here && y > -1e8 ? y / EXAG + M.hmin : null;
   }
+  const hereHidden = () => !!here?.hid;
   /* the nearest run or lift with a resort status: { items (their indexes), status, d (m; 0 inside a glade) } */
   function nearest(lat, lon) {
     const [x, z] = flat(lat, lon); let best = null;
@@ -726,11 +769,15 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     }
     return best;
   }
+  let aim = null;                                        // the zoom that goHere wants: a question of the phone can stop the first flight; then the next one goes on
   function goHere(near) {                                // move the map to the dot; near = also zoom in
+    if (near) aim = { mpp: Math.min(V.mpp, 2.4) }; else if (aim && (aim.n !== S.anim || V.mpp < aim.mpp * 1.02)) aim = null;       // there, or the person moved the map
     if (!here || here.at[1] < -1e8) return;
-    const [x, y] = toScreen(...here.at);
-    if (!near && Math.hypot(x - E.w / 2, y - E.h / 2) < Math.min(E.w, E.h) * 0.2) return;    // still near the middle: do not move (saves battery)
-    flyTo(here.at[0], here.at[2], near ? Math.min(V.mpp, 2.4) : V.mpp);
+    const [x, y] = toScreen(...here.at), up = covered() / 2;       // the middle of the part that is not under the sheet
+    if (!aim && Math.hypot(x - E.w / 2, y - E.h / 2 + up) < Math.min(E.w, E.h - 2 * up) * 0.2) return;    // still near the middle: do not move (saves battery)
+    const mpp = aim?.mpp ?? V.mpp, k = up * mpp / Math.sin(V.tilt * R), b = V.bearing * R;
+    animate({ tx: here.at[0] - k * Math.sin(b), tz: here.at[2] + k * Math.cos(b), ty: Math.max(groundY(here.at[0], here.at[2]), 0), mpp }, 550);
+    if (aim) aim.n = S.anim;
   }
   function clearLabels() { for (const l of [...labels.values(), ...leaving]) l.node.remove(); labels.clear(); leaving.clear(); }
 
@@ -807,7 +854,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     placeLots();                                         // parking lots last: they give way to everything
     for (const l of [...labels.values()]) if (l.round !== S.round) { labels.delete(l.key); leave(l); }
     for (const f of shown) if (f.gap && !f.label) drawLine(f, null);
-    S.laid = true; S.cost = performance.now() - t0;
+    veil(); S.laid = true; S.cost = performance.now() - t0;
   }
 
   /* what a run's label shows: difficulty sign + name */
@@ -1312,7 +1359,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         terrainMesh?.material.uniforms.cover.value.dispose();
         for (const o of [terrainMesh, treeMesh]) if (o) { scene.remove(o); for (const m of o.children) m.geometry.dispose(); o.material.dispose(); }
         for (const f of Object.values(F)) drop(f.objs);
-        clearLabels(); setHere(null); setFriends([]);
+        clearLabels(); setHere(null); setFriends([]); netOf = "";
         key = k; M = m; Hgrid = H; PLACES = pl;
         terrainMesh = terrain(cover); treeMesh = null; coverMap = cover; scene.add(terrainMesh);
         buildBase(M.base); buildFeatures(M.lines);
@@ -1326,5 +1373,5 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   }
   function setItems(items) { S.items = items || []; applyItems(); moved(); }
   const itemsOnMap = (k) => (k === key ? new Set(shown.flatMap((f) => f.itemIdx)) : null);   // status items with a drawn line (null: map of k not loaded yet)
-  return { load, setItems, selectItems, itemsOnMap, nearest, setHere, goHere, setFriends, goTo, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
+  return { load, setItems, selectItems, itemsOnMap, track, where, hereHidden, setHere, goHere, setFriends, goTo, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
 }
