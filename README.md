@@ -136,9 +136,11 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
   placed by hand. The program does not read them.
 - `web/app.js` – the page: tabs, weather graphs, list, my location
 - `web/about.js` – the info page. One entry in `TABS` = one tab; a new tab (for example "Support") is one more entry
-- `web/about/` – its animation: `ski.webp` (21 s loop, 310 KB, loaded when the window opens first and saved for use without signal)
-  and `ski.png` (the still picture for people who switched off motion). Both are transparent; the hill behind them is drawn in `about.js`, so it
-  follows light and dark mode. The films and the programs that draw the skiers are on the owner's computer, not in the repository
+- `web/slope.js` – its moving slope (12 pictures per second on a canvas). Every run is random: line, turns, speed and pause; a new line keeps away from
+  the others. A tap makes a person fall and stand up again; the dog rolls in the snow. The snowboarder, the dog and all falls are small 3D figures made
+  of balls; the two skiers are drawings. It loads when the window opens first and rests when nobody sees it. People who switched off motion see a still picture
+- `web/about/` – the drawings of the two skiers: `people.webp` (all poses in one picture, 105 KB) and `people.json` (their places). The slope makes every
+  size from them. The films and the programs that made the drawings are on the owner's computer, not in the repository
 - `web/map3d.js` – the map
 - `web/lib/` – three.js 0.160.0 (MIT license), an unchanged copy, so the map does not depend on another site
 - `web/gen/<resort>.bin` – the map data of a resort, one small file (format: see `tools/gen_3d.py`)

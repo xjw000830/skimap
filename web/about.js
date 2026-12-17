@@ -1,13 +1,25 @@
 /* The info page: opens with a tap on the logo. One entry in TABS = one tab, so a new tab (for example "Support") is one more entry.
- * The pictures (about/) are loaded when the page is opened the first time, not at the start of the app. */
+ * The moving slope (slope.js and about/) is loaded when the page is opened the first time, not at the start of the app. */
 "use strict";
 (() => {
   const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
-  // the hill is drawn here (its colour follows light and dark mode), the skiers and their tracks are the animated picture on top, in the same squares
-  const scene = `<svg class="hill" viewBox="0 0 204 276" aria-hidden="true"><path d="M0 276V34H6V33H18V32H31V31H48V30H72V29H139V30H163V31H180V32H193V33H204V276z"/></svg><picture><source media="(prefers-reduced-motion: reduce)" srcset="about/ski.png"><img src="about/ski.webp" width="204" height="276"
-    alt="Pixel drawing: a snowy slope. A skier in a pink jacket comes down with fast turns and passes a friend in a light blue jacket, who makes slow snowplough turns. Their tracks stay in the snow"></picture>`;
-  // the text stands in the sky, the slope goes to the lower edge of the card: nothing cuts the skiers off
-  const ABOUT = `<p class="one">Made by a skier who got tired of keeping a dozen tabs open just to check runs, lifts and weather. Enjoy&nbsp;:)</p>
+  // the hill is drawn here (its colour follows light and dark mode), the people, the dog and their tracks are the moving picture on top (slope.js), in the same squares
+  const scene = `<svg class="hill" viewBox="0 0 204 276" aria-hidden="true"><path d="M0 276V34H6V33H18V32H31V31H48V30H72V29H139V30H163V31H180V32H193V33H204V276z"/></svg><canvas width="204" height="276" role="img"
+    aria-label="Pixel drawing: a snowy slope. A skier in a pink jacket makes fast turns, a friend in a light blue jacket makes slow snowplough turns, and a snowboarder in a yellow jacket comes down with a dog. Their tracks stay in the snow. A tap on somebody makes them fall and stand up again"></canvas>`;
+  // the first words are a trail sign on top of the hill, as at a resort: one white board on two posts, easy, harder and expert run.
+  // [words, colour of the run, its mark around the point 0 0, where the arrow points: 0 = forward, 90 = right, -90 = left]
+  const WORDS = [["Made by a skier tired of keeping", "#0c6b3d", "M-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0z", 90], ["a dozen tabs open to check", "#1c4fa3", "M-4.7-4.7h9.4v9.4h-9.4z", -90], ["runs, lifts and weather. Enjoy :)", "#17191f", "M-4-5.8L-.2 0L-4 5.8L-7.8 0zM4-5.8L7.8 0L4 5.8L.2 0z", 0]];
+  function sign() {
+    const box = (x, y, w, h, c) => `<path fill="${c}" d="M${x} ${y}h${w}v${h}h${-w}z"/>`;
+    let o = [0, 180].map((x) => box(x, 0, 4, 190, "#24463c") + box(x, 0, 1, 190, "#47705f")).join("") + box(4, 1, 176, 47, "#f7f9fc") + box(4, 48, 176, 1, "#aebcd2");      // the posts are longer: the hill in front covers their ends
+    WORDS.forEach(([text, c, mark, way], n) => {
+      const y = 3 + n * 15, mid = y + 6;
+      o += box(22, y, 156, 13, c) + `<path class="run" fill="${c}" transform="translate(13 ${mid + .5})" d="${mark}"/><path class="way" transform="translate(172 ${mid + .5}) rotate(${way})" d="M0 4V-3.6M-3-.8L0-3.8L3-.8"/>` + `<text x="26" y="${y + 9.8}">${text}</text>`;
+    });
+    return `<svg class="trailsign" viewBox="0 0 184 49" role="img" aria-label="${WORDS.map((w) => w[0]).join(" ")}">${o}</svg>`;
+  }
+  // the slope goes to the lower edge of the card: nothing cuts the people off
+  const ABOUT = `<div class="sky">${sign()}</div>
     <div class="scene">${scene}</div>`;
 
   // [what, source with link, licence]
@@ -33,7 +45,7 @@
 
   const box = document.querySelector("#about"), logo = document.querySelector(".brand");
   function build() {                                        // the logo is a copy of the one in the top bar, so the test app shows its own sign here too
-    box.innerHTML = `<header><span class="mark" aria-hidden="true">${logo.innerHTML}</span><div role="tablist">${TABS.map(([id, name]) => `<button role="tab" id="t-${id}" aria-controls="p-${id}">${name}</button>`).join("")}</div>
+    box.innerHTML = `<i class="veil"></i><header><span class="mark" aria-hidden="true">${logo.innerHTML}</span><div role="tablist">${TABS.map(([id, name]) => `<button role="tab" id="t-${id}" aria-controls="p-${id}">${name}</button>`).join("")}</div>
         <button class="x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
       <div class="pages">${TABS.map(([id, , html]) => `<section role="tabpanel" id="p-${id}" aria-labelledby="t-${id}" tabindex="-1" hidden>${html}</section>`).join("")}</div>`;
   }
@@ -43,35 +55,28 @@
       t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; box.querySelector(`#p-${k}`).hidden = !on;
       if (on && focus) t.focus();
     }
-    box.dataset.tab = id;
+    box.dataset.tab = id; move();
   }
-  function tidy() {                                         // a text block with two straight edges: takes the letter size with the smallest gaps between the words on this screen
-    const p = box.querySelector(".one"), t = p.firstChild, words = [...t.data.matchAll(/[^ \n]+/g)], g = document.createRange();
-    let best = [1e9, 16];
-    for (let px = 17.5; px >= 14.5; px -= .25) {
-      p.style.fontSize = `${px}px`;
-      let top, end, gap = 0;
-      for (const w of words) {
-        g.setStart(t, w.index); g.setEnd(t, w.index + w[0].length);
-        const q = g.getBoundingClientRect();
-        if (Math.abs(q.top - top) < 4) gap = Math.max(gap, (q.left - end) / px);
-        top = q.top; end = q.right;
-      }
-      if (gap < best[0] - .02) best = [gap, px];
-    }
-    p.style.fontSize = `${best[1]}px`;
+  let slope = null;                                         // the moving picture; it rests when nobody can see it
+  function move() { if (box.open && box.dataset.tab === "about" && !document.hidden) slope?.play(); else slope?.stop(); }
+  document.addEventListener("visibilitychange", move);
+  function load() {
+    const s = document.createElement("script"); s.src = "slope.js";
+    s.onload = () => Slope.begin(box.querySelector("canvas")).then((v) => { slope = v; move(); }).catch(() => {});      // without it the hill is empty, the text is still there
+    document.head.append(s);
   }
-  addEventListener("resize", () => { if (box.open) tidy(); });
   function open() {
-    if (!box.firstChild) build();
+    if (!box.firstChild) { build(); load(); }
     pick(TABS[0][0]); box.querySelectorAll("section").forEach((s) => { s.scrollTop = 0; });
-    box.showModal(); tidy(); box.focus();                          // not the first tab: Safari would draw a ring around it
+    box.showModal(); move(); box.focus();                          // not the first tab: Safari would draw a ring around it
   }
   logo.addEventListener("click", open);
   let keys = false;                                         // the ring is for people who move with the keyboard; Safari draws it after a tap too
   document.addEventListener("keydown", (e) => { if (/^(Tab|Enter| |Arrow.*)$/.test(e.key)) { keys = true; logo.classList.remove("quiet"); } }, true);
   document.addEventListener("pointerdown", () => { keys = false; }, true);
-  box.addEventListener("close", () => {                     // Safari does not give a tapped button the focus, so it would not come back by itself
+  box.addEventListener("close", () => {
+    move();
+    // Safari does not give a tapped button the focus, so it would not come back by itself
     logo.classList.toggle("quiet", !keys); logo.focus({ preventScroll: true });
   });
   let down = null;                                          // closes after a tap outside, but not when a press only ends there (marking text)

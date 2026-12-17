@@ -673,7 +673,7 @@ async function addToHome() {
   endCard();
   if (question) { const q = question; question = null; q.prompt(); return; }       // it can be shown only once; the next tap shows the steps
   const el = $("#how");
-  el.innerHTML = `<div class="app"><img src="icon-180.png?v=2" alt=""><div><b>We Skiing</b><span>Opens like an app, also without signal</span></div></div>
+  el.innerHTML = `<i class="veil"></i><div class="app"><img src="icon-180.png?v=2" alt=""><div><b>We Skiing</b><span>Opens like an app, also without signal</span></div></div>
     <ol>${addSteps().map((t) => `<li><div>${t}</div></li>`).join("")}</ol><button class="ok">OK</button>`;
   el.onclick = (e) => { if (e.target === el || e.target.closest(".ok")) el.close(); };
   el.showModal();
