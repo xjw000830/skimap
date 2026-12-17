@@ -93,7 +93,7 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
   saves itself and all maps (about 7 MB); "✓ Saved on this device" under the run list says it is ready. The home-screen
   app and Safari keep separate copies; Safari may delete its copy after 7 days without a visit.
 - One line at the top of the Weather page ("Save to your Home Screen") and a ring around **⋮** point to this. They show only in a
-  phone's browser, after the first map or from the second day on. × or a tap on Add to Home Screen ends them for good on that phone.
+  phone's browser, from the first visit on. × or a tap on Add to Home Screen ends them for good on that phone.
   An iPhone does not tell a page that it was already added, so the line may show once more in Safari.
 - One finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). Tap a run for its status.
 - Arrow button: blue dot = you, light circle = accuracy, small pointer = the direction you face (iPhone compass, else
@@ -136,7 +136,7 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
   placed by hand. The program does not read them.
 - `web/app.js` – the page: tabs, weather graphs, list, my location
 - `web/about.js` – the info page. One entry in `TABS` = one tab; a new tab (for example "Support") is one more entry
-- `web/about/` – its animation: `ski.webp` (18 s loop, 250 KB, loaded when the window opens first and saved for use without signal)
+- `web/about/` – its animation: `ski.webp` (21 s loop, 310 KB, loaded when the window opens first and saved for use without signal)
   and `ski.png` (the still picture for people who switched off motion). Both are transparent; the hill behind them is drawn in `about.js`, so it
   follows light and dark mode. The films and the programs that draw the skiers are on the owner's computer, not in the repository
 - `web/map3d.js` – the map

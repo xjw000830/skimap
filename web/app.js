@@ -679,10 +679,8 @@ async function addToHome() {
   el.showModal();
 }
 /* One slim line at the top of the Weather page tells about this, and "⋮" gets a ring, because few people open "⋮". Only in a phone's
-   browser, and only when the visitor knows the page: after the first map, or on another day. A tap on the line opens the menu;
-   × or "Add to Home Screen" ends it for good. "skiprep.card" = the day of the first visit, then "map" (has seen a map), then "no" */
-const CARD = "skiprep.card", today = () => new Date().toDateString();
-const cardDue = () => canAdd() && !["no", today()].includes(localStorage.getItem(CARD) ?? today());
+   browser, from the first visit on. A tap on the line opens the menu; × or "Add to Home Screen" ends it for good ("skiprep.card" = "no") */
+const CARD = "skiprep.card", cardDue = () => canAdd() && localStorage.getItem(CARD) !== "no";
 const cardHTML = () => `<div class="keep"><button class="how"><img src="icon-180.png?v=2" alt=""><span><b>Save to your Home Screen</b>Works like an app. Tap ${ICON.dotsUp} above.</span></button><button class="x" title="Close" aria-label="Close">×</button></div>`;
 function setCard(on) { S.card = on; $("#more").classList.toggle("ring", on); if (!on) $(".keep")?.remove(); }
 function endCard() { localStorage.setItem(CARD, "no"); setCard(false); }
@@ -831,7 +829,6 @@ async function show(key, refresh = false) {
   renderTabs(); tabInView();
   const wx = key === "weather";
   if (!wx) S.hour = null;
-  if (!wx && localStorage.getItem(CARD) !== "no") localStorage.setItem(CARD, "map");
   setCard(wx && cardDue());                                 // decided here only, so it never appears while somebody reads
   $("#weather").hidden = !wx; $("#resort").hidden = wx;
   if (wx) {
@@ -955,7 +952,6 @@ async function start() {
     if (!document.hidden && t && Date.now() - new Date(t) > 15 * 60e3) refresh();
   });
   const last = localStorage.getItem("skiprep.cur");
-  if (!localStorage.getItem(CARD)) localStorage.setItem(CARD, last ? "map" : today());       // last: was here before the card existed
   $("#weather").addEventListener("click", tapCard);
   let resizeT = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { fitList(); if (S.cur === "weather") renderWeatherTab(); }, 150); });

@@ -4,10 +4,10 @@
 (() => {
   const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
   // the hill is drawn here (its colour follows light and dark mode), the skiers and their tracks are the animated picture on top, in the same squares
-  const scene = `<svg class="hill" viewBox="0 0 204 189" aria-hidden="true"><path d="M0 189V34H6V33H18V32H31V31H48V30H72V29H139V30H163V31H180V32H193V33H204V189z"/></svg><picture><source media="(prefers-reduced-motion: reduce)" srcset="about/ski.png"><img src="about/ski.webp" width="204" height="189"
+  const scene = `<svg class="hill" viewBox="0 0 204 276" aria-hidden="true"><path d="M0 276V34H6V33H18V32H31V31H48V30H72V29H139V30H163V31H180V32H193V33H204V276z"/></svg><picture><source media="(prefers-reduced-motion: reduce)" srcset="about/ski.png"><img src="about/ski.webp" width="204" height="276"
     alt="Pixel drawing: a snowy slope. A skier in a pink jacket comes down with fast turns and passes a friend in a light blue jacket, who makes slow snowplough turns. Their tracks stay in the snow"></picture>`;
   // the text stands in the sky, the slope goes to the lower edge of the card: nothing cuts the skiers off
-  const ABOUT = `<p class="one"><span>Made by a skier who got tired of</span> <span>keeping a dozen tabs open just to</span> <span>check runs, lifts and weather. Enjoy&nbsp;:)</span></p>
+  const ABOUT = `<p class="one">Made by a skier who got tired of keeping a dozen tabs open just to check runs, lifts and weather. Enjoy&nbsp;:)</p>
     <div class="scene">${scene}</div>`;
 
   // [what, source with link, licence]
@@ -32,10 +32,10 @@
   const TABS = [["about", "About", ABOUT], ["data", "Data &amp; safety", DATA]];
 
   const box = document.querySelector("#about"), logo = document.querySelector(".brand");
-  function build() {
-    box.innerHTML = `<header><div role="tablist">${TABS.map(([id, name]) => `<button role="tab" id="t-${id}" aria-controls="p-${id}">${name}</button>`).join("")}</div>
+  function build() {                                        // the logo is a copy of the one in the top bar, so the test app shows its own sign here too
+    box.innerHTML = `<header><span class="mark" aria-hidden="true">${logo.innerHTML}</span><div role="tablist">${TABS.map(([id, name]) => `<button role="tab" id="t-${id}" aria-controls="p-${id}">${name}</button>`).join("")}</div>
         <button class="x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
-      ${TABS.map(([id, , html]) => `<section role="tabpanel" id="p-${id}" aria-labelledby="t-${id}" tabindex="-1" hidden>${html}</section>`).join("")}`;
+      <div class="pages">${TABS.map(([id, , html]) => `<section role="tabpanel" id="p-${id}" aria-labelledby="t-${id}" tabindex="-1" hidden>${html}</section>`).join("")}</div>`;
   }
   function pick(id, focus) {
     for (const [k] of TABS) {
@@ -45,13 +45,35 @@
     }
     box.dataset.tab = id;
   }
+  function tidy() {                                         // a text block with two straight edges: takes the letter size with the smallest gaps between the words on this screen
+    const p = box.querySelector(".one"), t = p.firstChild, words = [...t.data.matchAll(/[^ \n]+/g)], g = document.createRange();
+    let best = [1e9, 16];
+    for (let px = 17.5; px >= 14.5; px -= .25) {
+      p.style.fontSize = `${px}px`;
+      let top, end, gap = 0;
+      for (const w of words) {
+        g.setStart(t, w.index); g.setEnd(t, w.index + w[0].length);
+        const q = g.getBoundingClientRect();
+        if (Math.abs(q.top - top) < 4) gap = Math.max(gap, (q.left - end) / px);
+        top = q.top; end = q.right;
+      }
+      if (gap < best[0] - .02) best = [gap, px];
+    }
+    p.style.fontSize = `${best[1]}px`;
+  }
+  addEventListener("resize", () => { if (box.open) tidy(); });
   function open() {
     if (!box.firstChild) build();
     pick(TABS[0][0]); box.querySelectorAll("section").forEach((s) => { s.scrollTop = 0; });
-    box.showModal();
+    box.showModal(); tidy(); box.focus();                          // not the first tab: Safari would draw a ring around it
   }
   logo.addEventListener("click", open);
-  box.addEventListener("close", () => logo.focus({ preventScroll: true }));       // Safari does not give a tapped button the focus, so it would not come back by itself
+  let keys = false;                                         // the ring is for people who move with the keyboard; Safari draws it after a tap too
+  document.addEventListener("keydown", (e) => { if (/^(Tab|Enter| |Arrow.*)$/.test(e.key)) { keys = true; logo.classList.remove("quiet"); } }, true);
+  document.addEventListener("pointerdown", () => { keys = false; }, true);
+  box.addEventListener("close", () => {                     // Safari does not give a tapped button the focus, so it would not come back by itself
+    logo.classList.toggle("quiet", !keys); logo.focus({ preventScroll: true });
+  });
   let down = null;                                          // closes after a tap outside, but not when a press only ends there (marking text)
   box.addEventListener("pointerdown", (e) => { down = e.target; });
   box.addEventListener("click", (e) => {
