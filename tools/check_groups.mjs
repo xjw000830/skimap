@@ -1,15 +1,19 @@
 /* Checks the rules of a group (groups.js): node tools/check_groups.mjs */
 import assert from "node:assert/strict";
-import { answer, newCode, cleanCode, RULE } from "../groups.js";
+import { answer, endOf, newCode, cleanCode, RULE } from "../groups.js";
 const T = 1e12, MIN = 60e3, key = (c) => c.repeat(24);
 let g = null;
+for (const [made, end] of [["2026-12-16T08:00-07:00", "2026-12-16T17:00-07:00"], ["2026-12-16T15:59-07:00", "2026-12-16T17:00-07:00"], ["2026-12-16T16:01-07:00", "2026-12-17T17:00-07:00"], ["2026-12-16T22:00-07:00", "2026-12-17T17:00-07:00"],
+  ["2026-12-17T00:10-07:00", "2026-12-17T17:00-07:00"], ["2027-03-13T20:00-07:00", "2027-03-14T17:00-06:00"], ["2027-03-14T01:00-07:00", "2027-03-14T17:00-06:00"], ["2026-10-31T20:00-06:00", "2026-11-01T17:00-07:00"]])       // the last three: the clocks change
+  assert.equal(new Date(endOf(Date.parse(made))).toISOString(), new Date(end).toISOString(), made);
+const DAY = endOf(T) - T;
 const ask = (who, what, more = {}, at = T) => { const r = answer(g && structuredClone(g), { do: what, key: key(who), ...more }, at, "427183"); g = r.group; return r; };
 const pos = (age = 0, lat = 39.15) => ({ lat, lon: -106.82, acc: 8, age });
 
 assert.equal(ask("a", "sync").status, 404);                             // no group yet
 assert.equal(ask("a", "create", { name: "   " }).status, 400); g = null;
 let r = ask("a", "create", { name: "  Jo \n", pos: pos() });
-assert.equal(r.status, 200); assert.equal(r.reply.people[0].name, "Jo"); assert.equal(r.reply.left, RULE.group);
+assert.equal(r.status, 200); assert.equal(r.reply.people[0].name, "Jo"); assert.equal(r.reply.left, DAY);
 assert.equal(ask("z", "create", { name: "Z" }).status, 409);            // a code in use is not given again
 assert.equal(ask("b", "join", { name: "Ben" }).reply.people.length, 2);
 r = ask("c", "join", { name: "ben" }); assert.equal(r.reply.people[2].name, "ben 2"); assert.equal(r.reply.you, 3);
@@ -31,7 +35,7 @@ for (let i = 4; i <= RULE.people; i++) assert.equal(ask(String.fromCharCode(96 +
 assert.equal(ask("y", "join", { name: "Y" }).reply.why, "full");
 assert.equal(ask("a", "leave").status, 200); assert.ok(!JSON.stringify(g).includes(key("a")));       // the maker leaves: the group stays
 assert.equal(ask("y", "join", { name: "Y" }).reply.people.at(-1).n, RULE.people + 1);       // a number is never used again
-assert.equal(ask("b", "sync", {}, T + RULE.group).status, 404); assert.equal(g, null);       // 24 h: over
+assert.equal(ask("b", "sync", {}, T + DAY).status, 404); assert.equal(g, null);       // 5 PM: over
 ask("a", "create", { name: "A" }); ask("a", "leave"); assert.equal(g, null);                 // the last one leaves: deleted
 assert.equal(ask("", "create", { name: "A" }).status, 400);
 for (let i = 0; i < 1e4; i++) assert.equal(cleanCode(newCode())?.length, 6);
@@ -69,7 +73,7 @@ let n = store.writes; await web({ do: "sync", key: key("b"), code }); assert.equ
 await later(90 * MIN); assert.equal((await web({ do: "sync", key: key("b"), code, pos: pos() })).d.people.length, 2);
 await later(31 * MIN); assert.equal(store.data.get("group").people[0].pos, null); assert.ok(store.data.get("group").people[1].pos);       // nobody asked: deleted all the same
 await later(RULE.pos); assert.ok(!/"lat"/.test(JSON.stringify(store.data.get("group"))));
-await later(RULE.group); assert.equal(store.data.size, 0); assert.equal(store.at, null); assert.equal((await web({ do: "sync", key: key("a"), code })).status, 404);
+await later(DAY); assert.equal(store.data.size, 0); assert.equal(store.at, null); assert.equal((await web({ do: "sync", key: key("a"), code })).status, 404);
 w = await web({ do: "create", key: key("a"), name: "Ann" }); await web({ do: "leave", key: key("a"), code: w.d.code }); assert.equal(all.get(w.d.code).storage.data.size, 0); assert.equal(all.get(w.d.code).storage.at, null);
 assert.equal((await web({ do: "sync", key: key("a"), code: "000007" })).d.why, "gone"); assert.equal(all.get("000007").storage.writes, 0);       // a guess leaves nothing
 for (const bad of ["x", "null", "5", '{"do":"join","code":"00000A"}']) assert.ok([400, 404].includes((await web(bad)).status));
@@ -97,6 +101,12 @@ assert.equal((await web({ do: "live", live: L, code: c1, pos: pos() })).status, 
 w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await web({ do: "leave", key: key("a"), code: c1, live: L }); await send(at(39.5));       // another group; the late goodbye to the old one changes nothing
 assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.5); assert.equal(all.get(c1).storage.data.size, 0);
 await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); assert.equal(all.get(L).storage.data.size, 0); assert.equal(await send(at(39.6)), "200 OK");
-await web({ do: "create", key: key("a"), name: "Ann", live: L }); await later(RULE.group); assert.equal(all.get(L).storage.data.size, 0);       // forgotten: deleted after a day
+w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const end5 = endOf(clock); await later(end5 - clock - 1); await send(at(39.7)); assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.7);
+await later(1); assert.ok([...all.values()].every((o) => !o.storage.data.size));       // 5 PM: nothing is left at all
+const kept = new Map(); let asked = 0; globalThis.caches = { default: { async match(u) { const x = kept.get(u); return x && x.end > clock ? new Response(x.text) : undefined; }, async put(u, r) { kept.set(u, { text: await r.text(), end: clock + 1e3 * r.headers.get("Cache-Control").match(/\d+/)[0] }); }, async delete(u) { kept.delete(u); } } };
+const get = PHONES.get; env.PHONES = { ...PHONES, get: (n) => { asked++; return get(n); } }; const wait = { waitUntil: (p) => p }, drive = () => worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(at(39.7)) }), env, wait);
+for (let i = 0; i < 100; i++) { await drive(); await later(12e3); } assert.equal(asked, 4);       // forgotten on a drive of 20 minutes: 100 positions, 4 questions to the book
+await drive(); w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await drive(); assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.7);       // a new group: at once there again
+await later(DAY + 864e5); delete globalThis.caches; assert.ok([...all.values()].every((o) => !o.storage.data.size));
 Date.now = realNow;
 console.log("server: all good");

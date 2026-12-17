@@ -1,7 +1,7 @@
 /* What does a busy ski day cost at Cloudflare?  node tools/ski_day.mjs [groups=34] [people in a group=5] [metres]
  * Plays ski days of 6 hours on real runs and lifts (data/geo_*.json). Each person has the helper app Traccar Client (a locked phone) and looks
  * at the page for one minute every 10 minutes. All questions go through the real worker.js, with a storage in memory and a fast clock.
- * The app's rule, read in its source: one position after `metres` or 300 s; at rest one last position, then nothing. Not in this test: no signal, a GPS
+ * The app's rule, read in its source: one position after `metres` or 300 s; at rest one last position, then nothing. After the day, 1 of 3 people forgets to stop the app and drives home. Not in this test: no signal, a GPS
  * that is wrong, a phone that takes a chairlift for rest. */
 import fs from "node:fs";
 import worker, { Group, Door, Phone } from "../worker.js";
@@ -65,6 +65,12 @@ for (let s = 1; s <= HOURS * 3600; s++) {
     }
   }
 }
+/* The way home after 5 PM: some forgot to stop the helper app. 120 km = Keystone to Denver; every position is thrown away. */
+const FORGET = 1 / 3, KM = 120, skied = { ...n }, lost = crowd.filter(() => Math.random() < FORGET), cache = new Map();
+globalThis.caches = { default: { async match(u) { const x = cache.get(u); return x && x.end > clock ? new Response(x.text) : undefined; }, async put(u, r) { cache.set(u, { text: await r.text(), end: clock + 1e3 * r.headers.get("Cache-Control").match(/\d+/)[0] }); }, async delete(u) { cache.delete(u); } } };
+clock += 24 * 3600e3;
+for (let m = metres; m <= KM * 1000; m += metres) { clock += metres / 25 * 1e3; for (const p of lost) await ask("live", new URLSearchParams({ id: p.live, lat: 39.7, lon: -105.5, timestamp: Math.round(clock / 1e3), accuracy: 8 })); }
+const home = { live: n.live - skied.live, objects: n.objects - skied.objects }; Object.assign(n, skied);
 const N = crowd.length, looks = N * HOURS * 6, other = Math.round(looks * 1.3), sum = n.live + n.group + other, pc = (x) => `${x.toLocaleString("en-US").padStart(7)}  ${(x / 1e3).toFixed(0).padStart(3)}%`, q = (l, f) => Math.round(l.sort((a, b) => a - b)[Math.floor(l.length * f)]);
 console.log(`${N} people in ${groups} groups, ${HOURS} h, a position every ${metres} m          of 100,000 a day`);
 console.log(`  helper app, locked phone      ${pc(n.live)}   (${Math.round(sent / N)} a person)`);
@@ -74,3 +80,4 @@ console.log(`  = questions to the server     ${pc(sum)}`);
 console.log(`  questions to the small stores ${pc(n.objects)}   (without a cache)`);
 console.log(`  saved rows                    ${pc(n.rows)}`);
 console.log(`A friend on the map is ${q(off, .5)} m beside the real place (middle), ${q(off, .95)} m or less in 95%; the position is ${q(ages, .5)} s old (middle), 95%: ${q(ages, .95)} s`);
+console.log(`Forgotten on the way home (${KM} km): ${lost.length} people = ${pc(home.live).trim()} more questions, ${home.objects} to the small stores. If all ${N} forget: ${pc(Math.round(N * KM * 1e3 / metres)).trim()}`);

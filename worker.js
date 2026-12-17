@@ -12,7 +12,7 @@
  * An answer of now and relay is kept for 2 minutes, so many visitors still mean few questions to the sources. When this server or a
  * source fails, the page asks the sources itself, and else shows its last data with their age. */
 import "./web/direct.js";                                              // -> globalThis.Direct
-import { answer, tidy, due, newCode, cleanCode, cleanLive, RULE } from "./groups.js";
+import { answer, tidy, due, newCode, cleanCode, cleanLive } from "./groups.js";
 
 const BASE = { eldora: "https://api.eldora.com/api/v1/dor/drupal", copper: "https://api.coppercolorado.com/api/v1/dor/drupal" };
 const LOVELAND = "https://skiloveland.com/trail-lift-report/";
@@ -91,9 +91,11 @@ async function numbers(request, env) {
 
 /* POST /live: the helper app Traccar Client sends one position of a phone that is locked. It knows only its own secret ("id"), not the group.
  * So the phone has a page in an address book (class Phone): secret -> code of today's group. The code stays in the cache for an hour, to ask
- * the book less often; when the group does not know the phone, the book is asked again. Everything else that the app sends (speed, height,
+ * the book less often; when the group does not know the phone, the book is asked again. A phone without a group (forgotten after 5 PM, when
+ * all groups end) is remembered for 5 minutes: until then its positions cost one question each and nothing more. Everything else that the app sends (speed, height,
  * battery, a token for messages) is dropped here. The answer is always "OK", also when there is no group: the app would try again for nothing. */
 const book = (env, live) => (what, body) => env.PHONES.get(env.PHONES.idFromName(live)).fetch(`https://phone/${what}`, { method: "POST", body });
+const NOBODY = "-";
 async function live(request, env, ctx) {
   const ok = new Response("OK"), q = new URLSearchParams((await request.text()).slice(0, 2000)), num = (k, or) => (q.get(k) ? Number(q.get(k)) : or);
   const id = cleanLive(q.get("id")), late = Date.now() - num("timestamp", NaN) * 1000;
@@ -102,17 +104,17 @@ async function live(request, env, ctx) {
   const cache = globalThis.caches?.default, at = new URL(`/live/${id}`, request.url).href;
   const tell = async (code) => (await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q: { do: "live", live: id, pos }, code }) })).ok;
   const kept = await (await cache?.match(at))?.text();
-  if (kept && await tell(kept)) return ok;
-  const code = await (await book(env, id)("where")).text();
-  if (code && code !== kept && await tell(code) && cache) ctx.waitUntil(cache.put(at, new Response(code, { headers: { "Cache-Control": "max-age=3600" } })));
+  if (kept === NOBODY || kept && await tell(kept)) return ok;
+  const code = await (await book(env, id)("where")).text(), good = code && code !== kept && await tell(code);
+  if (cache) ctx.waitUntil(cache.put(at, new Response(good ? code : NOBODY, { headers: { "Cache-Control": `max-age=${good ? 3600 : 300}` } })));
   return ok;
 }
 export class Phone {
   constructor(ctx) { this.store = ctx.storage; }
   async fetch(request) {
-    const what = new URL(request.url).pathname, old = await this.store.get("code"), code = await request.text();
+    const what = new URL(request.url).pathname, old = await this.store.get("code"), [code, ends] = (await request.text()).split(" ");
     if (what === "/where") return new Response(old || "");
-    if (what === "/in" && code !== old) { await this.store.put("code", code); await this.store.setAlarm(Date.now() + RULE.group); }
+    if (what === "/in" && code !== old) { await this.store.put("code", code); await this.store.setAlarm(+ends); }
     if (what === "/out" && code === old) await this.alarm();
     return new Response(null, { status: 204 });
   }
@@ -129,7 +131,10 @@ async function group(request, env) {
   if (q.do === "live") return no(400, "bad");                          // only through /live
   const ask = async (code) => {
     const r = await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q, code }) });
-    if (r.ok && cleanLive(q.live)) await book(env, q.live)(q.do === "leave" ? "out" : "in", code);       // the page sends it once in each group
+    if (r.ok && cleanLive(q.live)) {                                   // the page sends it once in each group
+      await book(env, q.live)(q.do === "leave" ? "out" : "in", q.do === "leave" ? code : `${code} ${Date.now() + (await r.clone().json()).left}`);
+      await globalThis.caches?.default?.delete(new URL(`/live/${q.live}`, request.url).href);
+    }
     return r;
   };
   if (q.do !== "create") {
