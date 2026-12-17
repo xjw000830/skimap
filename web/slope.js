@@ -17,6 +17,7 @@
     coat: "1f1a18 352c29 4e443f", flank: "6d5b4d 927d6b b39d88", tan: "8f5f35 bd8550 d9a56c", ear: "33231d 4f382d 6b4d3e", pink: "c9647a ef8fa2 ffb3c0", nose: "0d0d12 17171f 4a4a58", eye: "0d0d12 120d0a 1c1512",
     rose: "c45c94 de78ae f7a3cc", navy: "1c1e2c 262a3c 3e445c", helmet: "14151d 1a1c28 3a3e52", blue: "2c38c8 3a4eff 8caaff", orange: "ce4614 ff6c28 ff9a64",
     sky: "5f9ccd 8cc0e8 b4dcf6", cream: "cfc4b2 ece4d6 fbf6ec", plum: "3a2a66 5a3f96 8f74cc", hair: "5e3218 86492a a86a42", boot: "2c3044 3a4054 5e667e",
+    indigo: "1e1848 30266a 4a3d90", mauve: "766480 9a86a3 bba9c2", sand: "aaa999 d6d4c3 f0eee2", dark: "14121a 2a242e 473d4b", visor: "3122a0 4f36e0 9c88ff", mitt: "474552 666372 8a8797",
   }).map(([k, v]) => [k, v.split(" ").map(rgb)]));
 
   // ---- the camera looks 10 degrees down. steep = how much of the snow it sees (0 = flat along it, as on the edge of the hill)
@@ -74,43 +75,46 @@
 
   // ---- people. J = places of the joints and directions; every pose is such a list, so two poses can be mixed
   const LOOK = {
-    board: { jacket: "gold", pants: "taupe", helmet: "white", lens: "lens", glove: "black", boot: "black", hood: true, shirt: true },
+    violet: { deck: 2, jacket: "mauve", yoke: "indigo", pants: "sand", helmet: "white", lens: "visor", cuff: "mitt", glove: "black", boot: "black", tail: "dark", mask: "dark" },
+    board: { deck: 1, jacket: "gold", pants: "taupe", helmet: "white", lens: "lens", glove: "black", boot: "black", hood: true, shirt: true },
     pink: { jacket: "rose", pants: "navy", helmet: "helmet", lens: "blue", glove: "strap", boot: "orange" },
-    girl: { jacket: "sky", pants: "cream", helmet: "white", lens: "plum", glove: "plum", boot: "boot", hair: true },
+    girl: { jacket: "sky", pants: "cream", helmet: "white", lens: "plum", glove: "plum", boot: "boot", hair: "hair", mask: "plum" },
   };
   function person(D, J, who) {
     const L = LOOK[who], axis = unit(add(J.hip2, J.hip1, -1)), spine = unit(add(J.neck, J.hip, -1)), side = unit(J.side), chest = unit(cross(side, spine));
     // what is on the feet
-    if (who === "board") {
+    if (L.deck) {
       const c = mixv(J.foot1, J.foot2, .5), al = unit(add(J.foot1, J.foot2, -1)), up = unit(add(J.sole, al, -dot(J.sole, al))), ac = cross(up, al);
-      D.plate(add(c, up, -2.6), al, ac, up, 20.5, 3.3, (u, v, t) => (t ? (Math.abs(v) > .72 ? ["red", 1] : Math.abs(u) > 13 ? ["sheet", 1] : ["sheet", 2]) : ["red", Math.abs(v) > .7 ? 0 : Math.abs(u) > 15 ? 2 : 1]));
+      D.plate(add(c, up, -2.6), al, ac, up, 20.5, 3.3, L.deck === 2 ? (u, v, t) => (u > 9 ? ["orange", t ? 1 : 0] : t ? (u < -14 ? ["sheet", 2] : ["strap", Math.abs(v) > .7 ? 2 : 1]) : ["orange", Math.abs(v) > .7 ? 0 : 1]) : (u, v, t) => (t ? (Math.abs(v) > .72 ? ["red", 1] : Math.abs(u) > 13 ? ["sheet", 1] : ["sheet", 2]) : ["red", Math.abs(v) > .7 ? 0 : Math.abs(u) > 15 ? 2 : 1]));
     } else for (const i of [1, 2]) {
       const al = unit(J["ski" + i]), up = unit(add(J.sole, al, -dot(J.sole, al)));
       D.plate(sum(J["foot" + i], [up, -2.6], [al, 3.5]), al, cross(up, al), up, 20, 2.2, who === "pink" ? (u, v, t) => (t ? [Math.abs(v) > .6 ? "orange" : "strap", 1] : ["orange", 1]) : (u, v, t) => (t ? [Math.abs(v) > .7 ? "strap" : u > 11 || u < -13 ? "grey" : "white", 2] : ["grey", 2]));
     }
     for (const i of [1, 2]) {
-      const f = J["foot" + i], toe = who === "board" ? chest : unit(J["ski" + i]), up = unit(J.sole), k = joint(J["hip" + i], f, 21, J["knee" + i]);
+      const f = J["foot" + i], toe = L.deck ? chest : unit(J["ski" + i]), up = unit(J.sole), k = joint(J["hip" + i], f, 21, J["knee" + i]);
       D.part++; D.limb(sum(f, [toe, -1.6], [up, -.4]), 2.1, sum(f, [toe, 2.8], [up, -.8]), 1.8, L.boot); D.limb(f, 2.3, add(f, unit(add(k, f, -1)), 3), 2.5, L.boot);
       D.part++; D.limb(J["hip" + i], 3.7, k, 3.2, L.pants); D.limb(k, 3.2, mixv(k, f, .78), 2.9, L.pants);
     }
     // jacket
     const sh = add(J.neck, spine, -3.2); D.part++; D.limb(sum(J.hip, [side, -2.6], [spine, -2.2]), 3.9, sum(J.hip, [side, 2.6], [spine, -2.2]), 3.9, L.jacket);
     D.limb(add(J.hip, spine, -1), 4.8, add(J.hip, spine, 6), 4.7, L.jacket); D.limb(add(J.hip, spine, 6), 4.7, sh, 4.2, L.jacket); for (const s of [-1, 1]) { D.limb(add(sh, side, s * 4.4), 2.7, sum(J.hip, [side, s * 2.4], [spine, -1]), 3.4, L.jacket); }
+    if (L.yoke) { D.part++; for (const s of [-1, 1]) D.limb(sum(sh, [side, s * 4.6], [spine, .2]), 3.1, sum(sh, [side, s * 1.2], [spine, .7]), 4.3, L.yoke); D.ball(add(J.neck, spine, -1.6), 4.6, L.yoke); D.limb(add(J.neck, spine, -1), 3.4, add(J.neck, spine, .6), 3, L.yoke); }
     if (L.shirt) { D.limb(sum(J.neck, [chest, 2.4], [spine, -3]), 2.1, sum(J.hip, [chest, 4.2], [spine, 8]), .9, "white"); D.limb(sum(J.neck, [chest, 2.9], [spine, -1.5], [side, -1.5]), 1.1, sum(J.neck, [chest, 2.9], [spine, -1.5], [side, 1.5]), 1.1, "coral"); }
     if (L.hood) { D.part++; D.limb(sum(J.neck, [chest, -3.2], [spine, -2.2], [side, -2.2]), 2.5, sum(J.neck, [chest, -3.2], [spine, -2.2], [side, 2.2]), 2.5, "gold"); D.part++; D.ball(add(J.neck, spine, .2), 3.1, "white"); }
     // arms, poles
     for (const i of [1, 2]) {
       const s = i === 1 ? 1 : -1, a = sum(sh, [side, s * 5.2], [spine, .6]), h = J["hand" + i], e = joint(a, h, 14.5, sum(J.elbow || V(0, -1, 0), [side, s * .5], [chest, -.4]));
-      D.part++; D.limb(a, 2.6, e, 2.3, L.jacket); D.limb(e, 2.3, mixv(e, h, .8), 2, L.jacket); D.ball(h, 2.2, L.glove);
+      D.part++; D.limb(a, L.yoke ? 2.9 : 2.6, e, 2.3, L.yoke || L.jacket); if (L.cuff) D.part++; D.limb(L.cuff ? mixv(e, h, .25) : e, 2.3, mixv(e, h, .8), L.cuff ? 2.3 : 2, L.cuff || L.jacket); D.ball(h, 2.2, L.glove);
       if (J.pole1) { D.part++; const p = J["pole" + i]; D.limb(add(h, unit(p), -2), .4, add(h, p), .4, "strap"); D.ball(add(h, p, .93), 1, "strap"); }
     }
     // head: helmet, goggles and face are places on the ball
     const F = unit(D.way(J.face)), U0 = D.way(unit(add(J.head, J.neck, -1))), U = unit(add(U0, F, -dot(U0, F))), S = cross(U, F); D.part++;
-    if (L.hair) for (const s of [-1, 1]) D.curve([sum(J.neck, [side, s * 3], [spine, 2]), sum(J.neck, [side, s * 4], [chest, 1.6], [spine, -2]), sum(J.neck, [side, s * 4.2], [chest, 2.2], [spine, -7])], 1.7, .9, "hair");
+    if (L.hair) for (const s of [-1, 1]) D.curve([sum(J.neck, [side, s * 3], [spine, 2]), sum(J.neck, [side, s * 4], [chest, 1.6], [spine, -2]), sum(J.neck, [side, s * 4.2], [chest, 2.2], [spine, -7])], 1.7, .9, L.hair);
+    if (L.tail) { const w = unit(cross(J.face, spine)); D.part++; D.curve([sum(J.head, [spine, -3], [w, 3], [J.face, 1]), sum(J.neck, [w, 4.6], [J.face, 2.4], [spine, -.5]), sum(J.neck, [w, 5.8], [J.face, 2], [spine, -4.5]), sum(J.neck, [w, 7.4], [J.face, .6], [spine, -8])], 1.9, 1, L.tail); }             // over one shoulder, a little in the wind
     D.part++; D.ball(J.head, 5, L.helmet, (n) => {
       const a = dot(n, F), b = dot(n, U), c = Math.abs(dot(n, S)), on = a > 0 && c < .88;
       if (b > -.1 && b < .44) return on ? L.lens : b > .02 && b < .34 && a > -.8 ? "strap" : L.helmet;
-      if (b <= -.1) return a > .3 && c < .66 ? (b > -.2 ? "strap" : L.hair && b < -.5 ? "plum" : "skin") : b < -.55 && L.hair ? "hair" : L.helmet;
+      if (b <= -.1) return a > .3 && c < .66 ? (b > -.2 ? "strap" : L.mask && b < (L.tail ? -.36 : -.5) ? L.mask : "skin") : b < -.55 && (L.hair || L.tail) ? L.hair || L.tail : L.helmet;
     });
   }
   // the snowboarder. h = direction on the snow (0 = to the viewer, + = to the right of the picture), lean = into the turn (+ = over the toes), low = bent knees
@@ -150,14 +154,14 @@
   }
   // ---- falling. The poses are mixed: ride -> tumble -> on the back with the feet in the air -> sit -> ride
   function lying(D, who, time, sd = 1) {                    // the head lies uphill at one side (sd), the feet are in the air, so the red side of the board is seen
-    const n = D.up, a = unit(sum(mul(X, sd * .95), [D.down, .6])), s = cross(a, n), k = Math.sin(time * 1.3), hip = add(V(0, 0, 0), n, 4.3), neck = sum(hip, [a, -14.5], [n, -.3]), b = who === "board", sp = b ? 6.8 : 4.5, c = sum(hip, [a, 13], [n, 9 + k * .8]);
+    const n = D.up, a = unit(sum(mul(X, sd * .95), [D.down, .6])), s = cross(a, n), k = Math.sin(time * 1.3), hip = add(V(0, 0, 0), n, 4.3), neck = sum(hip, [a, -14.5], [n, -.3]), b = !!LOOK[who].deck, sp = b ? 6.8 : 4.5, c = sum(hip, [a, 13], [n, 9 + k * .8]);
     const J = { hip, neck, hip1: add(hip, s, 2.6), hip2: add(hip, s, -2.6), side: s, head: sum(neck, [a, -5.2], [n, .8]), face: unit(sum(n, [V(0, 0, 1), .8])), foot1: sum(c, [s, sp], [n, k * .8]), foot2: sum(c, [s, -sp], [n, -k * .8]), knee1: sum(n, [s, .3]), knee2: sum(n, [s, -.3]), sole: unit(sum(mul(a, -1), [n, .5])),
       hand1: sum(neck, [s, 14], [a, -4], [n, k - 1]), hand2: sum(neck, [s, -14], [a, 3], [n, -k - 1]), elbow: n };
     if (!b) Object.assign(J, { ski1: unit(sum(n, [s, .35 + k * .05], [a, .35])), ski2: unit(sum(n, [s, -.3 + k * .05], [a, .2])), pole1: sum(mul(s, 14), [a, 9]), pole2: sum(mul(s, -13), [a, -11]) });
     return J;
   }
   function sitting(D, who) {
-    const d = D.down, n = D.up, hip = add(V(0, 0, 0), n, 4.8), b = who === "board", sp = b ? 7 : 5, c = sum(hip, [d, 15], [n, b ? -.5 : -1.5]), neck = sum(hip, [Y, 14], [d, 2.5]);
+    const d = D.down, n = D.up, hip = add(V(0, 0, 0), n, 4.8), b = !!LOOK[who].deck, sp = b ? 7 : 5, c = sum(hip, [d, 15], [n, b ? -.5 : -1.5]), neck = sum(hip, [Y, 14], [d, 2.5]);
     const J = { hip, neck, hip1: add(hip, X, 2.6), hip2: add(hip, X, -2.6), side: X, head: sum(neck, [Y, 5.2], [d, 1.2]), face: V(0, -.1, 1), foot1: add(c, X, sp), foot2: add(c, X, -sp), knee1: sum(n, [X, .25]), knee2: sum(n, [X, -.25]), sole: unit(sum(n, [d, -.7])), hand1: sum(hip, [X, 10], [d, -3], [n, -2.5]), hand2: sum(hip, [X, -10], [d, -3], [n, -2.5]), elbow: V(0, 0, -1) };
     if (!b) Object.assign(J, { ski1: unit(sum(d, [X, .5], [n, .3])), ski2: unit(sum(d, [X, -.5], [n, .3])), pole1: sum(mul(X, 16), [d, 4]), pole2: sum(mul(X, -16), [d, 4]) });
     return J;
@@ -218,7 +222,7 @@
   // ---- one figure: a = pictures since the feet passed the top of the hill (less than 0: still behind it)
   const run = (a) => Math.hypot(a, ROUND) - ROUND;
   class Figure {
-    constructor(who) { this.who = who; this.a = 1e9; this.v = .02; this.wait = 0; this.t = 0; this.fell = -1; this.rate = 1; this.dodge = this.dv = 0; this.slow = 1; this.tap = 0; }
+    constructor(who) { this.who = who; this.deck = LOOK[who]?.deck; this.a = 1e9; this.v = .02; this.wait = 0; this.t = 0; this.fell = -1; this.rate = 1; this.dodge = this.dv = 0; this.slow = 1; this.tap = 0; }
     z(a) { return ZTOP - this.v * run(Math.max(a, 0)); }
     base(a) { return mix(this.x0, this.x1, clamp((ZTOP - this.z(a)) / (ZTOP - .8), -.3, 1.3)); }
     width(a) { return this.amp * (1 + this.vary * Math.sin(a * this.beat + this.phase)); }
@@ -226,7 +230,7 @@
       const p = this.turn(a);
       if (this.who === "pink") return 15 * this.width(a) * wave(art.side, p);
       if (this.who === "girl") return -20 * this.width(a) * Math.sin(TAU * p / 104);
-      if (this.who === "board") return this.width(a) * Math.sin(p);
+      if (this.deck) return this.width(a) * Math.sin(p);
       return 0;
     }
     turn(a) { return this.phase + this.pace * (a + this.warp * Math.sin(a * this.beat * 1.7 + this.phase * 3)); }          // the turns are not all of the same length
@@ -242,11 +246,12 @@
     get away() { return this.a > this.last; }
     get calm() { return this.fell < 0 && this.a > 0 && !this.away; }
     plan() {                                                // a new way down; the best of some random ones is taken (see start)
-      const w = this.who; this.phase = w === "board" ? rnd(0, TAU) : w === "girl" ? rnd(0, 104) : rnd(0, 26); this.vary = rnd(.1, .6); this.beat = rnd(.02, .06); this.warp = rnd(0, 5); this.dodge = this.dv = 0;
+      const w = this.who; this.phase = this.deck ? rnd(0, TAU) : w === "girl" ? rnd(0, 104) : rnd(0, 26); this.vary = rnd(.1, .6); this.beat = rnd(.02, .06); this.warp = rnd(0, 5); this.dodge = this.dv = 0;
       this.x0 = rnd(-115, 115); this.x1 = rnd(-36, 36);
       if (w === "pink") { this.v = rnd(.017, .027); this.amp = rnd(.6, 1.8); this.pace = rnd(.7, 1.1); }
       if (w === "girl") { this.v = rnd(.0112, .0145); this.amp = rnd(.6, 1.5); this.pace = rnd(.8, 1.3); }
       if (w === "board") { this.v = rnd(.0135, .021); this.amp = rnd(9, 30); this.pace = TAU / rnd(42, 78) * any(1, -1); }
+      if (w === "violet") { this.v = rnd(.0125, .018); this.amp = rnd(28, 54); this.pace = TAU / rnd(48, 74) * any(1, -1); }                // wide turns
     }
     foot(a) {                                               // pink skier: how far the feet are beside the middle of the drawing
       return this.who === "pink" ? wave(art.foot, this.turn(a)) : 0;
@@ -261,7 +266,7 @@
       if (this.fell >= 0 && w !== "dog") return [[x, y, (7 + 10 * Math.sin(Math.PI * clamp((this.fell + 1) / 10))) * q, 2]];
       if (w === "pink") { const f = this.foot(a); return [[x + (f - 4) * q, y, .9 * q, 0], [x + (f + 4) * q, y, .9 * q, 0]]; }
       if (w === "girl") return this.plough(a).feet.map(([u, v, h]) => [x + u * q, y + v * q, Math.max(1.5, 19 * Math.abs(Math.sin(h))) * q, 1]);
-      if (w === "board") return [[x, y, (1.8 + 13 * Math.abs(Math.sin(this.heading(a) - this.way(a))) + 9 * Math.abs(this.lean(a))) * q, 1]];
+      if (this.deck) return [[x, y, (1.8 + 13 * Math.abs(Math.sin(this.heading(a) - this.way(a))) + 9 * Math.abs(this.lean(a))) * q, 1]];
       return [];
     }
     mark(a0, a1) {                                          // the new piece of track between two moments, row by row
@@ -303,7 +308,7 @@
       const [x, y, q] = this.place(this.a), w = this.who, fly = (n, X, Y, sx, up, small) => { for (let i = 0; i < n; i++) snow.push({ x: x + (X + rnd(-3, 3)) * q, y: y + (Y + rnd(-1, 1)) * q, u: sx * rnd(.5, 1.7) * q, v: -up * rnd(.3, 1) * q, n: small, f: i % 3 ? 1 : 0 }); };
       if (w === "pink") { const l = wave(art.lean, this.turn(this.a)); if (Math.abs(l) > 4 && Math.random() < Math.abs(l) / 14) fly(4, this.foot(this.a) - Math.sign(l) * 5, 0, -Math.sign(l), 1.7, 8); }
       if (w === "girl") { const p = this.plough(this.a), i = p.th > 0 ? 1 : 0, f = p.feet[i]; if (Math.abs(p.th) > .35) fly(2, f[0] + Math.sign(p.th) * rnd(-14, 14), f[1], Math.sign(p.th) * .5, .9, 5); }
-      if (w === "board") { const l = this.lean(this.a), h = this.heading(this.a); if (Math.abs(l) > .13) fly(Math.round(Math.abs(l) * 14), Math.sign(l) * 3 * Math.cos(h) + rnd(-12, 12) * Math.sin(h), 0, Math.sign(l) * 1.1, 1.9, 8); }
+      if (this.deck) { const l = this.lean(this.a), h = this.heading(this.a); if (Math.abs(l) > .13) fly(Math.round(Math.abs(l) * 14), Math.sign(l) * 3 * Math.cos(h) + rnd(-12, 12) * Math.sin(h), 0, Math.sign(l) * 1.1, 1.9, 8); }
       if (w === "dog" && Math.random() < .6) fly(2, rnd(-3, 3), -3, rnd(-.6, .6), 1.3, 6);
     }
     snowfall(snow) {
@@ -313,7 +318,7 @@
     picture() {
       const a = this.a, q = Math.max(.25, Math.round(this.place(a)[2] * 24) / 24), w = this.who, b = Math.max(a, 0);
       if (this.fell >= 0 && w !== "dog") {
-        const D = new Doll(q), h = w === "girl" ? -this.plough(b).th * .55 : this.heading(b), J = w === "board" ? ride(D, h, this.lean(b), 1) : skier(D, h, w === "pink" ? wave(art.lean, this.turn(b)) * .02 : 0, w === "girl" ? .47 : 0);
+        const D = new Doll(q), h = w === "girl" ? -this.plough(b).th * .55 : this.heading(b), J = this.deck ? ride(D, h, this.lean(b), 1) : skier(D, h, w === "pink" ? wave(art.lean, this.turn(b)) * .02 : 0, w === "girl" ? .47 : 0);
         fall(D, w, J, J, this.fell, this.kind, this.sd); const p = D.picture(); p.ax -= Math.round(this.foot(b) * q); return p;
       }
       if (w === "pink") return drawing(art.pink, ((Math.round(this.turn(a)) % 26) + 26) % 26, q);
@@ -407,8 +412,8 @@
   const WIDE = 42, LONG = 66;                               // the room that a person needs
   class Scene {
     constructor() {
-      const make = (C, w) => { const f = new C(w); f.scene = this; return f; }, pink = make(Figure, "pink"), girl = make(Figure, "girl"), board = make(Figure, "board"), pet = make(Dog, "dog"); pet.owner = board;
-      this.all = [pink, girl, board, pet]; this.people = [pink, girl, board]; this.pet = pet; this.groups = [[girl], [board, pet], [pink]]; this.groups.forEach((g) => { g.rest = 99; }); this.snow = []; this.marks = []; this.t = 0; this.pause = 0;
+      const make = (C, w) => { const f = new C(w); f.scene = this; return f; }, pink = make(Figure, "pink"), girl = make(Figure, "girl"), board = make(Figure, "board"), violet = make(Figure, "violet"), pet = make(Dog, "dog"); pet.owner = board;
+      this.all = [pink, girl, board, violet, pet]; this.people = [pink, girl, board, violet]; this.pet = pet; this.groups = [[girl], [board, pet], [pink], [violet]]; this.groups.forEach((g) => { g.rest = 99; }); this.snow = []; this.marks = []; this.t = 0; this.pause = 0;
       const dots = Array.from({ length: 64 }, () => [rnd(-150, 150), rnd(.95, 2.95)]); this.dots = [];
       for (const [x, z] of dots) for (let i = 0, n = Math.max(1, Math.round(5 * R / z)); i < n; i++) this.dots.push([Math.round(WC + x * R / z + i), Math.round(Y0 + HH / z)]);
       const many = rnd(150, 500), good = () => this.groups.filter((g) => !g[0].away && g[0].a > 12 && g[0].place(g[0].a)[1] < 190).length > 1;
@@ -435,7 +440,7 @@
       const on = this.groups.filter((g) => !g.every((f) => f.away)), off = this.groups.filter((g) => { const o = g.every((f) => f.away); g.rest = o ? g.rest + 1 : 0; return o && g.rest > 22; });
       if (--this.pause > 0 || !off.length) return;
       const left = Math.max(0, ...on.map((g) => (g[0].away ? 0 : g[0].last - g[0].a))), must = left < 62;
-      if (must || Math.random() < (on.length === 1 ? 1 / 70 : on.length === 2 ? 1 / 420 : 1)) { const g = off[Math.floor(Math.random() * off.length)]; this.pause = this.start(g, left < 30) ? 25 : 4; }
+      if (must || Math.random() < (on.length === 1 ? 1 / 70 : on.length === 2 ? 1 / 420 : on.length === 3 ? 1 / 2500 : 1)) { const g = off[Math.floor(Math.random() * off.length)]; this.pause = this.start(g, left < 30) ? 25 : 4; }
     }
     steer() {                                               // the rule of every resort: people below have the right of way, the one above goes around them or brakes
       for (const f of this.people) {

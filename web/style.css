@@ -98,12 +98,16 @@ button { font: inherit; cursor: pointer; }
    and scroll, so the tabs do not move under the finger. On low screens the picture is cut at its lower edge. The head has the colour of the sky in the picture */
 #about { --snow: color-mix(in srgb, var(--bar) 55%, var(--panel)); width: min(400px, 100vw - 2 * max(28px, 10.5vw)); height: fit-content; max-width: none; max-height: 82vh; max-height: 82dvh; margin: auto; padding: 0; border: 0; border-radius: 22px; overflow: hidden; outline: none; background: var(--panel); color: var(--ink); font-size: 16px; line-height: 1.5; box-shadow: 0 18px 60px #0009, 0 0 0 1px var(--rim); }
 #about[open] { display: flex; flex-direction: column; }
+@media (max-width: 559px) {                               /* phones: wide and tall, a little above the middle */
+  #about { width: calc(100vw - 2 * max(16px, 6.5vw)); bottom: 4vh; bottom: 4dvh; max-height: 88vh; max-height: 88dvh; }      /* in the browser: between the clock and the bar below */
+  @media (display-mode: standalone) { #about { top: env(safe-area-inset-top); bottom: 9dvh; max-height: calc(91dvh - env(safe-area-inset-top) - 16px); } }      /* from the Home Screen: no bar, and the page goes up behind the clock */
+}
 /* the page behind must not be readable: dark alone where a browser cannot blur, else blurred and a little less dark */
 #about::backdrop { background: #070c14d9; }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) { #about::backdrop { background: #070c148c; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); } }
 /* in the dark the card is clearly lighter than the page: a blue evening sky, lighter snow and a bright edge */
 @media (prefers-color-scheme: dark) { #about { --bar: #20304d; --panel: #1f2a3a; --line: #38465a; --muted: #a9b5c5; --rim: #ffffff4d; --snow: #34476a; } }
-#about header { flex: none; display: grid; grid-template: "mark x" auto "tabs tabs" auto / 1fr auto; align-items: center; padding: 10px 10px 0 14px; background: var(--bar); } #about [role="tablist"] { grid-area: tabs; } #about .x { grid-area: x; }
+#about header { position: relative; border-radius: 22px 22px 0 0; /* in front of the shade under the clock; Safari does not cut its corners then */ flex: none; display: grid; grid-template: "mark x" auto "tabs tabs" auto / 1fr auto; align-items: center; padding: 10px 10px 0 14px; background: var(--bar); } #about [role="tablist"] { grid-area: tabs; } #about .x { grid-area: x; }
 #about .mark { grid-area: mark; display: flex; align-items: center; gap: .18em; padding-left: 10px; font-size: 34px; }
 /* quiet tabs: small text in the sky, a short line under the open one */
 #about [role="tablist"] { display: flex; gap: 2px; } #about [role="tab"] { position: relative; min-height: 40px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink2); opacity: .88; font-size: 14px; white-space: nowrap; font-weight: 500; } #about [role="tab"][aria-selected="true"] { color: var(--ink); opacity: 1; font-weight: 600; } #about [role="tab"][aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 7px; height: 1.5px; border-radius: 1px; background: currentColor; opacity: .55; }
@@ -142,6 +146,8 @@ main { flex: 1; min-height: 0; }
 .info .x { position: absolute; top: 4px; right: 6px; border: 0; background: none; font-size: 18px; color: var(--muted); cursor: pointer; }
 .info h4 { margin: 0 0 2px; font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
 .info .pop > div + div { margin-top: 6px; }
+/* the resort's own words ("Open to A-Road"): "open" can mean only a part of the run */
+.info .note { margin: 4px 0 5px; padding-left: 9px; border-left: 3px solid var(--c-temp); font-weight: 600; line-height: 1.35; max-height: 9.5em; overflow-y: auto; overflow-wrap: anywhere; }
 .key {
   position: absolute; left: 12px; bottom: 12px; z-index: 600; background: var(--glass); border-radius: 9px; padding: 6px 10px;
   font-size: 12px; display: flex; gap: 12px; box-shadow: 0 1px 6px #0002; color: var(--ink2);

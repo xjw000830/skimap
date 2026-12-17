@@ -100,8 +100,10 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
   the direction you move). The box at the top names the nearest run or lift, its status and the ground height. Tap once
   more to turn it off. Dragging the map stops the centring; tap the button to centre again. Grey dot = no news for 30 s.
 - The position is used only inside the page and is sent nowhere. The page cannot follow you while the phone is locked.
-- In a test with made-up positions on Copper's runs (8 m GPS error), the named run was right 94% of the time; the
-  others were mostly near crossings or between runs side by side.
+- `web/track.js` makes the dot calm and puts it on the right line. It drops wild GPS points, holds the dot still while you stand,
+  and picks the run or lift from distance, direction and the line before (a lift is boarded at its bottom). GPS is off while the
+  page is hidden. A pale dot is behind a mountain. Made-up ski days on all 13 maps (`node tools/check_track.mjs`): the right lift
+  about 99% of the time, the right run about 96%; the nearest line alone gives 91% and 88%. Not yet tested on a real ski day.
 - Without signal: `web/sw.js` serves the saved page, maps and last status (the page shows the age).
 - `sw.js` runs only on the public page, not on port 8765, so edits show at once there. `build_site.py` writes the
   versions into it; phones load the page or the maps again only when they changed.
@@ -126,7 +128,8 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
 
 - `server.py` – local web server and cache
 - `build_site.py` – writes the public page as plain files (same answers as `server.py`)
-- `sources.py` – reads the resort feeds and weather.gov
+- `sources.py` – reads the resort feeds and weather.gov. `note` = the resort's own words about a run ("Open to A-Road"), shown in the info card: Eldora and Copper
+  write notes, Winter Park and Steamboat put them into the status ("Upper Open"); the other resorts send none
 - `matcher.py` – matches resort names to OSM names (exact → aliases → variants → close spelling)
 - `aliases.json` – hand-made name links for names that differ a lot. Add one here if a run is "not on map".
 - `resorts.py` – resort list, pass, map area, weather point
@@ -137,7 +140,7 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
 - `web/app.js` – the page: tabs, weather graphs, list, my location
 - `web/about.js` – the info page. One entry in `TABS` = one tab; a new tab (for example "Support") is one more entry
 - `web/slope.js` – its moving slope (12 pictures per second on a canvas). Every run is random: line, turns, speed and pause; a new line keeps away from
-  the others. A tap makes a person fall and stand up again; the dog rolls in the snow. The snowboarder, the dog and all falls are small 3D figures made
+  the others. A tap makes a person fall and stand up again; the dog rolls in the snow. The snowboarders, the dog and all falls are small 3D figures made
   of balls; the two skiers are drawings. It loads when the window opens first and rests when nobody sees it. People who switched off motion see a still picture
 - `web/about/` – the drawings of the two skiers: `people.webp` (all poses in one picture, 105 KB) and `people.json` (their places). The slope makes every
   size from them. The films and the programs that made the drawings are on the owner's computer, not in the repository

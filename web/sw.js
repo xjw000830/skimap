@@ -10,7 +10,7 @@ const PAGE = "page-__PAGE__", MAPS = "maps-__MAPS__", LIB = "lib-0.160.0", RESOR
 const SUMS = "__SUMS__", NUMBER = "__NUMBER__";                        // file -> start of its SHA-256; version number in index.html
 const U = "lib/three-0.160.0/";
 const FILES = {
-  [PAGE]: ["./", "count.js", "app.js", "direct.js", "map3d.js", "style.css", "manifest.json", "icon-180.png",
+  [PAGE]: ["./", "count.js", "app.js", "direct.js", "track.js", "map3d.js", "style.css", "manifest.json", "icon-180.png",
     "about.js", "slope.js", "about/people.webp", "about/people.json"],
   [LIB]: [U + "three.module.min.js", ...["Line2", "LineMaterial", "LineGeometry", "LineSegments2", "LineSegmentsGeometry"].map((f) => `${U}lines/${f}.js`)],
   [MAPS]: ["places.json", ...RESORTS.map((k) => `gen/${k}.bin`)],

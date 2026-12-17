@@ -23,6 +23,12 @@ const Direct = (() => {
     s = (s || "").toLowerCase();
     return s.includes("open") ? "open" : /hold|delay/.test(s) ? "hold" : /expect|anticip|schedul/.test(s) ? "expected" : "closed";
   }
+  const SIGN = { amp: "&", quot: '"', apos: "'", nbsp: " ", lt: "<", gt: ">", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…", deg: "°" };
+  const letters = (s) => s.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (m, d, x, w) => (w ? SIGN[w] ?? m : String.fromCodePoint(d ? +d : parseInt(x, 16))));
+  function noteOf(words) {                             // the resort's own words, when they say more than the status; see note_of in sources.py
+    const s = letters((words || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    return /^(open|closed|scheduled|expected|anticipated|(on )?hold|delayed)?\W*$/i.test(s) ? undefined : s;
+  }
   // Each feed -> { now: new status of each lift and run, by kind, area and name; summary }
   const key = (kind, area, name) => [kind, (area || "").trim(), name.trim()].join("|");
   function mtnpowder(feed) {
@@ -31,18 +37,18 @@ const Direct = (() => {
       for (const l of a.Lifts || []) {
         const st = word(l.StatusEnglish || l.Status), h = l.Hours?.[day];
         const night = (st === "closed" || st === "expected") && l.StatusId === 0;      // green dot: only stopped for the night
-        now.set(key("lift", a.Name, l.Name), { status: night ? "open" : st, night: night || undefined, hours: h?.Open ? `${h.Open} – ${h.Close}` : null });
+        now.set(key("lift", a.Name, l.Name), { status: night ? "open" : st, night: night || undefined, hours: h?.Open ? `${h.Open} – ${h.Close}` : null, note: noteOf(l.Status) });
       }
-      for (const t of a.Trails || []) now.set(key("run", a.Name, t.Name), { status: word(t.StatusEnglish || t.Status), groomed: t.Grooming === "Yes", moguls: t.Moguls === "Yes" });
+      for (const t of a.Trails || []) now.set(key("run", a.Name, t.Name), { status: word(t.StatusEnglish || t.Status), groomed: t.Grooming === "Yes", moguls: t.Moguls === "Yes", note: noteOf(t.Status) });
     }
     const snow = (f) => ["SummitArea", "MidMountainArea", "BaseArea"].map((a) => num(feed.SnowReport?.[a]?.[f])).find((v) => v != null) ?? null;
     return { now, summary: { new_24h_in: snow("Last24HoursIn"), base_depth_in: snow("BaseIn") } };
   }
   function powdr({ lifts, trails, snow }) {
     const now = new Map(), winter = (x) => x.season == null || x.season === "winter" || x.season === "all";
-    for (const l of lifts) if (winter(l)) now.set(key("lift", l.sector?.name, l.name), { status: word(l.status), hours: l.hours || null });
+    for (const l of lifts) if (winter(l)) now.set(key("lift", l.sector?.name, l.name), { status: word(l.status), hours: l.hours || null, note: noteOf(l.notes) });
     for (const t of trails) if (winter(t) && t.include !== false && [undefined, null, "alpine_trail", "terrain_park", "terrain_park_trail"].includes(t.type))
-      now.set(key("run", t.sector?.name, t.name), { status: word(t.status), groomed: !["not_groomed", "", null, undefined].includes(t.groom_status) });
+      now.set(key("run", t.sector?.name, t.name), { status: word(t.status), groomed: !["not_groomed", "", null, undefined].includes(t.groom_status), note: noteOf(t.notes) });
     const last = snow.reduce((a, b) => (!a || (b.date || "") >= (a.date || "") ? b : a), null);
     return { now, summary: last ? { new_24h_in: num(last.computed?.["24_hour"]), base_depth_in: num(last.base_depth) } : null };
   }
@@ -64,8 +70,8 @@ const Direct = (() => {
     return { now, summary: { ...snow, as_of: feed.Date.replace(/\.\d+/, "") } };
   }
   function loveland({ page }) {                        // for each lift a heading "Lift 2 - OPEN", then a table of its runs
-    const now = new Map(), s = page.replace(/\s+/g, " "), SIGN = { amp: "&", quot: '"', apos: "'", nbsp: " ", lt: "<", gt: ">" };
-    const text = (h) => h.replace(/<[^>]+>/g, "").replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (m, d, x, w) => (w ? SIGN[w] ?? m : String.fromCodePoint(d ? +d : parseInt(x, 16)))).trim();
+    const now = new Map(), s = page.replace(/\s+/g, " ");
+    const text = (h) => letters(h.replace(/<[^>]+>/g, "")).trim();
     const parts = (h, tag) => [...h.matchAll(new RegExp(`<${tag}[^>]*>(.*?)</${tag}>`, "g"))].map((m) => m[1]);
     for (const [, head, body] of s.matchAll(/<h2 id="tablepress-\d+-name"[^>]*>(.*?)<\/h2>.*?<tbody[^>]*>(.*?)<\/tbody>/g)) {
       const m = /^(.*?)\s*[-–—]\s*(\w[\w ]*)$/.exec(text(head)); let area = "";
@@ -148,7 +154,7 @@ const Direct = (() => {
   }
 
   /* ---------- both together ---------- */
-  const FIELDS = ["status", "night", "hours", "groomed", "moguls"], pick = (x) => Object.fromEntries(FIELDS.map((k) => [k, x[k]]));
+  const FIELDS = ["status", "night", "hours", "groomed", "moguls", "note"], pick = (x) => Object.fromEntries(FIELDS.map((k) => [k, x[k]]));
   let server = true;                                   // false: our small server is not there
   async function newest(d, { get = json, ask = true } = {}) {      // ask: use now/<resort> first (worker.js itself does not)
     const out = { ...d, errors: { ...d.errors } };

@@ -5,7 +5,7 @@
   const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
   // the hill is drawn here (its colour follows light and dark mode), the people, the dog and their tracks are the moving picture on top (slope.js), in the same squares
   const scene = `<svg class="hill" viewBox="0 0 204 276" aria-hidden="true"><path d="M0 276V34H6V33H18V32H31V31H48V30H72V29H139V30H163V31H180V32H193V33H204V276z"/></svg><canvas width="204" height="276" role="img"
-    aria-label="Pixel drawing: a snowy slope. A skier in a pink jacket makes fast turns, a friend in a light blue jacket makes slow snowplough turns, and a snowboarder in a yellow jacket comes down with a dog. Their tracks stay in the snow. A tap on somebody makes them fall and stand up again"></canvas>`;
+    aria-label="Pixel drawing: a snowy slope. A skier in a pink jacket makes fast turns, a friend in a light blue jacket makes slow snowplough turns, a snowboarder in a yellow jacket comes down with a dog, and a snowboarder in a violet jacket makes wide turns. Their tracks stay in the snow. A tap on somebody makes them fall and stand up again"></canvas>`;
   // the first words are a trail sign on top of the hill, as at a resort: one white board on two posts, easy, harder and expert run.
   // [words, colour of the run, its mark around the point 0 0, where the arrow points: 0 = forward, 90 = right, -90 = left]
   const WORDS = [["Made by a skier tired of keeping", "#0c6b3d", "M-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0z", 90], ["a dozen tabs open to check", "#1c4fa3", "M-4.7-4.7h9.4v9.4h-9.4z", -90], ["runs, lifts and weather. Enjoy :)", "#17191f", "M-4-5.8L-.2 0L-4 5.8L-7.8 0zM4-5.8L7.8 0L4 5.8L.2 0z", 0]];

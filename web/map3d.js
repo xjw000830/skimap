@@ -94,13 +94,14 @@ const CSS = `
 .m3d .me .dot { fill: #1a73e8; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 1px 2px #0007); }
 .m3d .me .face { fill: #1a73e8; stroke: #fff; stroke-width: 1.5; }
 .m3d .me.old .dot, .m3d .me.old .face { fill: #868e96; }
+.m3d .me.hid .dot, .m3d .me.hid .face { opacity: .45; }       /* behind a mountain */
 @media (max-width: 700px) {
   .m3d .turn { padding: 5px; } .m3d .turn button, .m3d .turn .dir { display: none; } .m3d .turn svg { width: 40px; height: 40px; }
   .m3d .help { top: 70px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); font-size: 12px; white-space: nowrap; background: var(--glass); }
 }
 `;
 
-export function createMap(container, { onSelect = () => {}, onDrag = () => {}, avoid = () => [] } = {}) {
+export function createMap(container, { onSelect = () => {}, onDrag = () => {}, avoid = () => [], covered = () => 0 } = {}) {       // covered: pixels at the bottom of the map that lie under the sheet
   if (!document.getElementById("m3d-css")) { const s = document.createElement("style"); s.id = "m3d-css"; s.textContent = CSS; document.head.append(s); }
   const root = document.createElement("div"); root.className = "m3d";
   root.innerHTML = `
@@ -344,6 +345,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       f.shown = f.items.length > 0 || !!f.show;     // show: on the resort map but not on its status list (data/edits.json)
     }
     shown = Object.values(F).filter((f) => f.shown);
+    const ids = Object.keys(F).filter((i) => F[i].shown).join(); if (ids !== netOf) { netOf = ids; net = mine = null; }       // other lines: look again where I am
     const onLine = new Set(shown.filter((f) => !f.area).flatMap((f) => f.itemIdx));
     for (const f of shown) if (f.area) f.lineToo = f.itemIdx.some((i) => onLine.has(i));      // the item also has a run line
     buildLines(); findPlaces(); highlight();
@@ -651,7 +653,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     setTimeout(() => { l.node.remove(); leaving.delete(l); }, 220);
   }
   /* ---------------- "you are here" ---------------- */
-  let here = null;                                       // { at: ground point, acc: metres, face: compass degrees or null }
+  let here = null;                                       // { at: the dot now (it glides), to: its place, acc: metres, face: compass degrees or null, hid: behind a mountain }
+  let net = null, netOf = "", mine = null;               // the lines for web/track.js, and the run or lift I am on (from net.follow)
   const hereEl = el("g", { class: "me", visibility: "hidden" }, ovEl);
   const accEl = el("ellipse", { class: "acc" }, hereEl), faceEl = el("path", { class: "face", d: "M0,-21 L6.5,-11 L-6.5,-11Z" }, hereEl);
   el("circle", { class: "dot", r: 7.5 }, hereEl);
@@ -670,15 +673,37 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       faceEl.setAttribute("transform", `rotate(${(Math.atan2(p[0] - sx, sy - p[1]) / R).toFixed(1)})`);
     }
   }
-  /* p: { lat, lon, acc, face, old } or null; returns the height of the ground there (m), or null outside this map */
+  /* p: { lat, lon, acc, v, h, t, face, old } or null; returns the height of the ground there (m), or null outside this map */
   function setHere(p) {
-    here = M && p ? { at: ground(p.lat, p.lon), acc: p.acc, face: p.face } : null;
-    hereEl.classList.toggle("old", !!p?.old); drawHere();
-    return here && here.at[1] > -1e8 ? here.at[1] / EXAG + M.hmin : null;
+    if (!M || !p) { here = mine = null; drawHere(); return null; }
+    const [px, pz] = flat(p.lat, p.lon);
+    if (mine?.t !== p.t) { net ||= Track.net(shown); mine = net.follow(mine && p.t > mine.t ? mine : null, { x: px, z: pz, acc: p.acc, v: p.v, h: p.h, t: p.t }); }
+    const [x, y, z] = mine.at, g = groundY(x, z);
+    here ||= {}; here.acc = p.acc; here.face = p.face; glide([x, y ?? (g > -1e8 ? g + LINE_UP * EXAG : g), z]);      // on the line of the lift, or just above the snow
+    hereEl.classList.toggle("old", !!p.old); drawHere();
+    return g > -1e8 ? g / EXAG + M.hmin : null;
+  }
+  /* The dot glides to its new place instead of jumping, about 12 pictures a second; a move of less than a pixel is not drawn */
+  let glideT = 0;
+  function glide(to) {
+    const from = here.at, far = from ? Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) / V.mpp : 1e9, t0 = performance.now(); here.to = to; clearTimeout(glideT);
+    if (far < 1 || far > 250 || document.hidden) { here.at = to; veil(); return; }
+    const on = () => {
+      if (here?.to !== to) return;
+      const f = Math.min(1, (performance.now() - t0) / 950); here.at = from.map((a, i) => a + (to[i] - a) * f); drawHere();
+      if (f < 1) glideT = setTimeout(on, 80); else veil();
+    };
+    glideT = setTimeout(on, 80);
+  }
+  function veil() { if (here?.at[1] > -1e8) hereEl.classList.toggle("hid", here.hid = !isSeen(here.at[0], here.at[1] + 8, here.at[2])); }       // after a move of the dot or of the map
+  /* Where I am: { items (indexes), status, d (m), on: on this run or lift, hid: behind a mountain }; beside every line: the nearest one */
+  function whereHere() {
+    if (!mine) return null;
+    const f = mine.w?.f, n = f?.items.length ? { items: f.itemIdx, status: f.status, d: mine.d, on: true } : nearest(mine.x, mine.z); return n && { ...n, hid: !!here?.hid };
   }
   /* the nearest run or lift with a resort status: { items (their indexes), status, d (m; 0 inside a glade) } */
-  function nearest(lat, lon) {
-    const [x, z] = flat(lat, lon); let best = null;
+  function nearest(x, z) {
+    let best = null;
     for (const f of shown) if (f.items.length) for (const p of f.pts) {
       let d = Infinity, inside = false;
       for (let k = 3; k < p.length; k += 3) {                // the place is (0, 0); a, b = ends of this piece
@@ -692,11 +717,15 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     }
     return best;
   }
+  let aim = null;                                        // the zoom that goHere wants: a question of the phone can stop the first flight; then the next one goes on
   function goHere(near) {                                // move the map to the dot; near = also zoom in
-    if (!here || here.at[1] < -1e8) return;
-    const [x, y] = toScreen(...here.at);
-    if (!near && Math.hypot(x - E.w / 2, y - E.h / 2) < Math.min(E.w, E.h) * 0.2) return;    // still near the middle: do not move (saves battery)
-    flyTo(here.at[0], here.at[2], near ? Math.min(V.mpp, 2.4) : V.mpp);
+    if (!here || here.to[1] < -1e8) return;
+    if (near) aim = { mpp: Math.min(V.mpp, 2.4) }; else if (aim && (aim.n !== S.anim || V.mpp < aim.mpp * 1.02)) aim = null;       // there, or the person moved the map
+    const [x, y] = toScreen(...here.to), up = covered() / 2;       // the middle of the part that is not under the sheet
+    if (!aim && Math.hypot(x - E.w / 2, y - E.h / 2 + up) < Math.min(E.w, E.h - 2 * up) * 0.2) return;    // still near the middle: do not move (saves battery)
+    const mpp = aim?.mpp ?? V.mpp, k = up * mpp / Math.sin(V.tilt * R), b = V.bearing * R;
+    animate({ tx: here.to[0] - k * Math.sin(b), tz: here.to[2] + k * Math.cos(b), ty: Math.max(groundY(here.to[0], here.to[2]), 0), mpp }, 550);
+    if (aim) aim.n = S.anim;
   }
   function clearLabels() { for (const l of [...labels.values(), ...leaving]) l.node.remove(); labels.clear(); leaving.clear(); }
 
@@ -773,7 +802,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     placeLots();                                         // parking lots last: they give way to everything
     for (const l of [...labels.values()]) if (l.round !== S.round) { labels.delete(l.key); leave(l); }
     for (const f of shown) if (f.gap && !f.label) drawLine(f, null);
-    S.laid = true; S.cost = performance.now() - t0;
+    veil(); S.laid = true; S.cost = performance.now() - t0;
   }
 
   /* what a run's label shows: difficulty sign + name */
@@ -1278,7 +1307,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
         terrainMesh?.material.uniforms.cover.value.dispose();
         for (const o of [terrainMesh, treeMesh]) if (o) { scene.remove(o); for (const m of o.children) m.geometry.dispose(); o.material.dispose(); }
         for (const f of Object.values(F)) drop(f.objs);
-        clearLabels(); setHere(null);
+        clearLabels(); setHere(null); netOf = "";
         key = k; M = m; Hgrid = H; PLACES = pl;
         terrainMesh = terrain(cover); treeMesh = null; coverMap = cover; scene.add(terrainMesh);
         buildBase(M.base); buildFeatures(M.lines);
@@ -1292,5 +1321,5 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   }
   function setItems(items) { S.items = items || []; applyItems(); moved(); }
   const itemsOnMap = (k) => (k === key ? new Set(shown.flatMap((f) => f.itemIdx)) : null);   // status items with a drawn line (null: map of k not loaded yet)
-  return { load, setItems, selectItems, itemsOnMap, nearest, setHere, goHere, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
+  return { load, setItems, selectItems, itemsOnMap, whereHere, setHere, goHere, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
 }

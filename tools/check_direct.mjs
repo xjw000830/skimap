@@ -10,7 +10,7 @@ const near = (a, b, d) => a === b || (a != null && b != null && Math.abs(a - b) 
 for (const f of fs.readdirSync(dir + "/api/live")) {
   const d = JSON.parse(fs.readFileSync(`${dir}/api/live/${f}`)), blank = { ...d, items: d.items.map((x) => ({ ...x, status: "?", ...(x.kind === "lift" ? { hours: "?" } : {}) })), summary: {}, weather: { ...d.weather, hourly: [], periods: [], snow: [], elev_ft: 0 } };
   const n = await Direct.newest(blank, { ask: through }), bad = [];
-  d.items.forEach((x, i) => { for (const k of ["status", "night", "hours", "groomed", "moguls"]) if ((x[k] ?? null) !== (n.items[i][k] ?? null)) bad.push(`${x.name} ${k}: ${x[k]} / ${n.items[i][k]}`); });
+  d.items.forEach((x, i) => { for (const k of ["status", "night", "hours", "groomed", "moguls", "note"]) if ((x[k] ?? null) !== (n.items[i][k] ?? null)) bad.push(`${x.name} ${k}: ${x[k]} / ${n.items[i][k]}`); });
   for (const k in d.summary) if (d.summary[k] !== n.summary[k]) bad.push(`${k}: ${d.summary[k]} / ${n.summary[k]}`);
   const H = new Map(n.weather.hourly.map((h) => [Date.parse(h.t), h]));
   for (const h of d.weather.hourly) { const m = H.get(Date.parse(h.t)); if (!m) { bad.push("no hour " + h.t); continue; }

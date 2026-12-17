@@ -38,7 +38,7 @@ async function loadLive(key, refresh = false) {
   d.wx_fetched ||= d.fetched;                    // the two parts may have different ages, see freshen()
   if (old?.items && d.items && new Date(old.fetched) > new Date(d.fetched)) {      // only the status: the lines on the map (osm) come from the file
     const id = (x) => [x.kind, x.area, x.name].join("|"), was = new Map(old.items.map((x) => [id(x), x]));
-    for (const it of d.items) for (const k of ["status", "night", "hours", "groomed", "moguls"]) if (was.has(id(it))) it[k] = was.get(id(it))[k];
+    for (const it of d.items) for (const k of ["status", "night", "hours", "groomed", "moguls", "note"]) if (was.has(id(it))) it[k] = was.get(id(it))[k];
     Object.assign(d, { summary: old.summary, fetched: old.fetched });
   }
   if (old?.weather && new Date(old.wx_fetched) > new Date(d.wx_fetched)) Object.assign(d, { weather: old.weather, wx_fetched: old.wx_fetched });
@@ -122,7 +122,7 @@ function popHTML(idx) {
     const extra = [it.area && esc(it.area), it.hours && `Hours ${esc(it.hours)}`, it.night && "Stopped for the night", it.groomed && "Groomed",
                    it.moguls && "Moguls", it.glades && "Glades"].filter(Boolean).join(" · ");
     return `<div class="${k ? "multi" : ""}"><h4>${sym(it)} ${esc(it.name)} <span class="pill ${it.status}">${it.status}</span></h4>` +
-           `<div class="meta">${d}${extra ? "<br>" + extra : ""}</div></div>`;
+           (it.note ? `<p class="note">${esc(it.note)}</p>` : "") + `<div class="meta">${d}${extra ? "<br>" + extra : ""}</div></div>`;
   }).join("") + `</div>`;
 }
 
@@ -481,7 +481,7 @@ function fillWxRow(row, k, sc) {
 }
 
 /* ================= my location (phones) =================
-   The phone gives a position about once a second. Everything is worked out here in the page; the position is not
+   The phone gives a position about once a second; web/track.js cleans it and finds the run or lift. Everything is worked out here in the page; the position is not
    sent anywhere. Button: on and centred -> (map dragged: no longer centred) -> centred again -> off. */
 const ME = { watch: null, pos: null, face: null, follow: false, first: false, far: false, note: "", at: 0 };
 const DECL = 8;                                  // compasses show magnetic north; in Colorado it lies about 8° east of true north
@@ -490,21 +490,20 @@ const OLD_FIX = 30e3;                             // a position older than this 
 function tapMe() {
   if (ME.watch == null) {
     Object.assign(ME, { follow: true, first: true, far: false, note: "Looking for GPS…", pos: null });
-    ME.watch = navigator.geolocation.watchPosition(gotPos, noPos, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    ME.watch = Track.gps(gotPos, noPos);
     ME.timer = setInterval(() => { if (ME.pos) updateMe(); }, 10e3);                                // turn grey when no news comes
     const D = window.DeviceOrientationEvent;                                                      // iPhone asks once for the compass
     if (D?.requestPermission) D.requestPermission().then((r) => { if (r === "granted") addEventListener("deviceorientation", turned); }).catch(() => {});
   } else if (!ME.follow && !ME.far) { ME.follow = true; ME.first = true; updateMe(); }
   else {
-    navigator.geolocation.clearWatch(ME.watch); clearInterval(ME.timer); removeEventListener("deviceorientation", turned);
+    ME.watch(); clearInterval(ME.timer); removeEventListener("deviceorientation", turned);
     Object.assign(ME, { watch: null, pos: null, face: null, compass: null, follow: false, note: "" }); updateMe();
   }
   renderMe();
 }
 function gotPos(p) {
-  const c = p.coords;
-  ME.pos = { lat: c.latitude, lon: c.longitude, acc: c.accuracy }; ME.at = Date.now();
-  if (ME.compass == null && c.speed > 1 && c.heading != null && !Number.isNaN(c.heading)) ME.face = c.heading;    // no compass: the way you move
+  ME.pos = p; ME.at = p.t;
+  if (ME.compass == null && p.v > 1 && p.h != null) ME.face = p.h;    // no compass: the way you move
   updateMe();
 }
 function noPos(e) {
@@ -525,12 +524,12 @@ function updateMe() {
   if (S.cur === "weather" || !M3?.itemsOnMap(S.cur)) return;         // no map yet: show() calls this again
   const h = drawMe(), p = ME.pos;
   if (p) {
-    const n = M3.nearest(p.lat, p.lon), it = n && items()[n.items[0]], old = Date.now() - ME.at > OLD_FIX;
+    const n = M3.whereHere(), it = n && items()[n.items[0]], old = Date.now() - ME.at > OLD_FIX;
     const gps = old ? `position is ${Math.round((Date.now() - ME.at) / 60e3) || "<1"} min old` : `GPS ±${Math.round(p.acc)} m`;
     const on = n && n.d < 2000;                              // farther than 2 km from every run: not at this resort
     if (!on) ME.note = `You are ${n ? Math.round(n.d / 1609) + " miles" : "far"} from ${esc(shortName(S.cur))}`;
-    else ME.note = (n.d <= Math.max(40, p.acc) ? `<b>${esc(it.name)}</b> <span class="pill ${n.status}">${n.status}</span>` : `${Math.round(n.d)} m from <b>${esc(it.name)}</b>`) +
-      `<br><small>${h ? Math.round(h * 3.28084).toLocaleString() + " ft · " : ""}${gps}</small>`;
+    else ME.note = (n.on || n.d <= Math.max(40, p.acc) ? `<b>${esc(it.name)}</b> <span class="pill ${n.status}">${n.status}</span>` : `${Math.round(n.d)} m from <b>${esc(it.name)}</b>`) +
+      `<br><small>${h ? Math.round(h * 3.28084).toLocaleString() + " ft · " : ""}${gps}${n.hid ? "<br>Behind the mountain: turn the map" : ""}</small>`;
     ME.far = !on;
     if (!on) { ME.follow = false; ME.first = false; }
     else if (ME.follow) { M3.goHere(ME.first); ME.first = false; }
@@ -871,7 +870,7 @@ async function show(key, refresh = false) {
   status();
   try {
     M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); },
-      avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)") });
+      avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)"), covered: () => (sheet() && $("#panel").dataset.at === "half" ? $("#panel").offsetHeight * .54 : 0) });
     if (!(await M3.load(key, file, items())) || S.cur !== key) return;
   } catch (e) { console.error(e); bad = `The map did not load (${e.message}). Check the connection, then press ↻.`; }
   if (S.cur !== key) return;

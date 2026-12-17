@@ -2,7 +2,7 @@
 
 Every resort is turned into the same simple form:
     {"name", "kind": "lift"|"run", "status": "open"|"closed"|"hold"|"expected",
-     "difficulty": "green"|"blue"|"blueblack"|"black"|"double"|"park"|None, "area", "groomed", "hours", "type"}
+     "difficulty": "green"|"blue"|"blueblack"|"black"|"double"|"park"|None, "area", "groomed", "hours", "type", "note"}
 """
 import html, json, re, urllib.request
 from datetime import datetime, timezone
@@ -30,6 +30,13 @@ def norm_status(s):
     if "expect" in s or "anticip" in s or "schedul" in s:
         return "expected"
     return "closed"
+
+
+def note_of(words):
+    """The resort's own words about a lift or run, for the info card: {"note": ...}, or {} when they say no more than the status.
+    Eldora and Copper write a note ("<p>Open to A-Road</p>"); Winter Park and Steamboat put it into the status ("Upper Open")."""
+    s = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", words or ""))).strip()
+    return {} if re.fullmatch(r"(open|closed|scheduled|expected|anticipated|(on )?hold|delayed)?\W*", s, re.I) else {"note": s}
 
 
 DIFF = {
@@ -73,13 +80,13 @@ def mtnpowder(resort_id):
             night = st in ("closed", "expected") and l.get("StatusId") == 0
             out.append({"name": l["Name"].strip(), "kind": "lift", "status": "open" if night else st,
                         "area": a["Name"].strip(), "type": l.get("LiftType"), "difficulty": None,
-                        "hours": _hours_today(l.get("Hours")), **({"night": True} if night else {})})
+                        "hours": _hours_today(l.get("Hours")), **({"night": True} if night else {}), **note_of(l.get("Status"))})
         for t in a.get("Trails", []):
             park = "terrain park" in a["Name"].lower()   # not "Winter Park"!
             out.append({"name": t["Name"].strip(), "kind": "run", "status": norm_status(t.get("StatusEnglish") or t.get("Status")),
                         "area": a["Name"].strip(), "difficulty": "park" if park else norm_diff(t.get("Difficulty"), t.get("TrailIcon")),
                         "groomed": t.get("Grooming") == "Yes", "moguls": t.get("Moguls") == "Yes", "glades": t.get("Glades") == "Yes",
-                        "ex": re.sub(r"[^a-z]", "", (t.get("TrailIcon") or "").lower()) == "extremeterrain"})
+                        "ex": re.sub(r"[^a-z]", "", (t.get("TrailIcon") or "").lower()) == "extremeterrain", **note_of(t.get("Status"))})
     snow = d.get("SnowReport", {})
 
     def pick(field):  # first area (summit, mid, base) that reports this value
@@ -117,7 +124,7 @@ def powdr(base):
             continue
         out.append({"name": l["name"].strip(), "kind": "lift", "status": norm_status(l.get("status")),
                     "area": (l.get("sector") or {}).get("name"), "type": (l.get("type") or "").replace("_", " "),
-                    "difficulty": None, "hours": l.get("hours") or None})
+                    "difficulty": None, "hours": l.get("hours") or None, **note_of(l.get("notes"))})
     for t in trails:
         if t.get("season") not in (None, "winter", "all") or t.get("include") is False:
             continue
@@ -128,7 +135,8 @@ def powdr(base):
         out.append({"name": t["name"].strip(), "kind": "run", "status": norm_status(t.get("status")),
                     "area": (t.get("sector") or {}).get("name"), "difficulty": diff,
                     "ex": t.get("difficulty") == "extreme_terrain",     # double black "EX": extreme terrain
-                    "groomed": t.get("groom_status") not in (None, "", "not_groomed"), "glades": bool(p.get("gladed_trail"))})
+                    "groomed": t.get("groom_status") not in (None, "", "not_groomed"), "glades": bool(p.get("gladed_trail")),
+                    **note_of(t.get("notes"))})
     summary = {}
     try:  # newest snow report (inches)
         r = sorted(get_json(f"{base}/snow-reports"), key=lambda x: x.get("date", ""))[-1]
