@@ -2,6 +2,8 @@
  * answers only five kinds of address:
  *   now/<resort>     the newest status and weather of one resort in one small answer, so that a phone does not have to ask
  *                    4 sources itself. It is read with the page's own program web/direct.js, from the same sources.
+ *                    now/<resort>,<resort>,... gives in one answer those that are kept at the moment; the page asks for a missing one
+ *                    alone (a free server may ask only 50 questions for one answer, so it cannot read all resorts at once).
  *   relay/<resort>   Eldora, Copper, Aspen Snowmass and Loveland do not answer web pages of others: their lifts, runs and
  *                    snow reports (Loveland: its public report page), passed on unchanged.
  *   count            counts a visit (web/count.js). It only takes.
@@ -47,6 +49,12 @@ async function now(key, { url }, env, ctx) {                           // -> JSO
   const n = await Direct.news(await file.json(), get), text = JSON.stringify(n);
   if (n.items && n.weather && cache) ctx.waitUntil(cache.put(id, new Response(text, { headers: { "Cache-Control": `max-age=${KEEP}` } })));
   return text;
+}
+
+async function ready(keys, { url }) {                                  // -> JSON text { resort: as above, ... }, only what is kept
+  const cache = globalThis.caches?.default, list = [...new Set(keys.split(",").filter(Boolean))].slice(0, 20);
+  const all = await Promise.all(list.map(async (k) => { const hit = await cache?.match(new URL(`/now/${k}`, url).href); return hit && `"${k}":${await hit.text()}`; }));
+  return `{${all.filter(Boolean)}}`;
 }
 
 /* Visitor numbers: 3 tables (days, weeks, total) with 1 row per day, per week, and for all time. The page sends yes/no marks;
@@ -145,9 +153,9 @@ export default {
       return count(request, env).catch((e) => { console.error("count", e.message); return new Response("Not counted", { status: 503 }); });
     if (request.method === "POST" && new URL(request.url).pathname === "/numbers")
       return numbers(request, env).catch((e) => { console.error("numbers", e.message); return new Response("Failed", { status: 503, headers: { "Access-Control-Allow-Origin": "*" } }); });
-    const [, kind, key] = new URL(request.url).pathname.match(/^\/(relay|now)\/([a-z]+)$/) || [];
+    const [, kind, key] = new URL(request.url).pathname.match(/^\/(relay|now)\/([a-z,]{1,300})$/) || [];
     try {
-      const text = request.method !== "GET" ? null : kind === "now" ? await now(key, request, env, ctx) : kind ? await relay(key) : null;
+      const text = request.method !== "GET" ? null : kind === "now" ? await (key.includes(",") ? ready(key, request) : now(key, request, env, ctx)) : kind ? await relay(key) : null;
       if (text == null) return new Response("Not found", { status: 404 });
       return new Response(text, { headers: { "Content-Type": "application/json", "Cache-Control": "no-cache" } });
     } catch (e) {

@@ -21,6 +21,9 @@ assert.equal(ask("x", "sync", { pos: pos() }).status, 404);             // not i
 assert.equal(ask("a", "sync", { pos: pos(0, 39.2) }, T + MIN).reply.people[0].lat, 39.2);
 assert.equal(ask("a", "sync", { pos: pos(5 * MIN, 39.1) }, T + 2 * MIN).reply.people[0].lat, 39.2);       // older than the saved one
 assert.equal(ask("b", "sync", {}, T + 12 * MIN).reply.people[0].age, 11 * MIN);
+assert.equal(ask("b", "sync", { pos: pos() }, T + 12 * MIN).reply.next, RULE.slow); assert.equal(ask("a", "sync", {}, T + 12 * MIN).reply.next, RULE.fast);       // only B is there: B asks less often
+g.sent = RULE.many; assert.equal(ask("a", "sync", {}, T + 12 * MIN).reply.next, RULE.slow); g.sent = 0;       // a very busy group
+g.people[1].pos = null;
 for (const p of [{ lat: "x" }, { lat: 91, lon: 0, acc: 1, age: 0 }, { lat: 1, lon: 1, acc: NaN, age: 0 }, "here"]) assert.equal(ask("b", "sync", { pos: p }, T).reply.people[1].lat, undefined);
 assert.equal(ask("b", "sync", {}, T + MIN + RULE.pos).reply.people[0].lat, undefined);       // 2 h old: deleted
 assert.equal(g.people[0].pos, null);

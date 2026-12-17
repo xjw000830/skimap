@@ -1,5 +1,7 @@
 /* Newer data than api/live/*.json, which is as old as the last publish. Two ways:
  *   1. our small server (worker.js) at now/<resort>: it asks the sources with this same program and keeps the answer for 2 minutes
+ *      The page asks for the resort on the screen first (small, so fast with a weak signal), then once for all others together
+ *      (now/<resort>,<resort>,...), then alone for those that were not ready.
  *   2. when that fails: the browser asks the sources itself, as follows.
  *   weather: weather.gov, all resorts          lifts and runs: mtnpowder.com (Winter Park, A-Basin, Steamboat) and the
  *   public project "Ski Run Scraper" (Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte)
@@ -150,14 +152,22 @@ const Direct = (() => {
   /* ---------- both together ---------- */
   const FIELDS = ["status", "night", "hours", "groomed", "moguls"], pick = (x) => Object.fromEntries(FIELDS.map((k) => [k, x[k]]));
   let server = true;                                   // false: our small server is not there
-  async function newest(d, { get = json, ask = true } = {}) {      // ask: use now/<resort> first (worker.js itself does not)
+  let many = null;                                     // the last answer for several resorts; good for one minute
+  function together(key, all, get) {                   // -> the part of this resort, or undefined
+    if (all.length < 2) return undefined;
+    if (!many || Date.now() - many.t > 60e3 || !all.every((k) => many.all.includes(k))) {
+      many = { t: Date.now(), all, p: get(`now/${all}`).catch(() => ({})) };         // failed: each one alone
+    }
+    return many.p.then((x) => x[key]);
+  }
+  async function newest(d, { get = json, ask = true, all = [] } = {}) {      // ask: use now/<resort> first (worker.js itself does not); all: the resorts to ask for together, with this one
     const out = { ...d, errors: { ...d.errors } };
     const gotStatus = (x, t) => { Object.assign(out, applyStatus(d, x), { fetched: t }); delete out.errors.status; };
     const gotWeather = (w, t) => { Object.assign(out, { weather: w, wx_fetched: t }); delete out.errors.weather; };
     const warn = (e) => console.warn("no direct data:", e.message), fresh = (t) => Date.now() - new Date(t) < 10 * 60e3;
     let n = null;
     if (ask && server) try {
-      n = await get(`now/${d.key}`);
+      n = await together(d.key, all, get) || await get(`now/${d.key}`);
       if (n.items && d.items) gotStatus({ now: new Map(n.items.map((x) => [key(x.kind, x.area, x.name), pick(x)])), summary: n.summary }, n.fetched);
       if (n.weather && d.weather) gotWeather(n.weather, n.wx_fetched);
     } catch (e) { if (/: 404$/.test(e.message)) server = false; warn(e); }

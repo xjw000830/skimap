@@ -7,7 +7,7 @@
  *   key   a secret made by the phone; it tells who asks. Nobody else ever gets it: others see only a number.
  *   age   how old the position is, in ms. Times of phones are not compared, because their clocks may be wrong.
  * To join = to share. To leave deletes the person and the position at once. Only the newest position is kept, never a track. */
-export const RULE = { people: 12, group: 24 * 3600e3, pos: 2 * 3600e3, name: 20 };
+export const RULE = { people: 12, group: 24 * 3600e3, pos: 2 * 3600e3, name: 20, fast: 20e3, slow: 60e3, many: 2000 };
 
 /* 6 digits: easy to type in the cold. Only 1,000,000 codes, so worker.js allows only a few wrong ones */
 export function newCode() {
@@ -34,7 +34,12 @@ export function tidy(group, now) {
 }
 /* when something has to be deleted next */
 export const due = (group) => Math.min(group.made + RULE.group, ...group.people.filter((p) => p.pos).map((p) => p.pos.at + RULE.pos));
+/* When this phone should ask again. Often only when a friend is there too (a position newer than 90 s = the page is open there), or in the first
+ * 10 minutes, when friends join. After `many` positions (12 people on a normal day send about 1,300) the group asks slowly until it ends.
+ * The server says it, so it can be changed here at any time, also for pages that are open. */
+const pace = (group, me, now) => ((group.sent || 0) < RULE.many && (now - group.made < 600e3 || group.people.some((p) => p !== me && p.pos && now - p.pos.at < 90e3)) ? RULE.fast : RULE.slow);
 const view = (group, me, now) => ({
+  next: pace(group, me, now),
   code: group.code, left: group.made + RULE.group - now, you: me.n,
   people: group.people.map((p) => ({ n: p.n, name: p.name, ...(p.pos && { lat: p.pos.lat, lon: p.pos.lon, acc: p.pos.acc, age: now - p.pos.at }) })),
 });
@@ -61,6 +66,6 @@ export function answer(group, q, now, code) {
     group.people.push(me = { n: group.next++, key: q.key, name: freeName(group.people, name), pos: null });
   } else if (cleanName(q.name)) me.name = freeName(group.people, cleanName(q.name), me);
   const pos = cleanPos(q.pos, now);
-  if (pos && now - pos.at < RULE.pos && (!me.pos || pos.at >= me.pos.at)) me.pos = pos;       // a late answer never puts somebody back
+  if (pos && now - pos.at < RULE.pos && (!me.pos || pos.at >= me.pos.at)) { me.pos = pos; group.sent = (group.sent || 0) + 1; }       // a late answer never puts somebody back
   return { group, status: 200, reply: view(group, me, now) };
 }

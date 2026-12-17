@@ -1,16 +1,16 @@
 /* A group of friends who see each other on the map. Create or join with a link or a code; everybody sees the same list.
- * Only here a position leaves the phone: every 20 seconds, only while this phone is in a group and the page is on the screen.
+ * Only here a position leaves the phone: every 20 seconds (60 when the server says so), only while this phone is in a group and the page is on the screen.
  * The server (rules: groups.js) keeps only the newest position; leaving the group deletes it at once. Loaded before app.js, which
  * has the helpers used here ($, esc, S, M3, toast, ...).
  * For now the button shows on the test page and on this computer (server.py); on the public page only after a visit with "?friends=1". */
 "use strict";
 const Friends = (() => {
-  const EVERY = 20e3, LIVE = 2 * 60e3, PALE = 15 * 60e3;               // ask the server; "live"; after that pale, then only a ring
+  const EVERY = 20e3, TICK = 5e3, LIVE = 2 * 60e3, PALE = 15 * 60e3;               // ask the server; "live"; after that pale, then only a ring
   const COLORS = ["#8b3fd9", "#d9480f", "#0c8599", "#d6249f", "#7a4a21", "#5c7a00", "#a80f2d", "#37414f", "#b07d00", "#6475f0", "#00805a"], YOU = "#1a73e8";
   /* kept on this phone: key = the secret that tells the server who asks; name; code of the group; left = groups the server still has to hear about */
   const me = (() => { try { return JSON.parse(localStorage.getItem("skiprep.friends")) || {}; } catch { return {}; } })();
   const save = () => localStorage.setItem("skiprep.friends", JSON.stringify(me));
-  const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false };
+  const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0 };
 
   /* an invitation: ...#g=427183&by=Ben. The part after # is never sent to a server */
   function readLink() {
@@ -40,7 +40,7 @@ const Friends = (() => {
   }
   function take(d) {                                                    // the newest list from the server
     const old = F.people, first = !F.at, known = new Set(old.map((p) => p.n)), now = new Set(d.people.map((p) => p.n));
-    F.at = Date.now(); F.lost = false; F.you = d.you;
+    F.at = Date.now(); F.lost = false; F.you = d.you; F.next = d.next || EVERY;
     F.people = d.people.map((p) => ({ ...p, at: F.at - p.age, me: p.n === d.you, color: p.n === d.you ? YOU : COLORS[(p.n - 1) % COLORS.length] }))
       .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
     if (first) return;
@@ -57,7 +57,7 @@ const Friends = (() => {
     const code = me.code;
     if (!code || document.hidden || F.busy) return;
     if (F.blocked) locate();                                            // allowed in the settings in the meantime?
-    F.busy = true;
+    F.busy = true; F.asked = Date.now();
     try { const d = await ask("sync", code); if (me.code === code) take(d); }
     catch (e) { if (me.code === code) { if (e.message === "gone") over(); else F.lost = true; } }
     F.busy = false; draw();
@@ -113,7 +113,7 @@ const Friends = (() => {
   function locate() {
     if (me.code && F.watch == null && navigator.geolocation) {
       F.watch = navigator.geolocation.watchPosition((p) => {
-        const first = !F.pos || Date.now() - F.posAt > EVERY; F.blocked = false;
+        const first = !F.pos || Date.now() - F.posAt > 60e3; F.blocked = false;
         F.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; F.posAt = Math.min(Date.now(), p.timestamp || Date.now());
         if (first) sync();                                              // else with the next question
       }, (e) => { if (e.code === 1) { F.blocked = true; F.pos = null; navigator.geolocation.clearWatch(F.watch); F.watch = null; renderPeople(); } },
@@ -155,7 +155,7 @@ const Friends = (() => {
     putSheet(need > $("#panel").offsetHeight * .54 - 21 ? "full" : "half");
   }
   const fit = () => { if (!$("#panel").classList.contains("typing")) putUp(); };        // another form: another height
-  function open() { $("#panel").classList.add("fr"); render(); if (sheet()) putUp(); else showPanel(true); }
+  function open() { $("#panel").classList.add("fr"); render(); if (sheet()) putUp(); else showPanel(true); if (Date.now() - F.asked > EVERY) sync(); }
   function close() { $("#panel").classList.remove("fr"); F.sure = F.edit = false; F.err = ""; F.form = "start"; if (sheet()) showPanel(false); else renderList(); }
   const nameBox = () => `<label>Your name<input name="who" maxlength="20" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="go" value="${esc(me.name)}"></label>`;
   const error = () => `<p class="bad" role="alert"${F.err ? "" : " hidden"}>${F.err ? WHY[F.err] || WHY.net : ""}</p>`;
@@ -242,7 +242,7 @@ const Friends = (() => {
     el.addEventListener("focusin", (e) => { if (e.target.matches("input")) startTyping(e.target); }); el.addEventListener("focusout", stopTyping);
     addEventListener("hashchange", () => { if (readLink()) { history.replaceState(null, "", address()); open(); } });
     addEventListener("online", sync); document.addEventListener("visibilitychange", sync);
-    setInterval(sync, EVERY);
+    setInterval(() => { if (Date.now() - F.asked > F.next - TICK / 2) sync(); }, TICK);       // as often as the server says
     if (F.invite && F.invite.code === me.code) { forget(); open(); } else if (F.invite) open();
     locate(); sync();
   }

@@ -51,22 +51,22 @@ const needFile = (k, refresh) => (SERVER ? refresh || !S.live[k]?.items : !FILE.
    older than 5 minutes. server.py does this itself. -> true when something is newer now; also kept for use without signal */
 const SERVER = location.port === "8765";
 const ASK = {};                                  // questions on their way: never two for the same resort
-async function freshen(key, refresh = false, quiet = false) {       // quiet: for a resort that is not on the screen
+async function freshen(key, refresh = false, all = [], quiet = false) {       // all: resorts to ask for in one question; quiet: not on the screen
   const d = S.live[key];
   if (SERVER || !d || (!refresh && Date.now() - Math.min(new Date(d.fetched), new Date(d.wx_fetched)) < 5 * 60e3)) return false;
   if (!quiet) S.asking++;                        // no "hours old" warning while newer data are on the way
-  try { return await (ASK[key] ||= ask(key, d).finally(() => { delete ASK[key]; })); } finally { if (!quiet) S.asking--; }
+  try { return await (ASK[key] ||= ask(key, d, all).finally(() => { delete ASK[key]; })); } finally { if (!quiet) S.asking--; }
 }
-async function ask(key, d) {
-  const n = await Direct.newest(d);
+async function ask(key, d, all) {
+  const n = await Direct.newest(d, { all });
   if (S.live[key] !== d || (n.fetched === d.fetched && n.wx_fetched === d.wx_fetched)) return false;
   S.live[key] = n; saveLive(key);
   return true;
 }
 /* The other resorts, after the one on the screen is done, so that their tabs open with new data */
 async function freshenOthers() {
-  const todo = mine().filter((k) => k !== S.cur);
-  const one = async () => { for (let k; (k = todo.shift());) if (await freshen(k, false, true).catch(() => false)) renderTabs(); };
+  const all = mine().filter((k) => k !== S.cur && FILE.has(k)), todo = [...all];       // at the start the files are still on their way: then start() calls this
+  const one = async () => { for (let k; (k = todo.shift());) if (await freshen(k, false, all, true).catch(() => false)) renderTabs(); };
   await Promise.all([one(), one(), one()]);
 }
 // the copy for use without signal, in the same place as sw.js keeps it
@@ -848,7 +848,7 @@ async function show(key, refresh = false) {
     const part = () => { if (S.busy) { S.part = `${done}/${keys.length}`; renderRefresh(); } };
     if (refresh && !SERVER) for (const k of keys) row(k)?.classList.add("old");
     part();
-    const one = async (k) => { const x = await freshen(k, refresh).catch(() => false); done++; if (x) wxRow(k); row(k)?.classList.remove("old"); part(); return x; };
+    const one = async (k) => { const x = await freshen(k, refresh, mine()).catch(() => false); done++; if (x) wxRow(k); row(k)?.classList.remove("old"); part(); return x; };
     const first = Promise.all(seen.map(one));
     await Promise.race([first, new Promise((r) => setTimeout(r, 1000))]);
     const newer = [await Promise.all(keys.filter((k) => !seen.includes(k)).map(one)), await first].flat();
@@ -964,7 +964,7 @@ async function start() {
   const first = Object.hasOwn(S.resorts, go ?? "") ? go : !read(asked).length && last && mine().includes(last) ? last : "weather";       // the link first, then the last page
   Friends.start();
   await show(first === "weather" && Friends.invited() ? mine()[0] : first);       // an invitation needs a map
-  for (const k of Object.keys(S.resorts)) if (needFile(k)) loadLive(k).then(renderTabs).catch(() => {});       // snow under the other names
+  Promise.all(Object.keys(S.resorts).filter((k) => needFile(k)).map((k) => loadLive(k).then(renderTabs).catch(() => {}))).then(freshenOthers);       // snow under the other names
   initOffline();                                            // after the first view, so that saving does not slow it
 }
 start();

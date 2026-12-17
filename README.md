@@ -54,6 +54,8 @@ Then open http://localhost:8765. Only Python 3 is needed (no extra packages). Th
 
 https://whereweskiing.com/ runs at Cloudflare. `wrangler.jsonc` and `worker.js` run the page at Cloudflare: it serves the files that `build_site.py` makes, and the small
 server `worker.js` gives the newest status and weather of a resort in one small answer (`now/<resort>`, kept for 2 minutes).
+The page asks for the resort on the screen, then for all others in one question (`now/<resort>,<resort>,...`), then alone for those that were not ready: the free plan of
+Cloudflare counts questions (100,000 a day), not their size.
 It also passes on the data of Eldora, Copper, Loveland, Snowmass and Aspen (`relay/<resort>`), which
 do not answer other web pages. The page asks for newer data itself when it is opened, so no timer is needed.
 Settings at Cloudflare (Workers Builds, connected to this repository): build command `python3 build_site.py`, deploy command
@@ -116,7 +118,9 @@ computer and on the test page; on the public page only after one visit with `?fr
 
 - Create a group, or join with the link or the 6-digit code. No account. A name is enough; this phone remembers it. At most 12
   people; a group ends after 24 hours.
-- In a group = sharing. The page sends the position and asks for the others every 20 s, only while it is on the screen.
+- In a group = sharing. The page sends the position and asks for the others every 20 s, only while it is on the screen;
+  every 60 s when no friend is live or the group has sent 2,000 positions. The server says it (`pace` in `groups.js`).
+  The free plan of Cloudflare allows 100,000 questions and 100,000 writes a day; one position = one of each.
   "Leave" deletes the person and the position at once (without signal: as soon as there is signal again).
 - 6 digits = 1,000,000 codes. So that nobody can try them all, one internet connection gets 20 wrong codes an hour (`Door` in `worker.js`); the number
   of wrong codes is kept for one hour. A person who joins is always in the list, so nobody can watch unseen.
