@@ -94,13 +94,19 @@ const CSS = `
 .m3d .me .dot { fill: #1a73e8; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 1px 2px #0007); }
 .m3d .me .face { fill: #1a73e8; stroke: #fff; stroke-width: 1.5; }
 .m3d .me.old .dot, .m3d .me.old .face { fill: #868e96; }
+/* friends: a dot with the first letter, and the name. Pale = some minutes old, only a ring = older than 15 minutes */
+.m3d .pal { pointer-events: auto; cursor: pointer; font-family: -apple-system, "Segoe UI", sans-serif; }
+.m3d .pal circle { fill: var(--c); stroke: #fff; stroke-width: 2.5; filter: drop-shadow(0 1px 2px #0008); } .m3d .pal .tap { fill: transparent; stroke: none; filter: none; }
+.m3d .pal .in { font-size: 12px; font-weight: 700; fill: #fff; text-anchor: middle; } .m3d .pal .nm { font-size: 12.5px; font-weight: 700; fill: var(--c); } .m3d .pal rect { fill: #fff; filter: drop-shadow(0 1px 1.5px #0006); }
+.m3d .pal.old circle:not(.tap) { fill-opacity: .55; } .m3d .pal.gone circle:not(.tap) { fill: #fff; stroke: var(--c); stroke-width: 2; stroke-dasharray: 4 2.5; } .m3d .pal.gone .in { fill: var(--c); }
+.m3d .pal.on circle:not(.tap) { stroke: #ffd43b; stroke-width: 3.5; }
 @media (max-width: 700px) {
   .m3d .turn { padding: 5px; } .m3d .turn button, .m3d .turn .dir { display: none; } .m3d .turn svg { width: 40px; height: 40px; }
   .m3d .help { top: 70px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); font-size: 12px; white-space: nowrap; background: var(--glass); }
 }
 `;
 
-export function createMap(container, { onSelect = () => {}, onDrag = () => {}, avoid = () => [] } = {}) {
+export function createMap(container, { onSelect = () => {}, onDrag = () => {}, onFriend = () => {}, avoid = () => [] } = {}) {
   if (!document.getElementById("m3d-css")) { const s = document.createElement("style"); s.id = "m3d-css"; s.textContent = CSS; document.head.append(s); }
   const root = document.createElement("div"); root.className = "m3d";
   root.innerHTML = `
@@ -645,11 +651,39 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     const [x, y] = toScreen(...l.at);
     l.node.setAttribute("transform", `translate(${x.toFixed(2)},${y.toFixed(2)})` + (l.from ? ` rotate(${angleOf(l).toFixed(2)})` : "") + ` scale(${size().toFixed(3)})`);
   }
-  function follow() { drawHere(); for (const l of labels.values()) moveLabel(l); for (const l of leaving) moveLabel(l); }
+  function follow() { drawFriends(); drawHere(); for (const l of labels.values()) moveLabel(l); for (const l of leaving) moveLabel(l); }
   function leave(l) {
     l.node.classList.add("out"); leaving.add(l);
     setTimeout(() => { l.node.remove(); leaving.delete(l); }, 220);
   }
+  /* ---------------- friends (web/friends.js) ---------------- */
+  let friends = [];                                      // { n, at: ground point, node }
+  const friendsEl = el("g", {}, ovEl);
+  function setFriends(list) {                            // [{ n, name, letter, color, lat, lon, look: live | old | gone, on }]
+    friendsEl.replaceChildren();
+    friends = !M ? [] : list.map((p) => ({ ...p, at: ground(p.lat, p.lon) })).filter((p) => p.at[1] > -1e8).sort((a, b) => a.n - b.n);      // only those on this map
+    for (const p of friends) {
+      p.node = el("g", { class: `pal ${p.look}${p.on ? " on" : ""}`, style: `--c:${p.color}` }, friendsEl);
+      p.node.innerHTML = `<g class="tag"><rect y="-9" height="18" rx="9"/><text class="nm" y="4.4">${esc(p.name)}</text></g><circle class="tap" r="20"/><circle r="10.5"/><text class="in" y="4.2">${esc(p.letter)}</text>`;
+      p.tag = p.node.querySelector(".tag"); p.w = p.tag.lastChild.getComputedTextLength() + 23; p.tag.firstChild.setAttribute("width", p.w); p.side = 0;
+      p.node.addEventListener("click", (e) => { e.stopPropagation(); onFriend(p.n); });
+    }
+    drawFriends();
+  }
+  function drawFriends() {
+    const done = [];
+    for (const p of friends) {
+      let [x, y] = toScreen(...p.at);
+      while (done.some(([a, b]) => Math.hypot(a - x, b - y) < 21.5)) y += 22;      // on the same chair: one under the other
+      done.push([x, y]); p.node.setAttribute("transform", `translate(${x.toFixed(1)},${y.toFixed(1)})`);
+    }
+    const hit = (i, s) => done.some(([a, b], j) => j !== i && Math.abs(b - done[i][1]) < 19 && (a - done[i][0]) * s > 0 && (a - done[i][0]) * s < friends[i].w + 9);      // another dot in the way of the name
+    friends.forEach((p, i) => {                            // the name is at the right; at the left when only that side is free, or at the edge of the screen
+      const full = done[i][0] + p.w > E.w - 4, side = (hit(i, 1) || full) && !hit(i, -1) ? -1 : 1; if (side === p.side) return;
+      p.side = side; p.tag.firstChild.setAttribute("x", side > 0 ? 0 : -p.w); p.tag.lastChild.setAttribute("x", side > 0 ? 14 : 9 - p.w);
+    });
+  }
+  function goTo(lat, lon) { const [x, y, z] = ground(lat, lon); if (y > -1e8) flyTo(x, z, Math.min(V.mpp, 2.4)); }
   /* ---------------- "you are here" ---------------- */
   let here = null;                                       // { at: ground point, acc: metres, face: compass degrees or null }
   const hereEl = el("g", { class: "me", visibility: "hidden" }, ovEl);
@@ -1278,7 +1312,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
         terrainMesh?.material.uniforms.cover.value.dispose();
         for (const o of [terrainMesh, treeMesh]) if (o) { scene.remove(o); for (const m of o.children) m.geometry.dispose(); o.material.dispose(); }
         for (const f of Object.values(F)) drop(f.objs);
-        clearLabels(); setHere(null);
+        clearLabels(); setHere(null); setFriends([]);
         key = k; M = m; Hgrid = H; PLACES = pl;
         terrainMesh = terrain(cover); treeMesh = null; coverMap = cover; scene.add(terrainMesh);
         buildBase(M.base); buildFeatures(M.lines);
@@ -1292,5 +1326,5 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   }
   function setItems(items) { S.items = items || []; applyItems(); moved(); }
   const itemsOnMap = (k) => (k === key ? new Set(shown.flatMap((f) => f.itemIdx)) : null);   // status items with a drawn line (null: map of k not loaded yet)
-  return { load, setItems, selectItems, itemsOnMap, nearest, setHere, goHere, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
+  return { load, setItems, selectItems, itemsOnMap, nearest, setHere, goHere, setFriends, goTo, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
 }

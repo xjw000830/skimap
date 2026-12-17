@@ -1,14 +1,16 @@
 /* Small server at Cloudflare (settings: wrangler.jsonc). Cloudflare serves the files of the page by itself; this program
- * answers only four kinds of address:
+ * answers only five kinds of address:
  *   now/<resort>     the newest status and weather of one resort in one small answer, so that a phone does not have to ask
  *                    4 sources itself. It is read with the page's own program web/direct.js, from the same sources.
  *   relay/<resort>   Eldora, Copper, Aspen Snowmass and Loveland do not answer web pages of others: their lifts, runs and
  *                    snow reports (Loveland: its public report page), passed on unchanged.
  *   count            counts a visit (web/count.js). It only takes.
  *   numbers          the visitor numbers, only for the owner: the question must bring the secret key STATS_KEY, else "Not found".
- * An answer is kept for 2 minutes, so many visitors still mean few questions to the sources. When this server or a
+ *   group            a group of friends who see each other on the map (rules: groups.js, page part: web/friends.js).
+ * An answer of now and relay is kept for 2 minutes, so many visitors still mean few questions to the sources. When this server or a
  * source fails, the page asks the sources itself, and else shows its last data with their age. */
 import "./web/direct.js";                                              // -> globalThis.Direct
+import { answer, tidy, due, newCode, cleanCode } from "./groups.js";
 
 const BASE = { eldora: "https://api.eldora.com/api/v1/dor/drupal", copper: "https://api.coppercolorado.com/api/v1/dor/drupal" };
 const LOVELAND = "https://skiloveland.com/trail-lift-report/";
@@ -79,8 +81,43 @@ async function numbers(request, env) {
   return Response.json({ today: new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), days, weeks, total: total[0] || null }, { headers: open });
 }
 
+/* A group of friends. Cloudflare keeps one small object with its own storage for each group ("Durable Object"); its name is the code.
+ * The code, the key and the position come in the body, so they are in no address and no log. */
+async function group(request, env) {
+  if (request.headers.get("Origin") !== new URL(request.url).origin) return new Response("Not found", { status: 404 });
+  const no = (status, why) => Response.json({ why }, { status });
+  let q; try { q = JSON.parse((await request.text()).slice(0, 1000)); } catch { /* not ours */ }
+  if (!q || typeof q !== "object") return no(400, "bad");
+  const ask = (code) => env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q, code }) });
+  if (q.do !== "create") { const code = cleanCode(q.code); return code ? ask(code) : no(404, "gone"); }
+  for (let i = 0; i < 5; i++) { const r = await ask(newCode()); if (r.status !== 409) return r; }        // 409: this code is in use
+  return no(503, "net");
+}
+export class Group {
+  constructor(ctx) { this.store = ctx.storage; }
+  async fetch(request) {
+    const { q, code } = await request.json(), old = await this.store.get("group"), was = JSON.stringify(old);
+    const r = answer(old || null, q, Date.now(), code);
+    if (JSON.stringify(r.group ?? undefined) !== was) await this.keep(r.group);
+    return Response.json(r.reply, { status: r.status, headers: { "Cache-Control": "no-store" } });
+  }
+  async keep(group) {
+    if (!group) { await this.store.deleteAlarm(); return this.store.deleteAll(); }
+    await this.store.put("group", group);
+    const set = await this.store.getAlarm(), next = due(group);
+    if (set == null || set > next) await this.store.setAlarm(next);
+  }
+  async alarm() {                                                      // deletes old positions and the group on time, also when nobody asks any more
+    const group = tidy(await this.store.get("group"), Date.now());
+    await this.keep(group);
+    if (group) await this.store.setAlarm(due(group));
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
+    if (request.method === "POST" && new URL(request.url).pathname === "/group")
+      return group(request, env).catch((e) => { console.error("group", e.name); return Response.json({ why: "net" }, { status: 503 }); });      // never the question itself
     if (request.method === "POST" && new URL(request.url).pathname === "/count")
       return count(request, env).catch((e) => { console.error("count", e.message); return new Response("Not counted", { status: 503 }); });
     if (request.method === "POST" && new URL(request.url).pathname === "/numbers")

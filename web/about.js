@@ -25,6 +25,9 @@
   const DATA = `<div class="txt">
       <div class="warn"><b>The mountain decides, not this page</b><p>Lift status, snow and weather can be late or wrong. Always follow the signs, the ropes and the ski patrol.</p></div>
       <p>Not connected to Ikon Pass, Epic Pass or the resorts; their names and logos belong to them.</p>
+      <h3>Your position</h3>
+      <p>It stays on your phone. Only in a group of friends, and only while this page is open, your name and newest position go to our server (at Cloudflare). Everybody in the group sees them.
+        They are deleted when you leave the group; a position at the latest after 2 hours, the group after 24 hours.</p>
       <h3>Where the data come from</h3>
       <dl>${SOURCES.map(([what, who, how]) => `<div><dt>${what}</dt><dd>${who}<small>${how}</small></dd></div>`).join("")}</dl>
     </div>`;

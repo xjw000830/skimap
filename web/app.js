@@ -481,8 +481,8 @@ function fillWxRow(row, k, sc) {
 }
 
 /* ================= my location (phones) =================
-   The phone gives a position about once a second. Everything is worked out here in the page; the position is not
-   sent anywhere. Button: on and centred -> (map dragged: no longer centred) -> centred again -> off. */
+   The phone gives a position about once a second. Everything is worked out here in the page; this position is not
+   sent anywhere (a group of friends: see friends.js). Button: on and centred -> (map dragged: no longer centred) -> centred again -> off. */
 const ME = { watch: null, pos: null, face: null, follow: false, first: false, far: false, note: "", at: 0 };
 const DECL = 8;                                  // compasses show magnetic north; in Colorado it lies about 8° east of true north
 const OLD_FIX = 30e3;                             // a position older than this (ms) is drawn grey
@@ -499,7 +499,7 @@ function tapMe() {
     navigator.geolocation.clearWatch(ME.watch); clearInterval(ME.timer); removeEventListener("deviceorientation", turned);
     Object.assign(ME, { watch: null, pos: null, face: null, compass: null, follow: false, note: "" }); updateMe();
   }
-  renderMe();
+  renderMe(); Friends.draw();
 }
 function gotPos(p) {
   const c = p.coords;
@@ -611,8 +611,7 @@ function address() {
   const p = [...S.pass];
   return S.cur !== "weather" ? `?go=${S.cur}` : p.length && p.length < PASSES.length ? `?pass=${PASSES.map(([k]) => k).filter((k) => S.pass.has(k))}` : location.pathname;
 }
-async function share() {
-  const url = new URL(address(), location.href).href;
+async function share(url = new URL(address(), location.href).href) {
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {          // a phone: its own menu (Copy, WhatsApp, WeChat, ...)
     try { await navigator.share({ title: document.title, url }); return; } catch (e) { if (e.name === "AbortError") return; }      // closed by the user
   }
@@ -733,8 +732,8 @@ const listOpen = () => (sheet() ? $("#panel").dataset.at !== "low" : !$("#panel"
 function putSheet(at) {                                     // the places themselves are in style.css; the sheet glides there
   const p = $("#panel");
   p.hidden = false; p.dataset.at = at; p.classList.remove("drag"); p.style.transform = "";
-  if (at === "low") $("#list").scrollTop = 0;
-  if (at !== "full") { p.classList.remove("typing"); $("#q").blur(); }
+  if (at === "low") { $("#list").scrollTop = 0; p.classList.remove("fr"); }      // low: always the numbers, not the friends
+  if (at !== "full") { p.classList.remove("typing"); if (document.activeElement?.matches(BOX)) document.activeElement.blur(); }
   clearTimeout(fitT); if (at === "half" && $("#list").clientHeight > p.offsetHeight * .5) fitT = setTimeout(fitList, 330); else fitList();      // from the top: only after the glide, so no gap shows below
   $("#grip").setAttribute("aria-expanded", at !== "low");
 }
@@ -748,9 +747,10 @@ function fitList(half = $("#panel").dataset.at === "half") {
 /* Search on a phone. The keyboard covers the lower half of the screen, and an iPhone pushes the whole page up if the search box is under it.
    So the sheet goes up before the keyboard comes, at once and without the numbers: the box and the results fill the place above the
    keyboard (fitList). Without the keyboard the sheet goes back to where it was */
+const BOX = "#q, #friends input";                           // the boxes in the sheet for which this is done
 let typedFrom = "half";
-function startTyping() {
-  const p = $("#panel"), q = $("#q");
+function startTyping(q = $("#q")) {
+  const p = $("#panel");
   if (sheet() && !p.classList.contains("typing")) {
     typedFrom = p.dataset.at === "full" ? "full" : "half";
     p.classList.add("typing"); putSheet("full"); p.offsetHeight;      // offsetHeight: take the new place now, before the focus
@@ -759,7 +759,7 @@ function startTyping() {
 }
 function stopTyping() {                                     // a little later: a tap on a result must first reach its row
   setTimeout(() => {
-    const p = $("#panel"); if (!p.classList.contains("typing") || document.activeElement === $("#q")) return;
+    const p = $("#panel"); if (!p.classList.contains("typing") || document.activeElement?.matches(BOX)) return;
     p.classList.remove("typing"); putSheet(typedFrom);
   }, 80);
 }
@@ -771,7 +771,8 @@ function keyboardMoved() {
 function search(text) { S.q = text; $("#qx").hidden = !text; renderList(); $("#list").scrollTop = 0; }
 function clearSearch() { $("#q").value = ""; search(""); startTyping(); }
 function dragSheet() {                                      // the sheet follows the finger; let go: it glides to the nearest place, or on in the direction of a quick push
-  const p = $("#panel"), list = $("#list"), places = () => {
+  let list = $("#list");                                     // what scrolls in the sheet: the runs, or the friends
+  const p = $("#panel"), places = () => {
     const h = p.offsetHeight, low = h - ($("#resort").getBoundingClientRect().bottom - $(".mapwrap").getBoundingClientRect().bottom) - 18;      // 18: see style.css
     return { full: 0, half: h * 0.46, low };
   };
@@ -779,6 +780,7 @@ function dragSheet() {                                      // the sheet follows
   p.addEventListener("touchstart", (e) => {
     const t = e.touches[0], foot = parseFloat(getComputedStyle(document.body).getPropertyValue("--foot")) || 0;
     if (t.clientY > $("#resort").getBoundingClientRect().bottom - Math.max(20, foot)) { d = null; return; }      // at the bottom edge: the swipe to the phone's home screen, not for the sheet
+    list = (p.classList.contains("fr") && $("#people")) || $("#list");
     d = sheet() && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, from: new DOMMatrix(getComputedStyle(p).transform).m42, at: places(), inList: list.contains(e.target), trail: [] } : d;
   }, { passive: true });
   p.addEventListener("touchmove", (e) => {
@@ -802,6 +804,7 @@ function dragSheet() {                                      // the sheet follows
     const on = e.type === "touchend" && d && !d.on && e.target;      // a tap: the sheet must move before the box gets the focus
     if (on && on === $("#qx")) { e.preventDefault(); clearSearch(); }
     else if (on && on === $("#q") && document.activeElement !== on) { e.preventDefault(); startTyping(); }
+    else if (on && on.matches("#friends input") && document.activeElement !== on) { e.preventDefault(); startTyping(on); }
     if (d?.on && e.type === "touchcancel") putSheet(p.dataset.at);      // the phone took the finger (home screen, a call): back to where it was
     else if (d?.on) {
       const [a, b] = [d.trail[0], d.trail.at(-1)], v = b[1] > a[1] ? (b[0] - a[0]) / (b[1] - a[1]) : 0;      // px per ms, + = down
@@ -870,7 +873,7 @@ async function show(key, refresh = false) {
   const newer = freshen(key, refresh).then((x) => { if (S.cur === key) { if (x) status(); else renderUpdated(); } return x; });
   status();
   try {
-    M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); },
+    M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); }, onFriend: (n) => Friends.pick(n, false),
       avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)") });
     if (!(await M3.load(key, file, items())) || S.cur !== key) return;
   } catch (e) { console.error(e); bad = `The map did not load (${e.message}). Check the connection, then press ↻.`; }
@@ -878,6 +881,7 @@ async function show(key, refresh = false) {
   if (bad) { S.bad = bad; renderUpdated(); }                // stays until another view or a refresh
   renderList();
   if (ME.watch != null) { ME.first = ME.follow; updateMe(); }
+  Friends.draw();
   if (await newer && S.cur === key) { M3?.setItems(items()); renderList(); updateMe(); }
   freshenOthers();
 }
@@ -943,7 +947,7 @@ async function start() {
   dragSheet();
   const firstPanel = () => showPanel(!small() && localStorage.getItem("skiprep.panel") !== "0");
   firstPanel(); SMALL.addEventListener("change", firstPanel); UPRIGHT.addEventListener("change", firstPanel);
-  $("#q").addEventListener("focus", startTyping); $("#q").addEventListener("blur", stopTyping);
+  $("#q").addEventListener("focus", () => startTyping()); $("#q").addEventListener("blur", stopTyping);
   for (const e of ["resize", "scroll"]) window.visualViewport?.addEventListener(e, keyboardMoved);
   $("#me").hidden = !(navigator.geolocation && navigator.maxTouchPoints > 0);
   $("#me").onclick = tapMe;
@@ -957,7 +961,9 @@ async function start() {
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { fitList(); if (S.cur === "weather") renderWeatherTab(); }, 150); });
   // what this device saved last time is on the screen at once; newer data follow
   if (!SERVER) await Promise.all(Object.keys(S.resorts).map(async (k) => { const d = await savedLive(k); if (d?.items) { d.wx_fetched ||= d.fetched; S.live[k] = d; } }));
-  await show(Object.hasOwn(S.resorts, go ?? "") ? go : !read(asked).length && last && mine().includes(last) ? last : "weather");       // the link first, then the last page
+  const first = Object.hasOwn(S.resorts, go ?? "") ? go : !read(asked).length && last && mine().includes(last) ? last : "weather";       // the link first, then the last page
+  Friends.start();
+  await show(first === "weather" && Friends.invited() ? mine()[0] : first);       // an invitation needs a map
   for (const k of Object.keys(S.resorts)) if (needFile(k)) loadLive(k).then(renderTabs).catch(() => {});       // snow under the other names
   initOffline();                                            // after the first view, so that saving does not slow it
 }

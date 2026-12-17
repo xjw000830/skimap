@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Test: ski with friends</title>
+<style>
+:root { color-scheme: light dark; font: 14px/1.45 -apple-system, "Segoe UI", sans-serif; --bg: light-dark(#eef1f5, #11161e); --card: light-dark(#fff, #1b2430); --ink: light-dark(#18212f, #e8edf4); --mut: light-dark(#5f6a7a, #9aa7b8); --line: light-dark(#d5dce6, #334052); --acc: light-dark(#0b4fa3, #82b6ff); }
+* { box-sizing: border-box; } body { margin: 0; padding: 14px; background: var(--bg); color: var(--ink); display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; justify-content: center; }
+#ctl { width: 330px; display: grid; gap: 10px; } .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; }
+h1 { font-size: 17px; margin: 0; } h2 { font-size: 14px; margin: 0 0 7px; } p { margin: 0 0 6px; color: var(--mut); font-size: 13px; }
+button { font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 0 4px 6px 0; cursor: pointer; } button:hover { border-color: var(--acc); } button.on { background: var(--acc); color: var(--card); border-color: var(--acc); } button:disabled { opacity: .4; }
+.bot { border-top: 1px solid var(--line); padding-top: 7px; margin-top: 3px; } .bot b { display: block; margin-bottom: 4px; } .bot button { padding: 4px 8px; font-size: 12.5px; }
+.ph { width: 390px; } .cap { display: flex; justify-content: space-between; align-items: center; min-height: 34px; padding: 0 6px 6px; font-weight: 650; }
+.case { position: relative; width: 390px; height: 760px; border: 9px solid #16181d; border-radius: 42px; overflow: hidden; background: #000; } iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+.lock { position: absolute; inset: 0; background: #050608; color: #8b95a3; display: grid; place-items: center; text-align: center; font-size: 15px; padding: 30px; } .lock[hidden] { display: none; }
+.set { padding: 8px 4px 0; } .msg { position: absolute; top: 12px; left: 12px; right: 12px; background: #fffffff5; color: #18212f; border-radius: 18px; padding: 11px 14px; box-shadow: 0 6px 24px #0006; cursor: pointer; border: 0; text-align: left; font-weight: 400; margin: 0; } .msg[hidden] { display: none; } .msg b { display: block; } .msg u { color: #0b4fa3; overflow-wrap: anywhere; }
+#say { color: var(--acc); font-weight: 600; min-height: 1.4em; margin: 0; }
+</style>
+<div id="ctl">
+  <div class="card"><h1>Test: ski with friends</h1><p>Nothing here is on the internet. The fake friends ski on real runs that are open now.</p><p id="say"></p><button data-a="reset">Start again from zero</button></div>
+  <div class="card"><h2>1. Fake friends</h2><p id="hint">First create a group on a phone: tap the button with two people.</p><div id="add"></div><div id="bots"></div></div>
+  <div class="card"><h2>2. Time <small id="clock"></small></h2><button data-later="5">5 min later</button><button data-later="20">20 min later</button><button data-later="130">2 h 10 min later</button><button data-later="1440">1 day later</button><br>
+    <button data-x="1">Normal speed</button><button data-x="10">Ski 10× faster</button></div>
+</div>
+<div class="ph"><div class="cap">Your phone</div><div class="case"><iframe id="A" src="/?phone=A&go=aspen"></iframe><button class="msg" hidden></button><div class="lock" hidden>Screen locked.<br>The web page is stopped, as on a real phone.</div></div><div class="set" data-p="A"></div></div>
+<div class="ph"><div class="cap">A friend's phone</div><div class="case"><iframe id="B" src="/?phone=B&go=aspen"></iframe><button class="msg" hidden></button><div class="lock" hidden>Screen locked.<br>The web page is stopped, as on a real phone.</div></div><div class="set" data-p="B"></div></div>
+<script>
+const $ = (s, e = document) => e.querySelector(s), esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+let st = null, code = null;
+const PLACES = [["aspen", "Aspen"], ["vail", "Vail"], ["home", "At home"]];
+async function act(q) {
+  st = await (await fetch("/try", { method: "POST", body: JSON.stringify(q) })).json(); draw();
+  if (q.do !== "state") for (const ms of [0, 1200]) setTimeout(() => { for (const f of ["A", "B"]) $("#" + f).contentWindow.postMessage("look", location.origin); }, ms);      // twice: the second time each phone has the news of the other
+}
+let html = "";
+function draw() {
+  const g = st.groups.at(-1); code = g?.code;
+  $("#hint").textContent = g ? `Group ${code}: ${g.people.join(", ")}` : "First create a group on a phone: tap the button with two people.";
+  if (st.say) $("#say").textContent = st.say;
+  $("#clock").textContent = st.ahead ? `(now ${st.ahead >= 60 ? Math.floor(st.ahead / 60) + " h " : ""}${st.ahead % 60} min ahead)` : "";
+  document.querySelectorAll("[data-x]").forEach((b) => b.classList.toggle("on", +b.dataset.x === st.speed));
+  const off = code ? "" : " disabled", on = (x) => (x ? ' class="on"' : "");
+  const h = `<button data-add="Ben,Mia,Leo"${off}>3 friends join</button><button data-add="Ben"${off}>Another Ben joins</button><button data-add="${Array.from({ length: 12 }, (_, i) => "Pal " + (i + 1))}"${off}>Fill the group</button>`;
+  if ($("#add").dataset.h !== h) $("#add").innerHTML = $("#add").dataset.h = h;
+  const l = st.bots.map((b) => `<div class="bot" data-b="${esc(b.name)}"><b>${esc(b.name)}</b>${PLACES.map(([k, n]) => `<button data-go="${k}"${on(b.where === k)}>${n}</button>`).join("")}<button data-silent="${b.silent ? "" : 1}"${on(b.silent)}>No signal</button><button data-out="1">Leaves</button></div>`).join("");
+  if (html !== l) $("#bots").innerHTML = html = l;
+  for (const k of ["A", "B"]) {
+    const p = st.phones[k], s = $(`.set[data-p=${k}]`), t = `${PLACES.map(([r, n]) => `<button data-set="where:${r}"${on(p.where === r)}>${n}</button>`).join("")}<br>` +
+      [["offline", "No signal"], ["blocked", "Location blocked"], ["locked", "Lock the phone"]].map(([r, n]) => `<button data-set="${r}"${on(p[r])}>${n}</button>`).join("");
+    if (s.dataset.h !== t) s.innerHTML = s.dataset.h = t;
+    $("#" + k).parentNode.querySelector(".lock").hidden = !p.locked;
+  }
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset, name = b.closest(".bot")?.dataset.b, phone = b.closest(".set")?.dataset.p;
+  if (d.a) { await act({ do: "reset" }); for (const k of ["A", "B"]) { const f = $("#" + k); f.contentWindow.localStorage.removeItem("skiprep.friends"); f.contentWindow.sessionStorage.removeItem("skiprep.invite"); f.src = `/?phone=${k}&go=aspen&t=${Date.now()}`; f.parentNode.querySelector(".msg").hidden = true; } $("#say").textContent = "Everything is new."; }
+  if (d.add) for (const n of d.add.split(",")) await act({ do: "join", name: n, code, resort: "aspen" });
+  if (d.go) act({ do: "go", name, resort: d.go }); if ("silent" in d) act({ do: "silent", name, on: !!d.silent }); if (d.out) act({ do: "leave", name });
+  if (d.later) act({ do: "later", min: +d.later }); if (d.x) act({ do: "speed", x: +d.x });
+  if (d.set) { const [k, v] = d.set.split(":"); act({ do: "phone", phone, set: { [k]: v || !st.phones[phone][k] } }); }
+  if (b.matches(".msg")) { b.hidden = true; const u = new URL(b.dataset.url), to = b.parentNode.querySelector("iframe"); u.searchParams.set("phone", to.id); u.searchParams.set("t", Date.now()); to.src = u.href; }
+});
+addEventListener("message", (e) => {                                     // a phone shares a link: it arrives as a chat message on the other phone
+  if (e.origin !== location.origin || !e.data.url) return;
+  const m = $("#" + (e.data.from === "A" ? "B" : "A")).parentNode.querySelector(".msg"); m.dataset.url = e.data.url; m.innerHTML = `<b>New chat message</b>Come ski with us! <u>${esc(e.data.url)}</u>`; m.hidden = false;
+});
+act({ do: "state" }); setInterval(() => act({ do: "state" }), 3000);
+</script>

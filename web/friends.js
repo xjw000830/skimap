@@ -1,0 +1,230 @@
+/* A group of friends who see each other on the map. Create or join with a link or a code; everybody sees the same list.
+ * Only here a position leaves the phone: every 20 seconds, only while this phone is in a group and the page is on the screen.
+ * The server (rules: groups.js) keeps only the newest position; leaving the group deletes it at once. Loaded before app.js, which
+ * has the helpers used here ($, esc, S, M3, toast, ...).
+ * For now the button shows on the test page and on this computer (server.py); on the public page only after a visit with "?friends=1". */
+"use strict";
+const Friends = (() => {
+  const EVERY = 20e3, LIVE = 2 * 60e3, PALE = 15 * 60e3;               // ask the server; "live"; after that pale, then only a ring
+  const COLORS = ["#8b3fd9", "#d9480f", "#0c8599", "#d6249f", "#7a4a21", "#5c7a00", "#a80f2d", "#37414f", "#b07d00", "#6475f0", "#00805a"], YOU = "#1a73e8";
+  /* kept on this phone: key = the secret that tells the server who asks; name; code of the group; left = groups the server still has to hear about */
+  const me = (() => { try { return JSON.parse(localStorage.getItem("skiprep.friends")) || {}; } catch { return {}; } })();
+  const save = () => localStorage.setItem("skiprep.friends", JSON.stringify(me));
+  const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false };
+
+  /* an invitation: ...#g=K7M4XP&by=Ben. The part after # is never sent to a server */
+  function readLink() {
+    const p = new URLSearchParams(location.hash.slice(1)), code = cleanCode(p.get("g"));
+    if (code) sessionStorage.setItem("skiprep.invite", JSON.stringify({ code, by: (p.get("by") || "").slice(0, 20) }));       // a new version may load the page again
+    F.invite = JSON.parse(sessionStorage.getItem("skiprep.invite") || "null");
+    return !!code;
+  }
+  const cleanCode = (t) => { const c = String(t ?? "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return c.length === 6 ? c : null; };
+  const nice = (c) => `${c.slice(0, 3)} ${c.slice(3)}`;
+  const forget = () => { F.invite = null; sessionStorage.removeItem("skiprep.invite"); };
+  readLink();
+  if (F.invite || new URLSearchParams(location.search).has("friends")) me.on = true;
+  const on = me.on || me.code || !/(^|\.)whereweskiing\.com$/.test(location.hostname);
+  if (me.on) save();
+
+  /* ---------- the server ---------- */
+  async function ask(what, code, name) {
+    if (!me.key) { me.key = [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join(""); save(); }
+    const pos = F.pos && what !== "leave" ? { ...F.pos, age: Math.max(0, Date.now() - F.posAt) } : undefined;
+    let r; try {
+      r = await fetch("group", { method: "POST", body: JSON.stringify({ do: what, code, key: me.key, name, pos }), signal: AbortSignal.timeout(10e3) });
+    } catch { throw new Error("net"); }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.why || "net");
+    return d;
+  }
+  function take(d) {                                                    // the newest list from the server
+    const old = F.people, first = !F.at, known = new Set(old.map((p) => p.n)), now = new Set(d.people.map((p) => p.n));
+    F.at = Date.now(); F.lost = false; F.you = d.you;
+    F.people = d.people.map((p) => ({ ...p, at: F.at - p.age, me: p.n === d.you, color: p.n === d.you ? YOU : COLORS[(p.n - 1) % COLORS.length] }))
+      .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
+    if (first) return;
+    const came = d.people.filter((p) => !known.has(p.n)), went = old.filter((p) => !now.has(p.n)), names = (l) => l.map((p) => p.name).join(", ");
+    if (came.length) toast(`${names(came)} joined the group`); else if (went.length) toast(`${names(went)} left the group`);
+  }
+  const told = (code) => { me.left = (me.left || []).filter((c) => c !== code); save(); };
+  async function goodbye(code) {                                        // tell the server that I left; kept until it knows -> true
+    try { await ask("leave", code); } catch (e) { if (e.message === "net") return false; }       // else the group is gone anyway
+    told(code); return true;
+  }
+  async function sync() {
+    for (const c of me.left || []) goodbye(c);                          // left without signal
+    const code = me.code;
+    if (!code || document.hidden || F.busy) return;
+    if (F.blocked) locate();                                            // allowed in the settings in the meantime?
+    F.busy = true;
+    try { const d = await ask("sync", code); if (me.code === code) take(d); }
+    catch (e) { if (me.code === code) { if (e.message === "gone") over(); else F.lost = true; } }
+    F.busy = false; draw();
+  }
+  function enter(d) {                                                   // created or joined
+    me.code = d.code; save(); forget(); F.at = 0; F.form = "start"; F.err = ""; take(d); locate(); render(); renderButton(); putUp();
+  }
+  function reset() { delete me.code; save(); Object.assign(F, { people: [], at: 0, form: "start", lost: false, sure: false, edit: false, sel: null }); locate(); draw(); render(); }
+  function over() { reset(); toast("The group has ended. Groups end after 24 hours.", 6000); }
+  async function leave() {
+    const code = me.code; me.left = [...(me.left || []), code]; reset();      // at once here; the server hears it now, or when there is signal again
+    if (await goodbye(code)) toast("You left. Your friends do not see you any more."); else toast("You left, but there is no signal. Your friends see your last place until this page has signal again.", 8000);
+  }
+  const WHY = { gone: "There is no group with this code. Groups end after 24 hours.", full: "This group is full (12 people).", name: "Type your name first.",
+    net: "No connection. Please try again.", code: "A code has 6 letters or numbers." };
+  async function go(what) {                                             // the buttons "Create a group" and "Join"
+    const name = $("#friends [name=who]").value.trim(), typed = $("#friends [name=code]"), code = what === "create" ? undefined : F.form === "code" ? cleanCode(typed.value) : F.invite.code;
+    const bad = (why) => { F.err = why; render(); const box = $(`#friends [name=${why === "name" ? "who" : "code"}]`); if (why === "name" || why === "code") startTyping(box); };
+    if (name) { me.name = name; save(); }
+    if (typed) F.typed = typed.value;
+    if (!name) return bad("name");
+    if (what === "join" && !code) return bad("code");
+    if (F.wait) return; F.wait = true; F.err = ""; render();
+    const before = me.code; if (code) told(code);                       // back to a group that I left: no late goodbye
+    try {
+      const d = await ask(what, code, name); F.wait = false;
+      if (before && before !== d.code) me.left = [...(me.left || []), before];       // only one group at a time
+      enter(d); sync();
+    }
+    catch (e) { F.wait = false; bad(e.message); }
+  }
+  async function rename() {
+    const name = $("#friends [name=who]").value.trim(); if (!name) return;
+    me.name = name; save(); F.edit = false; render(); putUp();
+    try { take(await ask("sync", me.code, name)); } catch { toast("No connection: your new name is not sent."); }
+    draw();
+  }
+
+  /* ---------- my own position, only while in a group ---------- */
+  function locate() {
+    if (me.code && F.watch == null && navigator.geolocation) {
+      F.watch = navigator.geolocation.watchPosition((p) => {
+        const first = !F.pos || Date.now() - F.posAt > EVERY; F.blocked = false;
+        F.pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; F.posAt = Math.min(Date.now(), p.timestamp || Date.now());
+        if (first) sync();                                              // else with the next question
+      }, (e) => { if (e.code === 1) { F.blocked = true; F.pos = null; navigator.geolocation.clearWatch(F.watch); F.watch = null; renderPeople(); } },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 30e3 });
+    } else if (!me.code) { if (F.watch != null) navigator.geolocation.clearWatch(F.watch); Object.assign(F, { watch: null, pos: null, blocked: false }); }
+  }
+
+  /* ---------- words ---------- */
+  const letter = (p) => [...p.name][0]?.toUpperCase();
+  const age = (p) => Date.now() - p.at, look = (p) => (age(p) < LIVE ? "live" : age(p) < PALE ? "old" : "gone");
+  const ago = (p) => { const m = Math.round(age(p) / 60e3); return age(p) < LIVE ? '<em>live</em>' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min ` : ""}ago`; };
+  function resortAt(p) {                                                // the resort within 10 km, or null
+    let best = null, bd = 10;
+    for (const k in S.resorts) {
+      const w = S.live[k]?.weather; if (!w) continue;
+      const d = Math.hypot((p.lat - w.lat) * 111, (p.lon - w.lon) * 111 * Math.cos(w.lat * Math.PI / 180));
+      if (d < bd) { bd = d; best = k; }
+    }
+    return best;
+  }
+  function place(p) {                                                   // -> { k: resort or null, text (safe) }
+    const n = S.cur !== "weather" && M3?.itemsOnMap(S.cur) ? M3.nearest(p.lat, p.lon) : null;
+    if (n && n.d < 2000) { const name = esc(items()[n.items[0]]?.name); return { k: S.cur, text: n.d <= Math.max(40, Math.min(p.acc, 80)) ? name : `Near ${name}` }; }
+    const k = resortAt(p);
+    return { k, text: k ? `At ${esc(shortName(k))}` : "Not at a resort" };
+  }
+  const where = (p) => (p.lat != null ? `${place(p).text} · ${ago(p)}` : p.me && F.blocked ? "Location is blocked" : p.me ? "Looking for your position…" : "No position");
+
+  /* ---------- the sheet ---------- */
+  const ICONS = {
+    pals: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c.4-4 3-6 6.500-6s6.100 2 6.500 6M16 4.700a3.600 3.600 0 0 1 0 6.600M18 14.500c2 .8 3.200 2.600 3.500 5.500"/></svg>',
+    pen: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.500 4.500a2 2 0 0 1 3 3L8 19z"/></svg>',
+  };
+  const opened = () => $("#panel").classList.contains("fr") && listOpen();
+  function putUp() {                                                    // a phone: half way up, or to the top when a form does not fit in the half (small phones)
+    if (!sheet()) return;
+    const need = $("#people") ? 0 : [...$("#friends").children].reduce((h, x) => h + x.offsetHeight + 8, 8);
+    putSheet(need > $("#panel").offsetHeight * .54 - 21 ? "full" : "half");
+  }
+  function open() { $("#panel").classList.add("fr"); render(); if (sheet()) putUp(); else showPanel(true); }
+  function close() { $("#panel").classList.remove("fr"); F.sure = F.edit = false; F.err = ""; F.form = "start"; if (sheet()) showPanel(false); else renderList(); }
+  const nameBox = () => `<label>Your name<input name="who" maxlength="20" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="go" value="${esc(me.name)}"></label>`;
+  const error = () => (F.err ? `<p class="bad" role="alert">${WHY[F.err] || WHY.net}</p>` : "");
+  const head = (t, more = "") => `<div class="hd"><h3>${t}</h3>${more}<button class="x" data-do="close" aria-label="Close" title="Close">×</button></div>`;
+  const PRIVATE = `<p class="muted">You see each other on the map while this page is open. When you leave the group, your position is deleted.</p>`;
+  function render() {
+    const el = $("#friends"); if (!el || !$("#panel").classList.contains("fr")) return;
+    const wait = F.wait ? " disabled" : "";
+    if (F.invite && F.invite.code !== me.code) {
+      el.innerHTML = head(F.invite.by ? `${esc(F.invite.by)} invites you` : "Join the ski group") + `${me.code ? "<p>You leave your other group.</p>" : ""}${nameBox()}${error()}
+        <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="no">Not now</button>${PRIVATE}`;
+    } else if (me.code) {
+      el.innerHTML = head("Your group", `<button class="code" data-do="copy" title="Copy the code">${nice(me.code)}</button>`) + `<div id="people"></div>` +
+        (F.sure ? `<p class="sure">Leave the group?</p><div class="pair"><button class="big two" data-do="stay">Stay</button><button class="big red" data-do="leave">Leave</button></div>`
+          : `<div class="pair"><button class="big" data-do="invite">Invite</button><button class="big two" data-do="sure">Leave</button></div>`);
+      renderPeople();
+    } else if (F.form === "code") {
+      el.innerHTML = head("Join with a code") + nameBox() + `<label>Code<input name="code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7M 4XP" value="${esc(F.typed)}"></label>${error()}
+        <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="back">Back</button>`;
+    } else {
+      el.innerHTML = head("Ski with friends") + `${nameBox()}${error()}
+        <button class="big" data-do="create"${wait}>Create a group</button><button class="big two" data-do="code">Join with a code</button>${PRIVATE}`;
+    }
+  }
+  function renderPeople() {                                             // only the list: the rest stays, also a name that is being typed
+    const el = $("#people"); if (!el || F.edit && el.querySelector("input")) return;
+    const top = el.scrollTop, warn = F.lost ? `No connection. These positions are from ${fmt(F.at, { hour: "numeric", minute: "2-digit" })}.`
+      : F.blocked ? "Your friends cannot see you: location is blocked. Open this page again and tap Allow, or change it in the settings of your phone." : "";
+    el.innerHTML = (warn ? `<p class="warn">${warn}</p>` : "") + F.people.map((p) => {
+      const face = `<i class="face ${p.lat != null ? look(p) : "gone"}" style="--c:${p.color}">${esc(letter(p))}</i>`;
+      if (p.me && F.edit) return `<form class="pal">${face}<input name="who" maxlength="20" aria-label="Your name" enterkeyhint="done" value="${esc(me.name || p.name)}"><button class="save">Save</button></form>`;
+      return `<div class="pal"><button class="to" data-n="${p.n}"${p.lat == null ? " disabled" : ""}>${face}<span><b>${esc(p.name)}</b>${p.me ? " (you)" : ""}<small>${where(p)}</small></span></button>${
+        p.me ? `<button class="pen" data-do="edit" aria-label="Change your name" title="Change your name">${ICONS.pen}</button>` : ""}</div>`;
+    }).join("") + (F.people.length === 1 ? `<p class="muted alone">Nobody else is here yet. Tap Invite to send the link to your friends.</p>` : "");
+    el.scrollTop = top;
+  }
+  function renderButton() {
+    const b = $("#pals"); b.hidden = !on;
+    b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : ""); b.classList.toggle("on", !!me.code);
+    b.setAttribute("aria-label", me.code ? `Your group, ${F.people.length} people` : "Ski with friends");
+  }
+
+  /* ---------- the map ---------- */
+  function draw() {                                                     // after news, and when a map is loaded
+    if (!on) return;
+    renderButton(); renderPeople();
+    if (S.cur !== "weather" && M3?.itemsOnMap(S.cur)) M3.setFriends(F.people.filter((p) => p.lat != null && !(p.me && ME.watch != null))       // my blue dot is there already
+      .map((p) => ({ n: p.n, name: p.me ? "You" : p.name, letter: letter(p), color: p.color, lat: p.lat, lon: p.lon, look: look(p), on: p.n === F.sel })));
+    if (F.sel != null) { const p = F.people.find((x) => x.n === F.sel); if (p?.lat != null && $("#info .palinfo")) info(p); else F.sel = null; }
+  }
+  const info = (p) => showInfo(`<div class="pop palinfo"><h4><i class="face ${look(p)}" style="--c:${p.color}">${esc(letter(p))}</i>${esc(p.name)}</h4><div class="meta">${where(p)}</div></div>`);
+  async function pick(n, fly = true) {                                  // a tap on a name in the list, or on a friend on the map
+    const p = F.people.find((x) => x.n === n); if (p?.lat == null) return;
+    const { k } = place(p);
+    if (!k) return toast(`${p.me ? "You are" : `${p.name} is`} not at a resort on this page`);
+    if (sheet()) showPanel(false);
+    if (k !== S.cur) { if (!S.pass.has(passOf(k))) { S.pass.add(passOf(k)); renderPass(); } await show(k); if (S.cur !== k) return; }
+    select(null); F.sel = n; info(p); draw();
+    if (fly) M3?.goTo(p.lat, p.lon);
+  }
+
+  const invite = () => share(new URL(`?go=${S.cur}#g=${me.code}&by=${encodeURIComponent(me.name || "")}`, location.href).href);
+  const DO = { close, create: () => go("create"), join: () => go("join"), invite, leave, code: () => { F.form = "code"; F.err = ""; keepName(); render(); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); },
+    no: () => { forget(); if (me.code) render(); else close(); }, sure: () => { F.sure = true; render(); }, stay: () => { F.sure = false; render(); },
+    edit: () => { F.edit = true; renderPeople(); const b = $("#people input"); startTyping(b); b.select(); },
+    copy: () => navigator.clipboard?.writeText(nice(me.code)).then(() => toast("Code copied"), () => {}) };
+  const keepName = () => { const v = $("#friends [name=who]")?.value.trim(); if (v) { me.name = v; save(); } };
+
+  function start() {                                                    // from app.js, before the first view
+    renderButton(); if (!on) return;
+    $("#pals").onclick = () => (opened() ? close() : open());
+    const el = $("#friends");
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.do) DO[b.dataset.do](); else if (b.dataset.n) pick(+b.dataset.n);
+    });
+    el.addEventListener("submit", (e) => { e.preventDefault(); rename(); });
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.target.form && e.target.matches("input")) { e.preventDefault(); el.querySelector(".big").click(); } if (e.key === "Escape" && F.edit) { F.edit = false; e.target.blur(); renderPeople(); } });
+    el.addEventListener("focusin", (e) => { if (e.target.matches("input")) startTyping(e.target); }); el.addEventListener("focusout", stopTyping);
+    addEventListener("hashchange", () => { if (readLink()) { history.replaceState(null, "", address()); open(); } });
+    addEventListener("online", sync); document.addEventListener("visibilitychange", sync);
+    setInterval(sync, EVERY);
+    if (F.invite && F.invite.code === me.code) { forget(); open(); } else if (F.invite) open();
+    locate(); sync();
+  }
+  return { start, draw, pick, invited: () => !!F.invite };
+})();
