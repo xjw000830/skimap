@@ -1,6 +1,7 @@
 /* Test of the friends function on this computer, without a resort and without a phone. server.py starts this program at the first
  * question and talks to it line by line: { path, body } in, { status, body } out.
  *   group   the real rules (groups.js), as the public server will use them; all groups live in memory, so a restart forgets them
+ *   live    a position from the helper app Traccar Client, as worker.js takes it
  *   try     the test page (index.html here): fake friends who ski on real runs, two fake phones, and a clock that can jump */
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -10,6 +11,12 @@ const ROOT = new URL("../../", import.meta.url), R = Math.PI / 180;
 const dist = (a, b) => Math.hypot((a[0] - b[0]) * 110540, (a[1] - b[1]) * 111320 * Math.cos(a[0] * R));
 let ahead = 0; const now = () => Date.now() + ahead;                    // the clock of the test
 let groups = new Map(), bots = [];
+const book = new Map();                                                 // helper app -> code of the group
+function live(form) {
+  const q = new URLSearchParams(form), id = q.get("id"), code = book.get(id);
+  if (code && q.get("lat")) group({ do: "live", live: id, code, pos: { lat: +q.get("lat"), lon: +q.get("lon"), acc: +q.get("accuracy") || 50, age: 0 } });
+  return { status: 200, body: {} };
+}
 const PARTY = "123456";                                                 // a group that is always there: to try "Join with a code"
 
 function group(q) {
@@ -19,6 +26,7 @@ function group(q) {
   if (!code) return { status: 404, body: { why: "gone" } };
   const r = answer(groups.get(code) || null, q, now(), code);
   if (r.group) groups.set(code, r.group); else groups.delete(code);
+  if (q.live && q.do !== "live" && r.status === 200) book.set(q.live, q.do === "leave" ? null : code);
   return { status: r.status, body: r.reply };
 }
 
@@ -106,7 +114,7 @@ function test(q) {
 }
 
 for await (const line of createInterface({ input: process.stdin })) {
-  let out; try { const { path, body } = JSON.parse(line), q = JSON.parse(body); if (path === "group") pass(); out = path === "group" ? group(q) : test(q); }
+  let out; try { const { path, body } = JSON.parse(line); if (path !== "try") pass(); out = path === "live" ? live(body) : path === "group" ? group(JSON.parse(body)) : test(JSON.parse(body)); }
   catch (e) { out = { status: 400, body: { why: String(e.message) } }; }
   process.stdout.write(JSON.stringify(out) + "\n");
 }

@@ -48,12 +48,12 @@ async function loadLive(key, refresh = false) {
 const FILE = new Set();                          // resorts whose file is loaded; the public page never needs it twice, it changes only when the page is published
 const needFile = (k, refresh) => (SERVER ? refresh || !S.live[k]?.items : !FILE.has(k));
 /* The public page: the file above may be hours old, so ask the resort and weather.gov directly (direct.js) when a part is
-   older than 5 minutes. server.py does this itself. -> true when something is newer now; also kept for use without signal */
+   older than 5 minutes (a resort that is not on the screen: 30). server.py does this itself. -> true when something is newer now; also kept for use without signal */
 const SERVER = location.port === "8765";
 const ASK = {};                                  // questions on their way: never two for the same resort
 async function freshen(key, refresh = false, all = [], quiet = false) {       // all: resorts to ask for in one question; quiet: not on the screen
   const d = S.live[key];
-  if (SERVER || !d || (!refresh && Date.now() - Math.min(new Date(d.fetched), new Date(d.wx_fetched)) < 5 * 60e3)) return false;
+  if (SERVER || !d || (!refresh && Date.now() - Math.min(new Date(d.fetched), new Date(d.wx_fetched)) < (quiet ? 30 : 5) * 60e3)) return false;
   if (!quiet) S.asking++;                        // no "hours old" warning while newer data are on the way
   try { return await (ASK[key] ||= ask(key, d, all).finally(() => { delete ASK[key]; })); } finally { if (!quiet) S.asking--; }
 }

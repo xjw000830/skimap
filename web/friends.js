@@ -1,5 +1,7 @@
 /* A group of friends who see each other on the map. Create or join with a link or a code; everybody sees the same list.
  * Only here a position leaves the phone: every 20 seconds (60 when the server says so), only while this phone is in a group and the page is on the screen.
+ * With a locked phone a web page gets no position. So who wants that also installs the free app Traccar Client: it sends the position to
+ * our server (POST /live). This page sets it up with links (org.traccar.client://...), starts it ("Go live") and stops it ("Leave").
  * The server (rules: groups.js) keeps only the newest position; leaving the group deletes it at once. Loaded before app.js, which
  * has the helpers used here ($, esc, S, M3, toast, ...).
  * For now the button shows on the test page and on this computer (server.py); on the public page only after a visit with "?friends=1". */
@@ -7,10 +9,11 @@
 const Friends = (() => {
   const EVERY = 20e3, TICK = 5e3, LIVE = 2 * 60e3, PALE = 15 * 60e3;               // ask the server; "live"; after that pale, then only a ring
   const COLORS = ["#8b3fd9", "#d9480f", "#0c8599", "#d6249f", "#7a4a21", "#5c7a00", "#a80f2d", "#37414f", "#b07d00", "#6475f0", "#00805a"], YOU = "#1a73e8";
-  /* kept on this phone: key = the secret that tells the server who asks; name; code of the group; left = groups the server still has to hear about */
+  /* kept on this phone: key = the secret that tells the server who asks; name; code of the group; left = groups the server still has to hear about;
+     app = the helper app: key = its secret, m = its distance setting in metres, code = the group that knows it, on = started, ok = a position came through */
   const me = (() => { try { return JSON.parse(localStorage.getItem("skiprep.friends")) || {}; } catch { return {}; } })();
   const save = () => localStorage.setItem("skiprep.friends", JSON.stringify(me));
-  const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0 };
+  const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0, metres: 300, heard: null, tapped: 0 };
 
   /* an invitation: ...#g=427183&by=Ben. The part after # is never sent to a server */
   function readLink() {
@@ -27,20 +30,26 @@ const Friends = (() => {
   const on = me.on || me.code || !/(^|\.)whereweskiing\.com$/.test(location.hostname);
   if (me.on) save();
 
+  const secret = () => [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
   /* ---------- the server ---------- */
   async function ask(what, code, name) {
-    if (!me.key) { me.key = [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join(""); save(); }
+    if (!me.key) { me.key = secret(); save(); }
+    const live = me.app && (what === "leave" || what === "create" || me.app.code !== code) ? me.app.key : undefined;       // once in each group
     const pos = F.pos && what !== "leave" ? { ...F.pos, age: Math.max(0, Date.now() - F.posAt) } : undefined;
     let r; try {
-      r = await fetch("group", { method: "POST", body: JSON.stringify({ do: what, code, key: me.key, name, pos }), signal: AbortSignal.timeout(10e3) });
+      r = await fetch("group", { method: "POST", body: JSON.stringify({ do: what, code, key: me.key, live, name, pos }), signal: AbortSignal.timeout(10e3) });
     } catch { throw new Error("net"); }
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.why || "net");
+    if (live && what !== "leave") { me.app.code = d.code; save(); }
     return d;
   }
   function take(d) {                                                    // the newest list from the server
     const old = F.people, first = !F.at, known = new Set(old.map((p) => p.n)), now = new Set(d.people.map((p) => p.n));
-    F.at = Date.now(); F.lost = false; F.you = d.you; F.next = d.next || EVERY;
+    F.at = Date.now(); F.lost = false; F.you = d.you; F.next = d.next || EVERY; F.metres = d.metres || F.metres;
+    F.heard = d.heard == null ? null : F.at - d.heard;
+    if (F.heard && me.app?.on && !me.app.ok) { me.app.ok = true; save(); toast("Connected: your friends also see you when your phone is locked.", 6000); if (F.form === "app") { F.form = "start"; render(); fit(); } }
     F.people = d.people.map((p) => ({ ...p, at: F.at - p.age, me: p.n === d.you, color: p.n === d.you ? YOU : COLORS[(p.n - 1) % COLORS.length] }))
       .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
     if (first) return;
@@ -65,11 +74,12 @@ const Friends = (() => {
   function enter(d) {                                                   // created or joined
     me.code = d.code; save(); forget(); F.at = 0; F.form = "start"; F.err = ""; take(d); locate(); render(); renderButton(); putUp();
   }
-  function reset() { delete me.code; save(); Object.assign(F, { people: [], at: 0, form: "start", lost: false, sure: false, edit: false, sel: null }); locate(); draw(); render(); }
-  function over() { reset(); toast("The group has ended. Groups end after 24 hours.", 6000); }
+  function reset() { delete me.code; delete me.app?.code; save(); Object.assign(F, { people: [], at: 0, form: "start", lost: false, sure: false, edit: false, sel: null, heard: null }); locate(); draw(); render(); if (opened()) fit(); }
+  function over() { reset(); toast(me.app?.on ? "The group has ended. Please stop Traccar too: tap the button with two people." : "The group has ended. Groups end after 24 hours.", 8000); }
   async function leave() {
     const code = me.code; me.left = [...(me.left || []), code]; reset();      // at once here; the server hears it now, or when there is signal again
-    if (await goodbye(code)) toast("You left. Your friends do not see you any more."); else toast("You left, but there is no signal. Your friends see your last place until this page has signal again.", 8000);
+    const bye = goodbye(code); if (me.app?.on) stopApp();               // first the question to the server, then the other app opens
+    if (await bye) toast("You left. Your friends do not see you any more."); else toast("You left, but there is no signal. Your friends see your last place until this page has signal again.", 8000);
   }
   const WHY = { gone: "There is no group with this code. Groups end after 24 hours.", full: "This group is full (12 people).", name: "Type your name first.",
     net: "No connection. Please try again.", code: "A code has 6 digits.", wait: "Too many wrong codes. Please try again in one hour." };
@@ -121,6 +131,37 @@ const Friends = (() => {
     } else if (!me.code) { if (F.watch != null) navigator.geolocation.clearWatch(F.watch); Object.assign(F, { watch: null, pos: null, blocked: false }); }
   }
 
+  /* ---------- the helper app: position with a locked phone ---------- */
+  const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1, ANDROID = /Android/.test(navigator.userAgent);
+  const STORE = IPHONE ? "https://apps.apple.com/app/id843156974" : "https://play.google.com/store/apps/details?id=org.traccar.client";
+  const openApp = (path) => { location.href = `org.traccar.client://${path}`; };
+  function setUpApp() {                                                 // the settings: see "Position with a locked phone" in README.md
+    me.app.m = F.metres; save(); renderApp();
+    openApp("config?" + new URLSearchParams({ url: `${location.origin}/live`, id: me.app.key, accuracy: "high", distance: F.metres, interval: 300, heartbeat: 0, stop_detection: true, buffer: false }));
+  }
+  function startApp() { me.app.on = true; save(); F.tapped = Date.now(); F.heard = null; renderApp(); openApp("action/start"); }
+  function stopApp() {                                                  // it counts only when the other app really opened: this page went away soon, and came back (a reload does not come back)
+    const t = Date.now(); let went = false;
+    const look = () => {
+      if (document.hidden && (went = Date.now() - t < 30e3)) return;
+      document.removeEventListener("visibilitychange", look);
+      if (went && !document.hidden) { me.app.on = false; save(); render(); renderButton(); if (opened()) fit(); }
+    };
+    document.addEventListener("visibilitychange", look); openApp("action/stop");
+  }
+  const ready = () => me.app?.ok && me.app.m === F.metres;              // set up, and the server has no new distance
+  function renderApp() {                                                // in the group: one line and one button
+    const el = $("#app"); if (!el) return;
+    const on = me.app?.on, min = F.heard && Math.round((Date.now() - F.heard) / 60e3);
+    const say = !on ? "" : F.heard ? `<b>Live, also when locked.</b> Traccar: ${min < 1 ? "now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`}.`
+      : Date.now() - F.tapped < 90e3 ? "Waiting for the first position from Traccar…" : `No position from Traccar yet. Open Traccar: tracking must be on, and the location permission must be “${IPHONE ? "Always" : "Allow all the time"}”.`;
+    const html = F.form === "app" ? `<ol><li><b>1</b><a class="big two" href="${STORE}" target="_blank" rel="noopener">Get the free app Traccar Client</a></li>
+        <li><b>2</b><button class="big${me.app?.m ? " two" : ""}" data-do="setUpApp">Connect it</button><small>Tap Open, then OK in Traccar. Then come back to this page${IPHONE ? " (◀ at the top left)" : ""}.</small></li>
+        <li><b>3</b><button class="big${me.app?.m ? " green" : " two"}" data-do="startApp"${me.app?.m ? "" : " disabled"}>Go live</button><small>Allow your location, and choose “${IPHONE ? "Always" : "Allow all the time"}”. Then come back here.</small></li></ol>${say ? `<p class="muted">${say}</p>` : ""}`
+      : on ? `<p class="muted">${say}</p>${F.heard || Date.now() - F.tapped < 90e3 ? "" : '<button class="big green" data-do="startApp">Go live, also when locked</button>'}` : ready() ? '<button class="big green" data-do="startApp">Go live, also when locked</button>' : `<button class="big two" data-do="app">${me.app?.ok ? "Connect Traccar again" : "Stay visible when your phone is locked"}</button>`;
+    if (el.dataset.is !== html) { el.innerHTML = html; el.dataset.is = html; }       // not again and again under a finger
+  }
+
   /* ---------- words ---------- */
   const letter = (p) => [...p.name][0]?.toUpperCase();
   const age = (p) => Date.now() - p.at, look = (p) => (age(p) < LIVE ? "live" : age(p) < PALE ? "old" : "gone");
@@ -151,7 +192,7 @@ const Friends = (() => {
   const opened = () => $("#panel").classList.contains("fr") && listOpen();
   function putUp() {                                                    // a phone: half way up, or to the top when a form does not fit in the half (small phones)
     if (!sheet()) return;
-    const need = $("#people") ? 0 : [...$("#friends").children].reduce((h, x) => h + x.offsetHeight + 8, 8);
+    const need = F.form === "app" ? 1e4 : $("#people") ? 0 : [...$("#friends").children].reduce((h, x) => h + x.offsetHeight + 8, 8);
     putSheet(need > $("#panel").offsetHeight * .54 - 21 ? "full" : "half");
   }
   const fit = () => { if (!$("#panel").classList.contains("typing")) putUp(); };        // another form: another height
@@ -167,17 +208,21 @@ const Friends = (() => {
     if (F.invite && F.invite.code !== me.code) {
       el.innerHTML = head(F.invite.by ? `${esc(F.invite.by)} invites you` : "Join the ski group") + `${me.code ? "<p>You leave your other group.</p>" : ""}${nameBox()}${error()}
         <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="no">Not now</button>${PRIVATE}`;
+    } else if (me.code && F.form === "app") {
+      el.innerHTML = head("Visible with a locked phone") + `<p>A web page cannot send your position when the phone is locked. The free app Traccar Client can do it. You set it up only once.</p><div id="app"></div>
+        <button class="big two" data-do="back">Back</button><p class="muted">Traccar sends your position only to our server, after every ${F.metres} m. Your friends see the newest one. When you leave the group, it stops.</p>`;
+      renderApp();
     } else if (me.code) {
-      el.innerHTML = head("Your group", `<button class="code" data-do="copy" aria-label="Copy the code ${nice(me.code)}" title="Copy the code">${nice(me.code)}${ICONS.copy}</button>`) + `<div id="people"></div>` +
+      el.innerHTML = head("Your group", `<button class="code" data-do="copy" aria-label="Copy the code ${nice(me.code)}" title="Copy the code">${nice(me.code)}${ICONS.copy}</button>`) + `<div id="people"></div>${IPHONE || ANDROID ? '<div id="app"></div>' : ""}` +
         (F.sure ? `<p class="sure">Leave the group?</p><div class="pair"><button class="big red" data-do="leave">Leave</button><button class="big two" data-do="stay">Stay</button></div>`
           : `<div class="pair"><button class="big" data-do="invite">Invite</button><button class="big red" data-do="sure">Leave</button></div>`);
-      renderPeople();
+      renderPeople(); renderApp();
     } else if (F.form === "code") {
       el.innerHTML = head("Join with a code") + nameBox() + `<label>Code<span class="six"><input name="code" inputmode="numeric" autocomplete="off" enterkeyhint="go" value="${esc(F.typed)}">${"<i></i>".repeat(6)}</span></label>${error()}
         <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="back">Back</button>`;
       boxes();
     } else {
-      el.innerHTML = head("Ski with friends") + `${nameBox()}${error()}
+      el.innerHTML = head("Ski with friends") + `${me.app?.on ? `<p class="warn">Traccar is still sending your position. Nobody sees it, but it uses your battery.</p><button class="big red" data-do="stopApp">Stop Traccar</button>` : ""}${nameBox()}${error()}
         <button class="big" data-do="create"${wait}>Create a group</button><button class="big two" data-do="code">Join with a code</button>${PRIVATE}`;
     }
   }
@@ -195,14 +240,14 @@ const Friends = (() => {
   }
   function renderButton() {
     const b = $("#pals"); b.hidden = !on;
-    b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : ""); b.classList.toggle("on", !!me.code);
+    b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : ""); b.classList.toggle("on", !!me.code); b.classList.toggle("stop", !me.code && !!me.app?.on);       // red: the helper app is still on
     b.setAttribute("aria-label", me.code ? `Your group, ${F.people.length} people` : "Ski with friends");
   }
 
   /* ---------- the map ---------- */
   function draw() {                                                     // after news, and when a map is loaded
     if (!on) return;
-    renderButton(); renderPeople();
+    renderButton(); renderPeople(); renderApp();
     if (S.cur !== "weather" && M3?.itemsOnMap(S.cur)) M3.setFriends(F.people.filter((p) => p.lat != null && !(p.me && ME.watch != null))       // my blue dot is there already
       .map((p) => ({ n: p.n, name: p.me ? "You" : p.name, letter: letter(p), color: p.color, lat: p.lat, lon: p.lon, look: look(p), on: p.n === F.sel })));
     if (F.sel != null) { const p = F.people.find((x) => x.n === F.sel); if (p?.lat != null && $("#info .palinfo")) info(p); else F.sel = null; }
@@ -219,7 +264,8 @@ const Friends = (() => {
   }
 
   const invite = () => share(new URL(`?go=${S.cur}#g=${me.code}&by=${encodeURIComponent(me.name || "")}`, location.href).href);
-  const DO = { close, create: () => go("create"), join: () => go("join"), invite, leave, code: () => { F.form = "code"; F.err = F.typed = ""; keepName(); render(); startTyping($(`#friends [name=${me.name ? "code" : "who"}]`)); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); fit(); },
+  const DO = { close, setUpApp, startApp, stopApp, app: () => { me.app ||= { key: secret() }; save(); F.form = "app"; render(); fit(); sync(); },       // the group must know the app before its first position
+    create: () => go("create"), join: () => go("join"), invite, leave, code: () => { F.form = "code"; F.err = F.typed = ""; keepName(); render(); startTyping($(`#friends [name=${me.name ? "code" : "who"}]`)); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); fit(); },
     no: () => { forget(); if (me.code) render(); else close(); }, sure: () => { F.sure = true; render(); }, stay: () => { F.sure = false; render(); },
     edit: () => { F.edit = true; renderPeople(); const b = $("#people input"); startTyping(b); b.select(); },
     copy: () => navigator.clipboard?.writeText(nice(me.code)).then(() => toast("Code copied"), () => {}) };

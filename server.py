@@ -8,6 +8,7 @@ Routes:
   /api/live/<key>.json    lift/run status + weather.gov forecast (cached 10 min)
   /api/live/<key>.json?refresh=1   skip the cache and fetch now
   /group                  a group of friends (web/friends.js); the rules are groups.js, run by node
+  /live                   positions from the helper app Traccar Client (a locked phone)
   /try                    test page for it: two phones, fake friends (tools/try)
 build_site.py writes the same answers as files, for the public page.
 """
@@ -149,7 +150,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path.strip("/")
-        if path not in ("group", "try"):
+        if path not in ("group", "live", "try"):
             return self._json({"error": "not found"}, 404)
         try:
             r = node(path, self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 5000)).decode())

@@ -130,6 +130,12 @@ computer and on the test page; on the public page only after one visit with `?fr
   each question is switched off in `wrangler.jsonc` (errors are still logged).
 - Free plan of Cloudflare: 100,000 questions and 100,000 saved rows a day, so about 9 groups of 10 people who keep the page open for 6 hours.
 - Full colour = live (less than 2 minutes), pale = up to 15 minutes, dashed ring = older.
+- **Position with a locked phone.** A web page gets no position then. Who wants it also installs the free app Traccar Client (iPhone, Android).
+  The page sets it up with a link, starts it with "Go live" and stops it with "Leave". The app sends `POST /live` with its own secret and the position;
+  `Phone` in `worker.js` is the address book: secret -> code of today's group (deleted when the person leaves, or after 24 hours). Speed, height and battery are dropped.
+  - Settings: one position after 300 m (`metres` in `groups.js`) or 5 minutes, one exact position when the phone comes to rest, then nothing; no old positions later.
+    The app cannot be slowed down by the server, so this distance decides the load. A new value in `groups.js` makes the page ask each phone to connect again.
+  - `node tools/ski_day.mjs` plays ski days on real runs through the real `worker.js` and counts questions and saved rows.
 - `groups.js` has the rules. Check (also of the server): `node tools/check_groups.mjs`.
 - Test without a resort: `http://localhost:8765/try` shows two phones, fake friends on real runs (a group with the code 123 456 is always there), and buttons for no signal,
   blocked location, a locked phone and later times.

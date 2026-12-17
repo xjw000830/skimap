@@ -36,10 +36,17 @@ ask("a", "create", { name: "A" }); ask("a", "leave"); assert.equal(g, null);    
 assert.equal(ask("", "create", { name: "A" }).status, 400);
 for (let i = 0; i < 1e4; i++) assert.equal(cleanCode(newCode())?.length, 6);
 assert.equal(cleanCode(" 427 183"), "427183"); assert.equal(cleanCode("042-917"), "042917"); assert.equal(cleanCode("42718A"), null); assert.equal(cleanCode("42718"), null);
+// the helper app (a locked phone): only the position of its person
+const L = "0a".repeat(18); g = null; ask("a", "create", { name: "A", live: L }); ask("b", "join", { name: "B" });
+r = answer(structuredClone(g), { do: "live", live: L, pos: pos(0, 39.3) }, T + MIN, "427183"); assert.equal(r.status, 200); assert.deepEqual(r.reply, {}); assert.equal(r.group.people[0].pos.lat, 39.3); g = r.group;
+for (const live of ["0b".repeat(18), undefined, "x", key("b")]) assert.equal(answer(structuredClone(g), { do: "live", live, pos: pos() }, T, "427183").status, 404);
+assert.equal(answer(null, { do: "live", live: L, pos: pos() }, T, "427183").status, 404);
+r = ask("b", "sync", {}, T + 11 * MIN); assert.ok(!JSON.stringify(r.reply).includes(L)); assert.equal(r.reply.heard, undefined); assert.equal(ask("a", "sync", {}, T + 11 * MIN).reply.heard, 10 * MIN);
+g.people[0].heard = g.people[0].pos.at = T + 11 * MIN; assert.equal(ask("b", "sync", {}, T + 11 * MIN).reply.next, RULE.slow);       // a friend with a locked phone: no reason to ask often
 console.log("groups: all good");
 
 /* the public server (worker.js) with a storage in memory: the same storage for one code, deleted on time */
-const { default: worker, Group, Door } = await import("../worker.js"), HOME = "https://whereweskiing.com", all = new Map();
+const { default: worker, Group, Door, Phone } = await import("../worker.js"), HOME = "https://whereweskiing.com", all = new Map();
 const realNow = Date.now; let clock = T; Date.now = () => clock;
 class Store {
   data = new Map(); at = null; writes = 0;
@@ -48,8 +55,8 @@ class Store {
   async deleteAll() { this.data.clear(); }
   async getAlarm() { return this.at; }  async setAlarm(t) { this.at = t; }  async deleteAlarm() { this.at = null; }
 }
-const space = (Kind) => ({ idFromName: (n) => n, get: (n) => { if (!all.has(n)) { const storage = new Store(); all.set(n, { storage, it: new Kind({ storage }) }); } return { fetch: (u, o) => all.get(n).it.fetch(new Request(u, o)) }; } }), GROUPS = space(Group), DOORS = space(Door);
-let ip = "1.2.3.4"; const web = async (q, origin = HOME, method = "POST") => { const r = await worker.fetch(new Request(`${HOME}/group`, { method, headers: { Origin: origin, "CF-Connecting-IP": ip }, ...(method === "POST" && { body: typeof q === "string" ? q : JSON.stringify(q) }) }), { GROUPS, DOORS }, {}); return { status: r.status, d: await r.json().catch(() => null) }; };
+const space = (Kind) => ({ idFromName: (n) => n, get: (n) => { if (!all.has(n)) { const storage = new Store(); all.set(n, { storage, it: new Kind({ storage }) }); } return { fetch: (u, o) => all.get(n).it.fetch(new Request(u, o)) }; } }), GROUPS = space(Group), DOORS = space(Door), PHONES = space(Phone), env = { GROUPS, DOORS, PHONES };
+let ip = "1.2.3.4"; const web = async (q, origin = HOME, method = "POST") => { const r = await worker.fetch(new Request(`${HOME}/group`, { method, headers: { Origin: origin, "CF-Connecting-IP": ip }, ...(method === "POST" && { body: typeof q === "string" ? q : JSON.stringify(q) }) }), env, {}); return { status: r.status, d: await r.json().catch(() => null) }; };
 async function later(ms) {                                              // time goes on; alarms ring
   const end = clock + ms;
   for (;;) { const next = [...all.values()].filter((o) => o.storage.at != null && o.storage.at <= end).sort((a, b) => a.storage.at - b.storage.at)[0]; if (!next) break; clock = Math.max(clock, next.storage.at); next.storage.at = null; await next.it.alarm(); }
@@ -77,5 +84,19 @@ assert.equal((await wrong("000099")).d.why, "wait"); assert.equal((await web({ .
 assert.equal((await web({ do: "sync", key: key("b"), code: w.d.code })).status, 200);       // who is in a group stays in it
 ip = "2001:db8:1:2:aaaa::1"; await wrong("000099"); ip = "2001:db8:1:2:bbbb::1"; await wrong("000099"); assert.equal(all.get("2001:db8:1:2").storage.data.get("wrong"), 2);
 ip = "1.2.3.4"; await later(61 * MIN); assert.equal((await web({ ...right, key: key("c") })).status, 200);
+// the helper app at /live
+const send = async (f) => { const r = await worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(f) }), env, {}); return `${r.status} ${await r.text()}`; };
+const at = (lat, more = {}) => ({ id: L, lat, lon: -106.82, timestamp: Math.round(clock / 1e3), accuracy: 6, altitude: 3000, speed: 9, batt: 80, ...more });
+assert.equal(await send(at(39.1)), "200 OK"); assert.equal(all.get(L).storage.data.size, 0);       // no group: nothing is kept
+w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const c1 = w.d.code, saved = () => all.get(c1).storage.data.get("group")?.people[0];
+await send(at(39.2)); assert.equal(saved().pos.lat, 39.2); assert.ok(!/batt|speed|3000/.test(JSON.stringify(all.get(c1).storage.data.get("group"))));
+await later(10 * MIN); await send(at(39.3, { timestamp: Math.round(clock / 1e3) - 100 })); assert.equal(saved().pos.at, clock);       // the clock of the phone is a little wrong
+await later(MIN); await send(at(39.4, { timestamp: Math.round(clock / 1e3) - 3600 })); assert.equal(saved().pos.lat, 39.3);       // an old position does not go back in time
+for (const bad of [{ id: L, notificationToken: "x" }, at("x"), at(""), at(95), at(39.9, { id: "1234" }), at(39.9, { id: "0b".repeat(18) })]) assert.equal(await send(bad), "200 OK"); assert.equal(saved().pos.lat, 39.3);
+assert.equal((await web({ do: "live", live: L, code: c1, pos: pos() })).status, 400);       // only through /live
+w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await web({ do: "leave", key: key("a"), code: c1, live: L }); await send(at(39.5));       // another group; the late goodbye to the old one changes nothing
+assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.5); assert.equal(all.get(c1).storage.data.size, 0);
+await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); assert.equal(all.get(L).storage.data.size, 0); assert.equal(await send(at(39.6)), "200 OK");
+await web({ do: "create", key: key("a"), name: "Ann", live: L }); await later(RULE.group); assert.equal(all.get(L).storage.data.size, 0);       // forgotten: deleted after a day
 Date.now = realNow;
 console.log("server: all good");

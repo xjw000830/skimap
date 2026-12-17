@@ -5,15 +5,19 @@
  *
  * question: { do: "create" | "join" | "sync" | "leave", key, name, pos: { lat, lon, acc, age } }
  *   key   a secret made by the phone; it tells who asks. Nobody else ever gets it: others see only a number.
+ *   live  a second secret, only for the helper app Traccar Client, which sends the position while the phone is locked: { do: "live", live, pos }.
+ *         It can only set the position of its person: no list, no names.
  *   age   how old the position is, in ms. Times of phones are not compared, because their clocks may be wrong.
  * To join = to share. To leave deletes the person and the position at once. Only the newest position is kept, never a track. */
-export const RULE = { people: 12, group: 24 * 3600e3, pos: 2 * 3600e3, name: 20, fast: 20e3, slow: 60e3, many: 2000 };
+export const RULE = { people: 12, group: 24 * 3600e3, pos: 2 * 3600e3, name: 20, fast: 20e3, slow: 60e3, many: 2000, metres: 300 };       // metres: the helper app sends after this distance (tools/ski_day.mjs shows what it costs)
 
 /* 6 digits: easy to type in the cold. Only 1,000,000 codes, so worker.js allows only a few wrong ones */
 export function newCode() {
   return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0");
 }
 export const cleanCode = (t) => { const c = String(t ?? "").replace(/[\s-]/g, ""); return /^[0-9]{6}$/.test(c) ? c : null; };
+
+export const cleanLive = (t) => (/^[0-9a-f]{36}$/.test(t) ? t : null);
 
 const cleanName = (t) => [...String(t ?? "").replace(/[\p{C}\s]+/gu, " ").trim()].slice(0, RULE.name).join("").trim();
 function freeName(people, want, self) {                                // a second Ben becomes "Ben 2"
@@ -35,11 +39,12 @@ export function tidy(group, now) {
 /* when something has to be deleted next */
 export const due = (group) => Math.min(group.made + RULE.group, ...group.people.filter((p) => p.pos).map((p) => p.pos.at + RULE.pos));
 /* When this phone should ask again. Often only when a friend is there too (a position newer than 90 s = the page is open there), or in the first
- * 10 minutes, when friends join. After `many` positions (12 people on a normal day send about 1,300) the group asks slowly until it ends.
+ * 10 minutes, when friends join. A friend with the helper app moves only every minute or two, so that is no reason to ask often.
+ * After `many` positions (12 people on a normal day send about 1,300) the group asks slowly until it ends.
  * The server says it, so it can be changed here at any time, also for pages that are open. */
-const pace = (group, me, now) => ((group.sent || 0) < RULE.many && (now - group.made < 600e3 || group.people.some((p) => p !== me && p.pos && now - p.pos.at < 90e3)) ? RULE.fast : RULE.slow);
+const pace = (group, me, now) => ((group.sent || 0) < RULE.many && (now - group.made < 600e3 || group.people.some((p) => p !== me && p.pos && now - p.pos.at < 90e3 && !(now - p.heard < 600e3))) ? RULE.fast : RULE.slow);
 const view = (group, me, now) => ({
-  next: pace(group, me, now),
+  next: pace(group, me, now), metres: RULE.metres, ...(me.heard && { heard: now - me.heard }),       // heard: the last news from my helper app
   code: group.code, left: group.made + RULE.group - now, you: me.n,
   people: group.people.map((p) => ({ n: p.n, name: p.name, ...(p.pos && { lat: p.pos.lat, lon: p.pos.lon, acc: p.pos.acc, age: now - p.pos.at }) })),
 });
@@ -47,6 +52,13 @@ const view = (group, me, now) => ({
 export function answer(group, q, now, code) {
   group = tidy(group, now);
   const no = (status, why) => ({ group, status, reply: { why } });
+  const take = (p) => { const pos = cleanPos(q.pos, now); if (!pos || now - pos.at >= RULE.pos || p.pos && pos.at < p.pos.at) return; p.pos = pos; group.sent = (group.sent || 0) + 1; };       // a late answer never puts somebody back
+  if (q?.do === "live") {
+    const p = cleanLive(q.live) && group?.people.find((x) => x.live === q.live);
+    if (!p) return no(404, "gone");
+    take(p); p.heard = now;
+    return { group, status: 200, reply: {} };
+  }
   if (typeof q?.key !== "string" || q.key.length < 20 || q.key.length > 64) return no(400, "bad");
   if (q.do === "create") {
     if (group) return no(409, "taken");                                // this code is in use: the server tries another one
@@ -65,7 +77,7 @@ export function answer(group, q, now, code) {
     if (group.people.length >= RULE.people) return no(403, "full");
     group.people.push(me = { n: group.next++, key: q.key, name: freeName(group.people, name), pos: null });
   } else if (cleanName(q.name)) me.name = freeName(group.people, cleanName(q.name), me);
-  const pos = cleanPos(q.pos, now);
-  if (pos && now - pos.at < RULE.pos && (!me.pos || pos.at >= me.pos.at)) { me.pos = pos; group.sent = (group.sent || 0) + 1; }       // a late answer never puts somebody back
+  if (cleanLive(q.live)) me.live = q.live;
+  take(me);
   return { group, status: 200, reply: view(group, me, now) };
 }

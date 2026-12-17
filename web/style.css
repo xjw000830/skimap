@@ -312,7 +312,9 @@ main { flex: 1; min-height: 0; }
 #friends .six input { position: absolute; inset: 0; z-index: 1; height: 100%; margin: 0; opacity: 0; } #friends .six input:focus ~ i.now { border-color: var(--accent); box-shadow: 0 0 0 3px #0b4fa31f; } #friends .six.wrong i { border-color: var(--lift); }
 #friends .code svg { width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } #friends input::placeholder { color: var(--muted); opacity: .6; }
 #friends .big { flex: 1 0 auto; min-height: 46px; max-height: 46px; border: 1px solid transparent; border-radius: 13px; background: var(--accent); color: var(--panel); font-size: 16px; font-weight: 650; } #friends .big:disabled { opacity: .5; }
-#friends .two { background: none; border-color: var(--edge); color: var(--ink); } #friends .red { background: var(--lift); color: #fff; }
+#friends .two { background: none; border-color: var(--edge); color: var(--ink); } #friends .green { background: #16794a; color: #fff; } #pals.stop { background: var(--lift); } #pals.stop svg { stroke: #fff; }
+#app { flex: none; } #app:empty { display: none; } #app .big { width: 100%; box-sizing: border-box; display: grid; place-items: center; text-decoration: none; } #app ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+#app li { display: grid; grid-template-columns: 26px 1fr; gap: 3px 10px; align-items: center; } #app li > b { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); text-align: center; line-height: 26px; } #app small { grid-column: 2; color: var(--muted); font-size: 12.5px; } #friends .red { background: var(--lift); color: #fff; }
 #friends .pair { flex: none; display: flex; gap: 10px; } #friends .pair .big { flex: 1; }
 #people { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; }
 .pal:is(div, form) { display: flex; align-items: center; border-radius: 11px; } div.pal:hover { background: var(--hover); } form.pal { gap: 11px; padding: 6px 8px; } #friends form.pal input { flex: 1; min-width: 0; margin: 0; }
