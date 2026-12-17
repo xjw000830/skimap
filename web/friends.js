@@ -12,14 +12,14 @@ const Friends = (() => {
   const save = () => localStorage.setItem("skiprep.friends", JSON.stringify(me));
   const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false };
 
-  /* an invitation: ...#g=K7M4XP&by=Ben. The part after # is never sent to a server */
+  /* an invitation: ...#g=427183&by=Ben. The part after # is never sent to a server */
   function readLink() {
     const p = new URLSearchParams(location.hash.slice(1)), code = cleanCode(p.get("g"));
     if (code) sessionStorage.setItem("skiprep.invite", JSON.stringify({ code, by: (p.get("by") || "").slice(0, 20) }));       // a new version may load the page again
     F.invite = JSON.parse(sessionStorage.getItem("skiprep.invite") || "null");
     return !!code;
   }
-  const cleanCode = (t) => { const c = String(t ?? "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return c.length === 6 ? c : null; };
+  const cleanCode = (t) => { const c = String(t ?? "").replace(/\D/g, ""); return c.length === 6 ? c : null; };
   const nice = (c) => `${c.slice(0, 3)} ${c.slice(3)}`;
   const forget = () => { F.invite = null; sessionStorage.removeItem("skiprep.invite"); };
   readLink();
@@ -72,7 +72,7 @@ const Friends = (() => {
     if (await goodbye(code)) toast("You left. Your friends do not see you any more."); else toast("You left, but there is no signal. Your friends see your last place until this page has signal again.", 8000);
   }
   const WHY = { gone: "There is no group with this code. Groups end after 24 hours.", full: "This group is full (12 people).", name: "Type your name first.",
-    net: "No connection. Please try again.", code: "A code has 6 letters or numbers." };
+    net: "No connection. Please try again.", code: "A code has 6 digits.", wait: "Too many wrong codes. Please try again in one hour." };
   async function go(what) {                                             // the buttons "Create a group" and "Join"
     const name = $("#friends [name=who]").value.trim(), typed = $("#friends [name=code]"), code = what === "create" ? undefined : F.form === "code" ? cleanCode(typed.value) : F.invite.code;
     const bad = (why) => { F.err = why; render(); const box = $(`#friends [name=${why === "name" ? "who" : "code"}]`); if (why === "name" || why === "code") startTyping(box); };
@@ -131,8 +131,9 @@ const Friends = (() => {
 
   /* ---------- the sheet ---------- */
   const ICONS = {
-    pals: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c.4-4 3-6 6.500-6s6.100 2 6.500 6M16 4.700a3.600 3.600 0 0 1 0 6.600M18 14.500c2 .8 3.200 2.600 3.500 5.500"/></svg>',
-    pen: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.500 4.500a2 2 0 0 1 3 3L8 19z"/></svg>',
+    pals: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c.4-4 3-6 6.5-6s6.1 2 6.5 6M16 4.700a3.6 3.6 0 0 1 0 6.600M18 14.500c2 .8 3.2 2.6 3.5 5.5"/></svg>',
+    copy: '<svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.500V6A2.5 2.5 0 0 0 13 3.500H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.500h2.5"/></svg>',
+    pen: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.500a2 2 0 0 1 3 3L8 19z"/></svg>',
   };
   const opened = () => $("#panel").classList.contains("fr") && listOpen();
   function putUp() {                                                    // a phone: half way up, or to the top when a form does not fit in the half (small phones)
@@ -153,12 +154,12 @@ const Friends = (() => {
       el.innerHTML = head(F.invite.by ? `${esc(F.invite.by)} invites you` : "Join the ski group") + `${me.code ? "<p>You leave your other group.</p>" : ""}${nameBox()}${error()}
         <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="no">Not now</button>${PRIVATE}`;
     } else if (me.code) {
-      el.innerHTML = head("Your group", `<button class="code" data-do="copy" title="Copy the code">${nice(me.code)}</button>`) + `<div id="people"></div>` +
-        (F.sure ? `<p class="sure">Leave the group?</p><div class="pair"><button class="big two" data-do="stay">Stay</button><button class="big red" data-do="leave">Leave</button></div>`
-          : `<div class="pair"><button class="big" data-do="invite">Invite</button><button class="big two" data-do="sure">Leave</button></div>`);
+      el.innerHTML = head("Your group", `<button class="code" data-do="copy" aria-label="Copy the code ${nice(me.code)}" title="Copy the code">${nice(me.code)}${ICONS.copy}</button>`) + `<div id="people"></div>` +
+        (F.sure ? `<p class="sure">Leave the group?</p><div class="pair"><button class="big red" data-do="leave">Leave</button><button class="big two" data-do="stay">Stay</button></div>`
+          : `<div class="pair"><button class="big" data-do="invite">Invite</button><button class="big red" data-do="sure">Leave</button></div>`);
       renderPeople();
     } else if (F.form === "code") {
-      el.innerHTML = head("Join with a code") + nameBox() + `<label>Code<input name="code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7M 4XP" value="${esc(F.typed)}"></label>${error()}
+      el.innerHTML = head("Join with a code") + nameBox() + `<label>Code<input name="code" maxlength="9" inputmode="numeric" autocomplete="off" enterkeyhint="go" placeholder="427 183" value="${esc(F.typed)}"></label>${error()}
         <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="back">Back</button>`;
     } else {
       el.innerHTML = head("Ski with friends") + `${nameBox()}${error()}
@@ -218,7 +219,7 @@ const Friends = (() => {
       if (b.dataset.do) DO[b.dataset.do](); else if (b.dataset.n) pick(+b.dataset.n);
     });
     el.addEventListener("submit", (e) => { e.preventDefault(); rename(); });
-    el.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.target.form && e.target.matches("input")) { e.preventDefault(); el.querySelector(".big").click(); } if (e.key === "Escape" && F.edit) { F.edit = false; e.target.blur(); renderPeople(); } });
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.target.form && e.target.matches("input")) { e.preventDefault(); const code = el.querySelector("[name=code]"); if (code && e.target !== code && !code.value) code.focus(); else el.querySelector(".big").click(); } if (e.key === "Escape" && F.edit) { F.edit = false; e.target.blur(); renderPeople(); } });
     el.addEventListener("focusin", (e) => { if (e.target.matches("input")) startTyping(e.target); }); el.addEventListener("focusout", stopTyping);
     addEventListener("hashchange", () => { if (readLink()) { history.replaceState(null, "", address()); open(); } });
     addEventListener("online", sync); document.addEventListener("visibilitychange", sync);

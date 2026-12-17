@@ -114,10 +114,12 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
 Friends in a group see each other on the map. The button with two people stands under the arrow button. It shows on this
 computer and on the test page; on the public page only after one visit with `?friends=1`, or through an invitation.
 
-- Create a group, or join with the link or the 6-sign code. No account. A name is enough; this phone remembers it. At most 12
+- Create a group, or join with the link or the 6-digit code. No account. A name is enough; this phone remembers it. At most 12
   people; a group ends after 24 hours.
 - In a group = sharing. The page sends the position and asks for the others every 20 s, only while it is on the screen.
   "Leave" deletes the person and the position at once (without signal: as soon as there is signal again).
+- 6 digits = 1,000,000 codes. So that nobody can try them all, one internet connection gets 20 wrong codes an hour (`Door` in `worker.js`); the number
+  of wrong codes is kept for one hour. A person who joins is always in the list, so nobody can watch unseen.
 - The server keeps only the newest position of each person, for at most 2 hours, never a track.
 - `worker.js` answers at `/group`. Each group has its own small store at Cloudflare (a "Durable Object"), made at the first question and
   empty again when the group ends. The test page has its own groups. Code, key and position are never in an address; the log of
@@ -125,7 +127,7 @@ computer and on the test page; on the public page only after one visit with `?fr
 - Free plan of Cloudflare: 100,000 questions and 100,000 saved rows a day, so about 9 groups of 10 people who keep the page open for 6 hours.
 - Full colour = live (less than 2 minutes), pale = up to 15 minutes, dashed ring = older.
 - `groups.js` has the rules. Check (also of the server): `node tools/check_groups.mjs`.
-- Test without a resort: `http://localhost:8765/try` shows two phones, fake friends on real runs, and buttons for no signal,
+- Test without a resort: `http://localhost:8765/try` shows two phones, fake friends on real runs (a group with the code 123 456 is always there), and buttons for no signal,
   blocked location, a locked phone and later times.
 
 ## Data sources

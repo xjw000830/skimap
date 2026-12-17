@@ -89,7 +89,15 @@ async function group(request, env) {
   let q; try { q = JSON.parse((await request.text()).slice(0, 1000)); } catch { /* not ours */ }
   if (!q || typeof q !== "object") return no(400, "bad");
   const ask = (code) => env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q, code }) });
-  if (q.do !== "create") { const code = cleanCode(q.code); return code ? ask(code) : no(404, "gone"); }
+  if (q.do !== "create") {
+    const code = cleanCode(q.code); if (!code) return no(404, "gone");
+    if (q.do !== "join") return ask(code);                             // only a person of the group gets an answer
+    const ip = request.headers.get("CF-Connecting-IP") || "", net = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;      // one home or phone has many IPv6 addresses
+    const door = (what) => env.DOORS.get(env.DOORS.idFromName(net)).fetch(`https://door/${what}`, { method: "POST" });
+    if (!(await door("knock")).ok) return no(429, "wait");
+    const r = await ask(code); if (r.status !== 404) await door("right");
+    return r;
+  }
   for (let i = 0; i < 5; i++) { const r = await ask(newCode()); if (r.status !== 409) return r; }        // 409: this code is in use
   return no(503, "net");
 }
@@ -112,6 +120,21 @@ export class Group {
     await this.keep(group);
     if (group) await this.store.setAlarm(due(group));
   }
+}
+
+/* Nobody may try all codes: one internet connection gets 20 wrong codes in an hour. A right code is not counted, and the number is deleted after the hour. */
+export class Door {
+  constructor(ctx) { this.store = ctx.storage; }
+  async fetch(request) {
+    const right = request.url.endsWith("/right"), n = (await this.store.get("wrong") || 0) + (right ? -1 : 1);
+    if (n > 20) return new Response(null, { status: 429 });
+    if (n <= 0) { await this.store.deleteAlarm(); await this.store.deleteAll(); } else {
+      await this.store.put("wrong", n);
+      if (await this.store.getAlarm() == null) await this.store.setAlarm(Date.now() + 3600e3);
+    }
+    return new Response(null, { status: 204 });
+  }
+  async alarm() { await this.store.deleteAll(); }
 }
 
 export default {

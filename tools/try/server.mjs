@@ -9,11 +9,13 @@ import { answer, newCode, cleanCode } from "../../groups.js";
 const ROOT = new URL("../../", import.meta.url), R = Math.PI / 180;
 const dist = (a, b) => Math.hypot((a[0] - b[0]) * 110540, (a[1] - b[1]) * 111320 * Math.cos(a[0] * R));
 let ahead = 0; const now = () => Date.now() + ahead;                    // the clock of the test
-let groups = new Map();
+let groups = new Map(), bots = [];
+const PARTY = "123456";                                                 // a group that is always there: to try "Join with a code"
 
 function group(q) {
   let code = cleanCode(q.code);
   if (q.do === "create") do code = newCode(); while (groups.has(code));
+  if (code === PARTY && !answer(groups.get(code) || null, { do: "sync", key: "x".repeat(20) }, now(), code).group) party();
   if (!code) return { status: 404, body: { why: "gone" } };
   const r = answer(groups.get(code) || null, q, now(), code);
   if (r.group) groups.set(code, r.group); else groups.delete(code);
@@ -55,7 +57,7 @@ class Skier {
 }
 
 /* ---------- fake friends: they talk to the group as a real phone does ---------- */
-let bots = [], phones = {}, last = now(), speed = 1;
+let phones = {}, last = now(), speed = 1;
 const PHONE = () => ({ skier: new Skier("aspen"), blocked: false, offline: false, locked: false });
 const reset = () => { groups = new Map(); bots = []; ahead = 0; last = now(); speed = 1; phones = { A: PHONE(), B: PHONE() }; };
 reset();
@@ -74,6 +76,12 @@ function join(name, code, resort) {
   const r = group({ do: "join", code, key: b.key, name, pos: b.skier.fix() });
   if (r.status === 200) { b.name = r.body.people.find((p) => p.n === r.body.you).name; bots.push(b); }
   return r.status === 200 ? "" : r.body.why === "full" ? "The group is full (12 people), as it should be." : r.body.why;
+}
+function party() {                                                      // Anna made it; Tom and Zoe are there too
+  bots = bots.filter((b) => b.code !== PARTY);
+  const b = { name: "Anna", code: PARTY, key: key(), skier: new Skier("aspen"), silent: false }; b.skier.move(Math.random() * 900);
+  groups.set(PARTY, answer(null, { do: "create", key: b.key, name: b.name, pos: b.skier.fix() }, now(), PARTY).group); bots.push(b);
+  for (const n of ["Tom", "Zoe"]) join(n, PARTY, "aspen");
 }
 const state = (say = "") => ({ say, speed, ahead: Math.round(ahead / 60e3), phones: Object.fromEntries(Object.entries(phones).map(([k, p]) => [k, { where: p.skier.resort, blocked: p.blocked, offline: p.offline, locked: p.locked }])),
   bots: bots.filter((b) => groups.get(b.code)?.people.some((p) => p.key === b.key)).map((b) => ({ name: b.name, where: b.skier.resort, silent: b.silent })),

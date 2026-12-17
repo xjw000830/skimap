@@ -8,12 +8,12 @@
  *   age   how old the position is, in ms. Times of phones are not compared, because their clocks may be wrong.
  * To join = to share. To leave deletes the person and the position at once. Only the newest position is kept, never a track. */
 export const RULE = { people: 12, group: 24 * 3600e3, pos: 2 * 3600e3, name: 20 };
-const SIGNS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";                        // 32, without 0 O 1 I: 6 of them = 1,073,741,824 codes
 
+/* 6 digits: easy to type in the cold. Only 1,000,000 codes, so worker.js allows only a few wrong ones */
 export function newCode() {
-  return [...crypto.getRandomValues(new Uint8Array(6))].map((b) => SIGNS[b % 32]).join("");
+  return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0");
 }
-export const cleanCode = (t) => { const c = String(t ?? "").toUpperCase().replace(/[\s-]/g, ""); return /^[A-HJ-NP-Z2-9]{6}$/.test(c) ? c : null; };
+export const cleanCode = (t) => { const c = String(t ?? "").replace(/[\s-]/g, ""); return /^[0-9]{6}$/.test(c) ? c : null; };
 
 const cleanName = (t) => [...String(t ?? "").replace(/[\p{C}\s]+/gu, " ").trim()].slice(0, RULE.name).join("").trim();
 function freeName(people, want, self) {                                // a second Ben becomes "Ben 2"
