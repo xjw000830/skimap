@@ -387,25 +387,22 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     }
   }
 
-  /* the way a lift goes (up) and a run goes (down), shown by an arrow beside its name, only on a nearly flat line
-     (mean slope under ARROW_FLAT: traverses, cat tracks, flat lifts); on a steep line the slope itself shows the way.
-     Way: from the heights of the two ends; when they differ by less than ARROW_LEVEL metres, the order in which
+  /* the way a lift goes (up) and a run goes (down), shown by an arrow beside the name of every run and lift (not glade areas).
+     Way: from the heights of the two ends of the piece; when they differ by less than ARROW_LEVEL metres, the order in which
      OpenStreetMap draws the line (lifts bottom to top, runs top to bottom, by its rules) */
-  const ARROW_LEVEL = 5, ARROW_FLAT = 0.15;
+  const ARROW_LEVEL = 5;
   function findWays(f) {
     f.dirs = f.pts.map((p) => {
-      const n = p.length / 3; if (n < 2) return 0;
-      let L = 0; for (let k = 1; k < n; k++) L += Math.hypot(p[k * 3] - p[k * 3 - 3], p[k * 3 + 2] - p[k * 3 - 1]);
+      if (p.length < 6) return 0;
       const dh = (p[p.length - 2] - p[1]) / EXAG, lift = f.kind === "lift";
-      if (L < 25 || Math.abs(dh) / L >= ARROW_FLAT) return 0;
       return Math.abs(dh) >= ARROW_LEVEL && (lift ? dh < 0 : dh > 0) ? -1 : 1;     // -1: the way is against the point order
     });
-    f.flat = !f.area && f.dirs.some((d) => d);
+    f.arrow = !f.area && f.dirs.some((d) => d);
   }
   /* +1 when one goes along the line from world point a to b (label ends: [sx, sy, x, y, z]), -1 the other way,
-     0 no arrow (the label is on a steep part) */
+     0 no arrow */
   function travel(f, a, b) {
-    if (!f.flat) return 0;
+    if (!f.arrow) return 0;
     const mx = (a[2] + b[2]) / 2, mz = (a[4] + b[4]) / 2; let best = null;
     f.pts.forEach((p, part) => { for (let k = 0; k < p.length; k += 3) { const d = Math.hypot(p[k] - mx, p[k + 2] - mz); if (!best || d < best.d) best = { d, part, k: k / 3 }; } });
     const dir = f.dirs[best.part]; if (!dir) return 0;
@@ -891,7 +888,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
 
   /* what a run's label shows: difficulty sign + name */
   function runLook(f) {
-    const sg = signShapes(f), nw = textW(f.label_name, FS, f.open ? 700 : 500), lead = sg ? sg.w + FS * 0.45 : 0, aw = f.flat ? 14 : 0;
+    const sg = signShapes(f), nw = textW(f.label_name, FS, f.open ? 700 : 500), lead = sg ? sg.w + FS * 0.45 : 0, aw = f.arrow ? 14 : 0;
     return { sg, aw, w: nw + lead + aw, name: lead + nw / 2,      // total width (aw: room for the arrow); middle of the name from the sign's left end
       sig: [f.label_name, f.open, f.park, f.difficulty, f.sym, f.ex].join("|"),
       text: { class: "lbl" + (f.open ? "" : " closed"), fill: !f.open ? "#a0a9b4" : f.park ? "#d9480f" : TEXT[f.difficulty] || "#333", "font-weight": f.open ? 700 : 500 } };
@@ -953,7 +950,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     } });
   }
   function placeLift({ f, key, old }) {                 // red block (grey when closed), centred on the drawn lift line
-    const aw = f.flat ? 12 : 0, way = f.ways[0], T = way.len, bw = textW(f.label_name, FL, 800) + 9 + aw, bh = FL * 1.6, z = size(), w = bw * z, h = bh * z;
+    const aw = f.arrow ? 12 : 0, way = f.ways[0], T = way.len, bw = textW(f.label_name, FL, 800) + 9 + aw, bh = FL * 1.6, z = size(), w = bw * z, h = bh * z;
     if (w > T * (V.mpp > 3 && !isSel(f) ? (old ? 0.85 : 0.7) : 1.1)) return;   // zoomed out, part of the lift line must stay visible
     const fit = (d) => Math.max(w / 2, Math.min(T - w / 2, d)), now = oldSpot(way, old);
     const tries = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((t) => fit(t * T));
@@ -1471,5 +1468,6 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   function setItems(items) { S.items = items || []; applyItems(); moved(); }
   const itemsOnMap = (k) => (k === key ? new Set(shown.flatMap((f) => f.itemIdx)) : null);   // status items with a drawn line (null: map of k not loaded yet)
   const isZone = (it) => (it.osm || []).some((o) => F[o]?.area);       // drawn as a glade area
-  return { load, setItems, selectItems, itemsOnMap, isZone, track, where, hereHidden, setHere, goHere, setFriends, goTo, _debug: { V, S, E, shown: () => shown, labels, leaving, layout, moved, toScreen } };
+  const liftOf = (it) => { const f = (it.osm || []).map((o) => F[o]).find((f) => f?.kind === "lift"); return f && { type: f.lift_type, seats: f.seats, fast: f.fast }; };       // from OpenStreetMap
+  return { load, setItems, selectItems, itemsOnMap, isZone, liftOf, track, where, hereHidden, setHere, goHere, setFriends, goTo, _debug: { V, S, E, shown: () => shown, labels, leaving, layout, moved, toScreen } };
 }

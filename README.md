@@ -114,10 +114,12 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
   For some minutes after a publish, Cloudflare may still send some old files. `sw.js` checks the fingerprint of each file and saves a
   new version only when it is complete; until then the phone keeps the old version and tries again at the next visit.
 
-## Ski with friends (test)
+## Ski with friends (hidden)
 
-Friends in a group see each other on the map. The button with two people stands under the arrow button. It shows on this
-computer and on the test page; on the public page only after one visit with `?friends=1`, or through an invitation.
+Friends in a group see each other on the map. The button with two people stands under the arrow button. On the public page it is
+hidden: it shows after a double tap on the logo of the info page (tap the logo in the top bar, then tap its copy twice), after
+an invitation link, or after one visit with `?friends=1`. A second double tap hides it again (not while in a group). Always on
+on this computer and on the test page.
 
 - Create a group, or join with the link or the 6-digit code. No account. A name is enough; this phone remembers it. At most 12
   people; every group ends at 5 PM in Colorado (made from 4 PM on: at 10 PM, for night skiing; from 9 PM on: the next day at 5 PM; `endOf` in `groups.js`).
@@ -217,7 +219,10 @@ An original map drawn from data instead of the resort's painting, so every run i
 terrain from elevation tiles, runs and lifts from OpenStreetMap, status live from the resort. The page draws it in
 WebGL (three.js): flat snow shading with the sun at the viewer's front-left, faint contour lines, ridge lines, forests
 (thinner in glades; trees appear when zoomed in), run lines with a white edge, names with the resort's difficulty sign
-placed in the straightest free stretch of each line, and red blocks for lifts. Only runs and lifts on the resort's own
+placed in the straightest free stretch of each line, and red blocks for lifts. An arrow beside each name shows the way:
+lifts go up, runs go down (from the heights of the two ends; on flat lines, the direction in which OpenStreetMap draws them).
+The lift card has a small sign for the kind of lift, as on a resort's trail map, and words ("High-speed quad chair"); from
+the resort's own word, else from OpenStreetMap (type and seats). Only runs and lifts on the resort's own
 list are drawn.
 
 Add a resort:

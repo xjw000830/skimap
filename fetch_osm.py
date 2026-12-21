@@ -4,7 +4,7 @@ Run shapes rarely change, so run this once per season:
     python3 fetch_osm.py
 Output: data/osm_<resort>.json (lists of {name, kind, difficulty, coords}).
 """
-import json, sys, time, urllib.parse, urllib.request
+import re, json, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
 from resorts import RESORTS
@@ -64,6 +64,9 @@ out geom tags;"""
             "name": name,
             "kind": kind,
             "lift_type": t.get("aerialway") if kind == "lift" else None,
+            # seats on a chair or in a cabin ("6/8": the first), and detachable (= high-speed; seldom tagged). The page shows them in the lift card
+            **({"seats": int(re.match(r"\d+", t["aerialway:occupancy"]).group()) if re.match(r"\d+", t.get("aerialway:occupancy", "")) else None,
+                "fast": {"yes": True, "no": False}.get(t.get("aerialway:detachable"))} if kind == "lift" else {}),
             "difficulty": t.get("piste:difficulty"),
             "area": t.get("area") == "yes" or (el["type"] == "way" and lines[0][0] == lines[0][-1] and len(lines[0]) > 3 and kind == "run"),
             "lines": lines,

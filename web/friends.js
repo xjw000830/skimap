@@ -5,7 +5,8 @@
  * or the server does it, when it can: see worker.js). Between two positions the dots move on along the run or lift (track.js).
  * The server (rules: groups.js) keeps only the newest position; leaving the group deletes it at once. Loaded before app.js, which
  * has the helpers used here ($, esc, S, M3, toast, ...).
- * For now the button shows on the test page and on this computer (server.py); on the public page only after a visit with "?friends=1". */
+ * Hidden on the public page: the button shows after a double tap on the logo of the info page (about.js -> Friends.toggle), after an
+ * invitation link, or after a visit with "?friends=1"; always on the test page and on this computer (server.py). */
 "use strict";
 const Friends = (() => {
   const EVERY = 20e3, TICK = 5e3, LIVE = 2 * 60e3, PALE = 15 * 60e3;               // ask the server; "live"; after that pale, then only a ring
@@ -28,7 +29,8 @@ const Friends = (() => {
   const forget = () => { F.invite = null; sessionStorage.removeItem("skiprep.invite"); };
   readLink();
   if (F.invite || new URLSearchParams(location.search).has("friends")) me.on = true;
-  const on = me.on || me.code || !/(^|\.)whereweskiing\.com$/.test(location.hostname);
+  const local = !/(^|\.)whereweskiing\.com$/.test(location.hostname);
+  let on = me.on || me.code || local, wired = false;
   if (me.on) save();
 
   const secret = () => [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -292,8 +294,15 @@ const Friends = (() => {
     copy: () => navigator.clipboard?.writeText(nice(me.code)).then(() => toast("Code copied"), () => {}) };
   const keepName = () => { const v = $("#friends [name=who]")?.value.trim(); if (v) { me.name = v; save(); } };
 
-  function start() {                                                    // from app.js, before the first view
-    renderButton(); if (!on) return;
+  function start() { renderButton(); if (on) wire(); }                 // from app.js, before the first view
+  /* the secret switch: a double tap on the logo of the info page. On: the button appears. Off again only when not in a group */
+  function toggle() {
+    if (me.code) return toast("You are in a group. Leave it first, then the button can go away.", 5000);
+    if (!on || !me.on && local) { me.on = true; save(); on = true; wire(); draw(); return toast("Ski with friends is on: tap the button with two people on the map.", 6000); }
+    delete me.on; save(); on = local; if (opened()) close(); renderButton(); toast(local ? "Ski with friends stays on here (test page)." : "Ski with friends is off.");
+  }
+  function wire() {
+    if (wired) return; wired = true;
     $("#pals").onclick = () => (opened() ? close() : open());
     const el = $("#friends");
     el.addEventListener("click", (e) => {
@@ -314,5 +323,5 @@ const Friends = (() => {
     if (F.invite && F.invite.code === me.code) { forget(); open(); } else if (F.invite) open(); else if (!me.code) appOff();               // the helper app was forgotten?
     locate(); sync();
   }
-  return { start, draw, pick, invited: () => !!F.invite };
+  return { start, draw, pick, toggle, invited: () => !!F.invite };
 })();

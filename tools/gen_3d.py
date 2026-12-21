@@ -7,7 +7,7 @@ data/base_<resort>.json (tools/fetch_base.py). It first applies the hand edits (
 
 The file is one gzip stream; everything is in metres, x = east, y = north, from the centre of the resort's bbox:
     4 bytes    length of the JSON text (little endian)
-    JSON       frame and grid sizes; "lines": {index in geo_<resort>.json: {name, kind, difficulty, area, show, lines}};
+    JSON       frame and grid sizes; "lines": {index in geo_<resort>.json: {name, kind, difficulty, area, show, lift_type, seats, fast, lines}};
                "base": see tools/gen_base.py. A line is [x, y, dx, dy, dx, dy, ...] in 0.1 m. Its height is not
                stored: it lies on the ground.
     nx x ny x 2 bytes   terrain heights in HQ m above hmin, row 0 = north edge. Each one is stored as the difference
@@ -203,6 +203,8 @@ def main(key):
         if xy:
             info = {"name": f["name"], "kind": f["kind"], "difficulty": f.get("difficulty"), "area": bool(f.get("area"))}
             if f.get("show"): info["show"] = True        # drawn though not on the status list (data/edits.json "show")
+            if f["kind"] == "lift":                       # for the sign in the lift card: chair_lift, gondola, t-bar, ...; seats; high-speed
+                info.update({k: f[k] for k in ("lift_type", "seats", "fast") if f.get(k) is not None})
             feats[idx] = (info, xy)
     base = gen_base.shapes(key, g, [p for _, xy in feats.values() for p in xy])
     cover, share = cover_map(key, g, feats.values(), base)
