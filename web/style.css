@@ -122,8 +122,10 @@ button { font: inherit; cursor: pointer; }
 #about dl { margin: 0; } #about dl > div { padding: 10px 0; border-top: 1px solid var(--line); } #about dl > div:first-child { border: 0; } #about dt { font-size: 13px; line-height: 1.35; color: var(--muted); } #about dd { margin: 1px 0 0; font-weight: 600; } #about dd small { display: block; font-size: 13px; line-height: 1.4; font-weight: 400; color: var(--muted); }
 /* a phone held sideways: the card may use nearly the whole height and shows the upper part of the slope */
 @media (max-height: 500px) and (min-width: 560px) { #about { width: 440px; max-height: calc(100dvh - 20px - env(safe-area-inset-bottom)); } #about header { grid-template: "mark tabs x" auto / auto 1fr auto; column-gap: 12px; padding-top: 6px; } #about .mark { font-size: 28px; } #about .sky { padding-top: 4px; } }
-#toast { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 900; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center; text-wrap: balance; padding: 10px 18px; border-radius: 20px;
+#toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 10px); transform: translateX(-50%); z-index: 980; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center; text-wrap: balance; padding: 10px 18px; border-radius: 20px;
   background: var(--ink); color: var(--panel); font-weight: 600; box-shadow: 0 4px 18px #0005; user-select: all; }
+#toast.ok { display: flex; align-items: center; gap: 8px; padding: 8px 16px 8px 9px; background: #15803d; color: #fff; pointer-events: none; user-select: none; text-align: left; }
+#toast[hidden] { display: none; } #toast.ok svg { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; fill: none; stroke: #15803d; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .mapwrap .rf { position: absolute; top: 12px; left: 12px; z-index: 600; background: var(--glass); box-shadow: 0 1px 6px #0002; }
 .rf.spin { pointer-events: none; } .rf.spin svg { animation: turn 1s linear infinite; } @keyframes turn { to { transform: rotate(360deg); } }
 #errors:empty { display: none; }
@@ -336,9 +338,14 @@ main { flex: 1; min-height: 0; }
 #friends .six input { position: absolute; inset: 0; z-index: 1; height: 100%; margin: 0; opacity: 0; } #friends .six input:focus ~ i.now { border-color: var(--accent); box-shadow: 0 0 0 3px #0b4fa31f; } #friends .six.wrong i { border-color: var(--lift); }
 #friends .code svg { width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } #friends input::placeholder { color: var(--muted); opacity: .6; }
 #friends .big { flex: 1 0 auto; min-height: 46px; max-height: 46px; border: 1px solid transparent; border-radius: 13px; background: var(--accent); color: var(--panel); font-size: 16px; font-weight: 650; } #friends .big:disabled { opacity: .5; }
-#friends .two { background: none; border-color: var(--edge); color: var(--ink); } #friends .green { background: #16794a; color: #fff; } #pals.stop { background: var(--lift); } #pals.stop svg { stroke: #fff; }
+#friends .two { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); border-color: transparent; color: var(--accent); }       /* filled, so it looks like a button */ #friends .green { background: #16794a; color: #fff; } #pals.stop { background: var(--lift); } #pals.stop svg { stroke: #fff; }
 #app { flex: none; } #app:empty { display: none; } #app .big { width: 100%; box-sizing: border-box; display: grid; place-items: center; text-decoration: none; } #app ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
-#app li { display: grid; grid-template-columns: 26px 1fr; gap: 3px 10px; align-items: center; } #app li > b { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); text-align: center; line-height: 26px; } #app small { grid-column: 2; color: var(--muted); font-size: 12.5px; } #friends .red { background: var(--lift); color: #fff; }
+#app li { display: grid; grid-template-columns: 26px 1fr; gap: 3px 10px; align-items: center; } #app li > b { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); text-align: center; line-height: 26px; } #app small { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+#app li > b.done { background: #16a34a; } #friends svg[viewBox="0 0 16 16"] { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+#app li > b.done svg { margin-top: 5px; } #friends .okay { display: flex; align-items: center; gap: 7px; color: #15803d; font-weight: 650; font-size: 14px; }
+#friends .okay svg { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #16a34a; padding: 2px; box-sizing: border-box; }
+@media (prefers-color-scheme: dark) { #friends .okay { color: #4ade80; } }
+#friends .appbox { display: flex; gap: 12px; align-items: center; } #friends .appbox img { flex: none; border-radius: 10px; } #friends .appbox p { font-size: 14px; } #friends .red { background: var(--lift); color: #fff; }
 #friends .pair { flex: none; display: flex; gap: 10px; } #friends .pair .big { flex: 1; }
 #people { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; }
 .pal:is(div, form) { display: flex; align-items: center; border-radius: 11px; } div.pal:hover { background: var(--hover); } form.pal { gap: 11px; padding: 6px 8px; } #friends form.pal input { flex: 1; min-width: 0; margin: 0; }

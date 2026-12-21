@@ -681,7 +681,7 @@ async function share(url = new URL(address(), location.href).href) {
     const t = Object.assign(document.createElement("textarea"), { value: url, readOnly: true });
     document.body.append(t); t.select(); ok = document.execCommand("copy"); t.remove();
   }
-  toast(ok ? "Link copied. Paste it in a chat." : url);
+  ok ? toast("Link copied. Paste it in a chat.", 2500, true) : toast(url);
 }
 
 /* Add to Home Screen. Android: the browser opens its own question. iPhone: a page may not open Apple's menu, so a small
@@ -750,8 +750,9 @@ function tapCard(e) {
   e.stopPropagation(); openMenu($("#menu").hidden);        // else the same tap would close the menu again
 }
 let toastT = 0;
-function toast(text, ms = 3500) {
-  const el = $("#toast"); el.textContent = text; el.hidden = false;
+function toast(text, ms = 3500, ok = false) {               // ok: a green check. At the top over the logo bar, so it never covers a button (taps go through it)
+  const el = $("#toast"); el.textContent = text; el.hidden = false; el.classList.toggle("ok", ok);
+  if (ok) el.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.4l2.9 2.9 6-6.3"/></svg>');
   clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ms);
 }
 let opened = false;

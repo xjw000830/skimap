@@ -52,7 +52,7 @@ const Friends = (() => {
     const old = F.people, first = !F.at, known = new Set(old.map((p) => p.n)), now = new Set(d.people.map((p) => p.n));
     F.at = Date.now(); F.lost = false; F.you = d.you; F.next = d.next || EVERY; me.ends = F.at + d.left; save(); F.metres = d.metres || F.metres; F.minute = d.minute || F.minute;
     F.heard = d.heard == null ? null : F.at - d.heard;
-    if (F.heard && me.app?.on && !me.app.ok) { me.app.ok = true; save(); toast("Connected: your friends also see you when your phone is locked.", 6000); if (F.form === "app") { F.form = "start"; render(); fit(); } }
+    if (F.heard && me.app?.on && !me.app.ok) { me.app.ok = true; save(); toast("Traccar is connected. Friends see you with a locked phone.", 4000, true); if (F.form === "app") { F.form = "start"; render(); fit(); } }
     F.people = d.people.map((p) => ({ ...p, at: F.at - p.age, gone: p.left != null ? F.at - p.left : null, me: p.n === d.you, color: p.n === d.you ? YOU : COLORS[(p.n - 1) % COLORS.length] }))
       .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
     const home = F.people.find((p) => p.me)?.gone != null; if (home && !F.home) appOff(); F.home = home;
@@ -92,7 +92,7 @@ const Friends = (() => {
     const code = me.code; me.left = [...(me.left || []), code]; reset();      // at once here; the server hears it now, or when there is signal again
     const bye = goodbye(code); if (me.app?.on && !me.app.remote) stopApp();       // first the question to the server, then the other app opens
     const ok = await bye; if (me.app?.on && me.app.remote) open();       // the server could not stop it: the red button
-    if (ok) toast("You left. Your friends do not see you any more."); else toast("You left, but there is no signal. Your friends see your last place until this page has signal again.", 8000);
+    if (ok) toast("You left. Your friends do not see you any more.", 3000, true); else toast("You left, but there is no signal. Your friends see your last place until this page has signal again.", 8000);
   }
   const WHY = { gone: "No group has this code. Is it right? Groups end at 5 PM.", full: "This group is full (12 people).", name: "Type your name first.",
     net: "No connection. Please try again.", code: "A code has 6 digits.", wait: "Too many wrong codes. Please try again in one hour." };
@@ -165,22 +165,23 @@ const Friends = (() => {
     };
     document.addEventListener("visibilitychange", look); openApp("action/stop");
   }
+  const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.4l2.9 2.9 6-6.3"/></svg>';
   const STILL = '<p class="warn">Traccar is still sending your position. Nobody sees it, but it uses your battery and our server.</p>';
   const ready = () => me.app?.ok && me.app.m === setup();               // set up, and the server has no new rule
   function renderApp() {                                                // in the group: one line and one button
     const el = $("#app"); if (!el) return;
     const on = me.app?.on && !F.home, min = F.heard && Math.round((Date.now() - F.heard) / 60e3);
-    const say = !on ? "" : F.heard ? `<b>Live, also when locked.</b> Traccar: ${min < 1 ? "now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`}.`
-      : Date.now() - F.tapped < 90e3 ? "Waiting for the first position from Traccar…" : `No position from Traccar yet. Open Traccar and check that tracking is on, and that its location access is “${IPHONE ? "Always" : "Allow all the time"}”.`;
-    const back = IPHONE ? "Come back with “◀ Safari” at the top left." : "Come back with the Back button.";
-    const allow = IPHONE ? "Allow your location (“While Using the App”), and Motion &amp; Fitness. Then in Settings › Apps › Traccar › Location, choose <b>Always</b> and keep Precise Location on."
-      : "Allow your location, then choose <b>Allow all the time</b>. In the app's battery setting, choose Unrestricted.";
-    const html = F.form === "app" ? `<p class="muted">Traccar sends your position every 100 m${IPHONE ? " or every minute" : ""} while you move, also with the phone locked. When you stand still it pauses to save battery.</p>
-      <ol><li><b>1</b><a class="big two" href="${STORE}" target="_blank" rel="noopener">Get the free app Traccar Client</a><small>Install it, then come back here.</small></li>
-        <li><b>2</b><button class="big${me.app?.m ? " two" : ""}" data-do="setUpApp">Connect it</button><small>Traccar opens and asks to change its settings: tap OK. ${back}</small></li>
-        <li><b>3</b><button class="big${me.app?.m ? " green" : " two"}" data-do="startApp"${me.app?.m ? "" : " disabled"}>Go live</button><small>${allow} ${back}</small></li></ol>${say ? `<p class="muted">${say}</p>` : ""}`
+    const say = !on ? "" : F.heard ? `<p class="okay">${CHECK}Live with Traccar · ${min < 1 ? "now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`}</p>`
+      : Date.now() - F.tapped < 90e3 ? '<p class="muted">Waiting for the first position from Traccar…</p>'
+      : `<p class="warn">No position from Traccar yet. Open Traccar: tracking on, location “${IPHONE ? "Always" : "Allow all the time"}”.</p>`;
+    const back = IPHONE ? "Then tap “◀ Safari” at the top left." : "Then go back.";
+    const allow = IPHONE ? "Location: <b>Always</b> and Precise (Settings › Apps › Traccar). Allow Motion." : "Location: <b>Allow all the time</b>. Battery: Unrestricted.";
+    const step = (n, done) => `<b${done ? ' class="done"' : ""}>${done ? CHECK : n}</b>`;       // a done step shows a green check
+    const html = F.form === "app" ? `<ol><li>${step(1, me.app?.m)}<a class="big two" href="${STORE}" target="_blank" rel="noopener">Get Traccar Client</a></li>
+        <li>${step(2, me.app?.m)}<button class="big${me.app?.m ? " two" : ""}" data-do="setUpApp">Connect</button><small>In Traccar, tap OK. ${back}</small></li>
+        <li>${step(3, on && F.heard)}<button class="big${me.app?.m ? " green" : " two"}" data-do="startApp"${me.app?.m ? "" : " disabled"}>Go live</button><small>${allow}</small></li></ol>${say}`
       : me.app?.on && F.home ? `${STILL}<button class="big red" data-do="stopApp">Stop Traccar</button>`
-      : on ? `<p class="muted">${say}</p>${F.heard || Date.now() - F.tapped < 90e3 ? "" : '<button class="big green" data-do="startApp">Go live, also when locked</button>'}` : ready() ? '<button class="big green" data-do="startApp">Go live, also when locked</button>' : `<button class="big two" data-do="app">${me.app?.ok ? "Connect Traccar again" : "Stay visible when your phone is locked"}</button>`;
+      : on ? `${say}${F.heard || Date.now() - F.tapped < 90e3 ? "" : '<button class="big green" data-do="startApp">Go live, also when locked</button>'}` : ready() ? '<button class="big green" data-do="startApp">Go live, also when locked</button>' : `<button class="big two" data-do="app">${me.app?.ok ? "Connect Traccar again" : "Stay visible when your phone is locked"}</button>`;
     if (el.dataset.is !== html) { el.innerHTML = html; el.dataset.is = html; }       // not again and again under a finger
   }
 
@@ -240,8 +241,8 @@ const Friends = (() => {
       el.innerHTML = head(F.invite.by ? `${esc(F.invite.by)} invites you` : "Join the ski group") + `${me.code ? "<p>You leave your other group.</p>" : ""}${nameBox()}${error()}
         <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="no">Not now</button>${PRIVATE()}`;
     } else if (me.code && F.form === "app") {
-      el.innerHTML = head("Visible with a locked phone") + `<p>A web page cannot send your position when the phone is locked. The free app Traccar Client can do it. You set it up only once.</p><div id="app"></div>
-        <button class="big two" data-do="back">Back</button><p class="muted">Traccar sends your position only to our server, after every ${F.metres} m. Your friends see the newest one. ${me.app?.remote ? "It stops by itself when you leave the group, when you drive home, and when the group ends." : "When you leave the group, it stops. When the group ends (5 PM), stop Traccar with the red button on this page."}</p>`;
+      el.innerHTML = head("Share with a locked phone") + `<div class="appbox"><img src="traccar.png" alt="" width="44" height="44"><p><b>Traccar Client</b> is a free app. It shares your place when the phone is locked: every ${F.metres} m${IPHONE ? " or 1 min" : ""}. It pauses when you stand still.</p></div><div id="app"></div>
+        <button class="big two" data-do="back">Back</button><p class="muted">Only our server gets your position. ${me.app?.remote ? "Traccar stops by itself when you leave or the group ends." : "It stops when you leave. At 5 PM, stop it with the red button here."}</p>`;
       renderApp();
     } else if (me.code) {
       el.innerHTML = head("Your group", `<button class="code" data-do="copy" aria-label="Copy the code ${nice(me.code)}" title="Copy the code">${nice(me.code)}${ICONS.copy}</button>`) + `<div id="people"></div>${IPHONE || ANDROID ? '<div id="app"></div>' : ""}` +
@@ -300,14 +301,14 @@ const Friends = (() => {
     create: () => go("create"), join: () => go("join"), invite, leave, code: () => { F.form = "code"; F.err = F.typed = ""; keepName(); render(); startTyping($(`#friends [name=${me.name ? "code" : "who"}]`)); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); fit(); },
     no: () => { forget(); if (me.code) render(); else close(); }, sure: () => { F.sure = true; render(); }, stay: () => { F.sure = false; render(); },
     edit: () => { F.edit = true; renderPeople(); const b = $("#people input"); startTyping(b); b.select(); },
-    copy: () => navigator.clipboard?.writeText(nice(me.code)).then(() => toast("Code copied"), () => {}) };
+    copy: () => navigator.clipboard?.writeText(nice(me.code)).then(() => toast("Code copied", 2000, true), () => {}) };
   const keepName = () => { const v = $("#friends [name=who]")?.value.trim(); if (v) { me.name = v; save(); } };
 
   function start() { renderButton(); if (on) wire(); }                 // from app.js, before the first view
   /* the secret switch: a double tap on the logo of the info page. On: the button appears. Off again only when not in a group */
   function toggle() {
     if (me.code) return toast("You are in a group. Leave it first, then the button can go away.", 5000);
-    if (!on || !me.on && local) { me.on = true; save(); on = true; wire(); draw(); return toast("Ski with friends is on: tap the button with two people on the map.", 6000); }
+    if (!on || !me.on && local) { me.on = true; save(); on = true; wire(); draw(); return toast("Ski with friends is on: tap the button with two people.", 4000, true); }
     delete me.on; save(); on = local; if (opened()) close(); renderButton(); toast(local ? "Ski with friends stays on here (test page)." : "Ski with friends is off.");
   }
   function wire() {
