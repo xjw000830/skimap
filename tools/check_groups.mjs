@@ -26,7 +26,7 @@ assert.equal(ask("x", "sync", { pos: pos() }).status, 404);             // not i
 assert.equal(ask("a", "sync", { pos: pos(0, 39.2) }, T + MIN).reply.people[0].lat, 39.2);
 assert.equal(ask("a", "sync", { pos: pos(5 * MIN, 39.1) }, T + 2 * MIN).reply.people[0].lat, 39.2);       // older than the saved one
 assert.equal(ask("b", "sync", {}, T + 12 * MIN).reply.people[0].age, 11 * MIN);
-assert.equal(ask("b", "sync", { pos: pos() }, T + 12 * MIN).reply.next, RULE.fast); assert.equal(ask("a", "sync", {}, T + 12 * MIN).reply.next, RULE.near);       // B looks and nobody moves: 20 s. A looks while B looks: 5 s
+assert.equal(ask("b", "sync", { pos: pos() }, T + 12 * MIN).reply.next, RULE.every); assert.equal(RULE.every, 10e3);       // the page asks every 10 s
 g.sent = RULE.many; assert.equal(ask("a", "sync", {}, T + 12 * MIN).reply.next, RULE.slow); g.sent = 0;       // a very busy group
 g.people[1].pos = null;
 for (const p of [{ lat: "x" }, { lat: 91, lon: 0, acc: 1, age: 0 }, { lat: 1, lon: 1, acc: NaN, age: 0 }, "here"]) assert.equal(ask("b", "sync", { pos: p }, T).reply.people[1].lat, undefined);
@@ -47,33 +47,27 @@ r = answer(structuredClone(g), { do: "live", live: L, pos: pos(0, 39.3) }, T + M
 for (const live of ["0b".repeat(18), undefined, "x", key("b")]) assert.equal(answer(structuredClone(g), { do: "live", live, pos: pos() }, T, "427183").status, 404);
 assert.equal(answer(null, { do: "live", live: L, pos: pos() }, T, "427183").status, 404);
 r = ask("b", "sync", {}, T + 11 * MIN); assert.ok(!JSON.stringify(r.reply).includes(L)); assert.equal(r.reply.heard, undefined); assert.equal(ask("a", "sync", {}, T + 11 * MIN).reply.heard, 10 * MIN);
-g.people[0].heard = g.people[0].pos.at = T + 11 * MIN; assert.equal(ask("b", "sync", {}, T + 11 * MIN).reply.next, RULE.near);       // a friend who moves with a locked phone: every 5 s
-// silent: at rest, or no signal?
+// a silent app: the others see only how old its position is (the page turns it grey after 3 min)
 g = null; ask("a", "create", { name: "A", live: L }); ask("b", "join", { name: "B" });
-const app = (t, lat, slow) => { g = answer(structuredClone(g), { do: "live", live: L, pos: pos(0, lat), slow }, t, "427183").group; }, sees = (t) => ask("b", "sync", {}, t).reply.people[0];
-app(T, 39.12, false); app(T + MIN, 39.123, false); let s = sees(T + 5 * MIN); assert.ok(!("rest" in s) && !s.lost); assert.equal(sees(T + 8 * MIN).lost, true);       // it moved, then nothing: no signal
-app(T + 9 * MIN, 39.13, false); app(T + 10 * MIN, 39.1305, true); s = sees(T + 40 * MIN); assert.equal(s.rest, 30 * MIN); assert.ok(!s.lost);       // the early one: rests
-ask("a", "sync", { pos: pos(0, 39.1305) }, T + 41 * MIN); assert.equal(sees(T + 42 * MIN).rest, 32 * MIN);       // it looks at the page at the table: still resting
-app(T + 44 * MIN, 39.1306, true); assert.equal(sees(T + 45 * MIN).rest, 35 * MIN);       // the sign of life of an Android, every 15 min: still resting
-app(T + 46 * MIN, 39.1315, false); assert.ok(!("rest" in sees(T + 47 * MIN))); assert.equal(sees(T + 53 * MIN).lost, true);       // starts again
-app(T + 54 * MIN, 39.132, true); assert.ok(!("rest" in sees(T + 54 * MIN))); app(T + 55 * MIN, 39.1322, true); ask("a", "sync", { pos: pos(0, 39.14) }, T + 56 * MIN); assert.ok(!("rest" in sees(T + 56 * MIN)));       // the page shows it somewhere else
+const app = (t, lat) => { g = answer(structuredClone(g), { do: "live", live: L, pos: pos(0, lat) }, t, "427183").group; }, sees = (t) => ask("b", "sync", {}, t).reply.people[0];
+app(T, 39.12); app(T + MIN, 39.123); let s = sees(T + 5 * MIN); assert.equal(s.age, 4 * MIN); assert.ok(!("rest" in s) && !("lost" in s));
 // somebody looks, and an app is silent: ask that phone, at most every 15 min; its answer is no rest
-g = null; ask("a", "create", { name: "A", live: L }); ask("b", "join", { name: "B" }); app(T, 39.12, false); app(T + MIN, 39.121, false);
+g = null; ask("a", "create", { name: "A", live: L }); ask("b", "join", { name: "B" }); app(T, 39.12); app(T + MIN, 39.121);
 const asks = (t, who = "b") => ask(who, "sync", {}, T + t * MIN).ask; assert.deepEqual(asks(2), []); assert.deepEqual(asks(5), [L]); assert.deepEqual(asks(6), []); assert.deepEqual(asks(19), []); assert.deepEqual(asks(21), [L]); assert.deepEqual(asks(40, "a"), []);       // never because of itself
-app(T + 21 * MIN + 9e3, 39.1211, true); assert.ok(!("rest" in sees(T + 22 * MIN)));
+app(T + 21 * MIN + 9e3, 39.1211); assert.equal(sees(T + 22 * MIN).lat, 39.1211);
 // one wild point is not shown, two are true; speed and direction only while it moves
-app(T + 30 * MIN, 39.13, false); app(T + 30 * MIN + 10e3, 39.16, false); assert.equal(sees(T + 31 * MIN).lat, 39.13); app(T + 30 * MIN + 20e3, 39.1605, false); assert.equal(sees(T + 31 * MIN).lat, 39.1605);
+app(T + 30 * MIN, 39.13); app(T + 30 * MIN + 10e3, 39.16); assert.equal(sees(T + 31 * MIN).lat, 39.13); app(T + 30 * MIN + 20e3, 39.1605); assert.equal(sees(T + 31 * MIN).lat, 39.1605);
 ask("a", "sync", { pos: { ...pos(0, 39.161), v: 9.04, h: 181 } }, T + 32 * MIN); s = sees(T + 32 * MIN); assert.equal(s.v, 9); assert.equal(s.h, 181); assert.ok(!("v" in sees(T + 35 * MIN)));
 // home: 10 min outside, after being at the resort
 for (const f of fs.readdirSync(new URL("../data", import.meta.url)).filter((f) => f.startsWith("geo_"))) for (const x of JSON.parse(fs.readFileSync(new URL(`../data/${f}`, import.meta.url)))) for (const [lat, lon] of x.lines.flat()) assert.ok(atResort({ lat, lon }), `${f} ${lat} ${lon}`);
 assert.equal(HILLS.length, 13); assert.ok(!atResort({ lat: 39.7392, lon: -104.9903 }));
-app(T + 40 * MIN, 39.35, false); app(T + 45 * MIN, 39.4, false); assert.equal(sees(T + 45 * MIN).lat, 39.4); assert.equal(answer(g, { do: "live", live: L, pos: pos(0, 39.5) }, T + 51 * MIN, "427183").status, 404);
+app(T + 40 * MIN, 39.35); app(T + 45 * MIN, 39.4); assert.equal(sees(T + 45 * MIN).lat, 39.4); assert.equal(answer(g, { do: "live", live: L, pos: pos(0, 39.5) }, T + 51 * MIN, "427183").status, 404);
 s = sees(T + 53 * MIN); assert.equal(s.lat, undefined); assert.equal(s.left, 2 * MIN); ask("a", "sync", { pos: pos(0, 39.6) }, T + 54 * MIN); assert.equal(sees(T + 54 * MIN).lat, undefined);       // the page shares nothing there either
-app(T + 80 * MIN, 39.15, false); s = sees(T + 80 * MIN); assert.equal(s.lat, 39.15); assert.equal(s.left, undefined);       // back
+app(T + 80 * MIN, 39.15); s = sees(T + 80 * MIN); assert.equal(s.lat, 39.15); assert.equal(s.left, undefined);       // back
 g = null; ask("a", "create", { name: "A", pos: pos(0, 39.6) }); ask("a", "sync", { pos: pos(0, 39.5) }, T + 40 * MIN); assert.equal(g.people[0].pos.lat, 39.5);       // on the way there: all normal
 g = null; ask("a", "create", { name: "A" }); ask("b", "join", { name: "B" });
 const both = (lat, gap = 0) => { ask("b", "sync", { pos: pos(0, 39.2) }, T + 60 * MIN); return ask("a", "sync", { pos: pos(0, lat) }, T + 60 * MIN + gap).reply.next; };
-assert.equal(both(39.202), RULE.near); assert.equal(both(39.21), RULE.near); assert.equal(both(39.202, 80e3), RULE.fast); g.sent = RULE.many; assert.equal(both(39.202), RULE.slow);
+assert.equal(both(39.202), RULE.every); g.sent = RULE.many; assert.equal(both(39.202), RULE.slow);       // a very busy group: 60 s
 console.log("groups: all good");
 
 /* the public server (worker.js) with a storage in memory: the same storage for one code, deleted on time */

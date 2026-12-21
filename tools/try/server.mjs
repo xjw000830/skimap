@@ -14,7 +14,7 @@ let groups = new Map(), bots = [];
 const book = new Map();                                                 // helper app -> code of the group
 function live(form) {
   const q = new URLSearchParams(form), id = q.get("id"), code = book.get(id);
-  if (code && q.get("lat")) group({ do: "live", live: id, code, pos: { lat: +q.get("lat"), lon: +q.get("lon"), acc: +q.get("accuracy") || 50, age: 0, v: q.get("speed") * .5144, h: q.get("bearing") ? +q.get("bearing") : null }, slow: !(q.get("speed") >= 1) });
+  if (code && q.get("lat")) group({ do: "live", live: id, code, pos: { lat: +q.get("lat"), lon: +q.get("lon"), acc: +q.get("accuracy") || 50, age: 0, v: q.get("speed") * .5144, h: q.get("bearing") ? +q.get("bearing") : null } });
   return { status: 200, body: {} };
 }
 const PARTY = "123456";                                                 // a group that is always there: to try "Join with a code"

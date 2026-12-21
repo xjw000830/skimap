@@ -140,16 +140,25 @@ const feats = (it, words) => FEAT.filter(([k]) => has(it, k)).map(([, t, d]) =>
    From the resort's own word for it (e.g. "High-Speed 6 Chair", "quad", "conveyor"), else from OpenStreetMap (type and seats).
    High-speed: when the resort or OpenStreetMap says so, the name has "Express" (not for doubles and triples: "Pony Express" is a slow double),
    or the chair has 6 or more seats (those are all detachable). Aspen, Snowmass and Loveland give no type and OpenStreetMap has no seats there: "Chairlift" */
+/* Lift signs drawn after the trail map of Copper: a red badge with a thin white line inside, white pictures. A chair shows one seat for each
+   seat (the bar above them hangs from the cable); a gondola its cabin; a surface lift its cable and bar; a carpet its belt. Units: the badge is 16 high */
+const badge = (w, inner) => `<svg viewBox="0 0 ${w} 16" width="${(w * 1.4).toFixed(1)}" height="22.4" aria-hidden="true"><rect x=".5" y=".5" width="${w - 1}" height="15" rx="3" class="bg"/>` +
+  `<rect x="1.35" y="1.35" width="${w - 2.7}" height="13.3" rx="2.3" class="ln"/>${inner}</svg>`;
+const seat = (x) => `<path d="M${x.toFixed(2)} 7.4h1.3v3.4h1.1v1.3H${x.toFixed(2)}z" class="f"/>`;       // a back and a seat, 2.4 wide
+function chairs(n) {                             // n seats (unknown: one chair)
+  const step = 3.4, k = n || 1, w = Math.max(16, k * step + 6.4), x0 = (w - (k - 1) * step - 2.4) / 2, mid = w / 2, a = x0 - .4, b = x0 + (k - 1) * step + 2.8;
+  return badge(w, `<path d="M${mid} 1.4v2.6M${a.toFixed(2)} 6.4Q${mid} 2.4 ${b.toFixed(2)} 6.4" class="w"/>` + [...Array(k)].map((_, i) => seat(x0 + i * step)).join(""));
+}
 const LIFT = {
-  chair: (n) => `<path d="M1 2h18" class="cb"/><path d="M10 2v3.4H5.4q-1 0-1 1v4.4h7.6v2" class="gl"/>${n ? `<text x="17" y="12.8">${n}</text>` : ""}`,
-  gondola: () => '<path d="M1 2h18" class="cb"/><path d="M10 2v2.2" class="gl"/><rect x="5" y="4.2" width="10" height="8.6" rx="2.2"/><rect x="6.8" y="5.8" width="6.4" height="3" rx=".8" class="win"/>',
-  mixed: () => '<path d="M1 2h18" class="cb"/><path d="M6 2v2" class="gl"/><rect x="2" y="4" width="8" height="8.4" rx="2"/><rect x="3.4" y="5.5" width="5.2" height="2.8" rx=".7" class="win"/><path d="M15 2v4h-2.6v4.6h5" class="gl"/>',
-  tram: () => '<path d="M1 1.5h18M1 3h18" class="cb"/><path d="M10 3v1.5" class="gl"/><rect x="3" y="4.5" width="14" height="8.4" rx="1.6"/><rect x="4.6" y="6" width="10.8" height="3" rx=".7" class="win"/>',
-  tbar: () => '<path d="M1 12.5 19 1.5" class="cb"/><path d="M10 7v5.2M7 12.2h6" class="gl"/>',
-  platter: () => '<path d="M1 12.5 19 1.5" class="cb"/><path d="M10 7v4" class="gl"/><circle cx="10" cy="12" r="1.9"/>',
-  surface: () => '<path d="M1 12.5 19 1.5" class="cb"/><path d="M10 7v5.2M7 12.2h6" class="gl"/>',
-  rope: () => '<path d="M1 12.5 19 1.5" class="cb"/><circle cx="5" cy="10" r="1.3"/><circle cx="12" cy="5.7" r="1.3"/>',
-  carpet: () => '<rect x="1" y="8.6" width="18" height="3.6" rx="1.8"/><path d="M5 4.5l2 2-2 2M10 4.5l2 2-2 2M15 4.5l2 2-2 2" class="gl"/>',
+  chair: chairs,
+  gondola: () => badge(18, '<path d="M2.5 3.6h13" class="c"/><path d="M9 3.6v1.6" class="w"/><rect x="5" y="5.2" width="8" height="7.6" rx="2" class="f"/><path d="M6.2 7.2h5.6v2.4H6.2z" class="r"/>'),
+  tram: () => badge(20, '<path d="M2.5 3h15M2.5 4.4h15" class="c"/><path d="M10 4.4v1.2" class="w"/><rect x="4.6" y="5.6" width="10.8" height="7.4" rx="1.6" class="f"/><path d="M6 7.4h8v2.4H6z" class="r"/>'),
+  mixed: (n) => chairs(n) + LIFT.gondola(),
+  tbar: () => badge(16, '<path d="M3 12.6 13.4 3.4" class="c"/><path d="M8.2 8v4.4M6.2 12.4h4" class="w"/>'),
+  platter: () => badge(16, '<path d="M3 12.6 13.4 3.4" class="c"/><path d="M8.2 8v3" class="w"/><circle cx="8.2" cy="11.9" r="1.6" class="f"/>'),
+  surface: () => LIFT.tbar(),
+  rope: () => badge(16, '<path d="M3 12.6 13.4 3.4" class="w"/><circle cx="6" cy="9.9" r="1.1" class="f"/><circle cx="10.4" cy="6" r="1.1" class="f"/>'),
+  carpet: () => badge(16, '<rect x="3" y="10" width="10" height="2.6" rx="1.3" class="f"/><path d="M5 5l1.8 2L5 9M9.4 5l1.8 2-1.8 2" class="w"/>'),
 };
 const SEATS = { 1: "single", 2: "double", 3: "triple", 4: "quad", 6: "six-seat", 8: "eight-seat" };
 const OSM_LIFT = { chair_lift: "chair", gondola: "gondola", mixed_lift: "mixed", cable_car: "tram", "t-bar": "tbar", "j-bar": "tbar", platter: "platter", drag_lift: "surface", rope_tow: "rope", magic_carpet: "carpet" };
@@ -161,7 +170,7 @@ function liftKind(it) {
   const named = /carpet/i.test(it.name) ? "carpet" : /gondola/i.test(it.name) ? "gondola" : /t-bar/i.test(it.name) ? "tbar" : null;       // "Treehouse Carpet"
   const kind = word || OSM_LIFT[o.type] || named;
   const n = { single: 1, double: 2, triple: 3, quad: 4, six: 6, eight: 8 }, m = w.match(/\b(single|double|triple|quad|six|eight|[2-8])\b/);
-  const seats = kind === "chair" ? (m ? n[m[1]] || +m[1] : o.seats) || null : null;
+  const seats = kind === "chair" || kind === "mixed" ? (m ? n[m[1]] || +m[1] : o.seats) || null : null;
   const fast = kind === "chair" && (/high[- ]?speed|express|detach/.test(w) || o.fast === true || /\bexpress\b/i.test(it.name) && !(seats <= 3) || seats >= 6);
   return { kind, seats, fast, word: /cabriolet/.test(w) ? "Cabriolet" : /\bsled\b/.test(w) ? "Sled lift" : null };
 }
@@ -171,7 +180,7 @@ function liftSign(it) {                          // -> html: the sign and the wo
   const say = k.word || { chair: [k.fast && "high-speed", SEATS[k.seats], "chair"].filter(Boolean).join(" "), gondola: "Gondola", mixed: "Chairs and gondola cabins", tram: "Tram",
     tbar: "T-bar", platter: "Platter lift", surface: "Surface lift", rope: "Rope tow", carpet: "Magic carpet" }[k.kind];
   const text = say === "chair" ? "Chairlift" : say[0].toUpperCase() + say.slice(1);       // "High-speed quad chair", "Triple chair", "Gondola"
-  return `<span class="lt${k.fast ? " fast" : ""}"><svg viewBox="0 0 20 14" aria-hidden="true">${k.fast ? '<path d="M-3 7.2h3.2M-3.6 10h3.6" class="sp"/>' : ""}${LIFT[k.kind](k.seats)}</svg>${text}</span>`;
+  return `<span class="lt">${LIFT[k.kind](k.seats)}${text}</span>`;
 }
 
 const sym = (it) => `<i class="sym ${it.kind === "lift" ? "lift" : it.difficulty || "none"}"></i>`;

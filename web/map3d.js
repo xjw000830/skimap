@@ -96,11 +96,11 @@ const CSS = `
 .m3d .me .face { fill: #1a73e8; stroke: #fff; stroke-width: 1.5; }
 .m3d .me.old .dot, .m3d .me.old .face { fill: #868e96; }
 .m3d .me.hid .dot, .m3d .me.hid .face, .m3d .pal.hid { opacity: .45; }       /* behind a mountain */
-/* friends: a dot with the first letter, and the name. Pale = some minutes old, only a ring = older than 15 minutes */
+/* friends: a dot with the first letter, and the name. Grey = the position is more than 3 minutes old */
 .m3d .pal { pointer-events: auto; cursor: pointer; font-family: -apple-system, "Segoe UI", sans-serif; }
 .m3d .pal circle { fill: var(--c); stroke: #fff; stroke-width: 2.5; filter: drop-shadow(0 1px 2px #0008); } .m3d .pal .tap { fill: transparent; stroke: none; filter: none; }
 .m3d .pal .in { font-size: 12px; font-weight: 700; fill: #fff; text-anchor: middle; } .m3d .pal .nm { font-size: 12.5px; font-weight: 700; fill: var(--c); } .m3d .pal rect { fill: #fff; filter: drop-shadow(0 1px 1.5px #0006); }
-.m3d .pal.old circle:not(.tap) { fill-opacity: .55; } .m3d .pal.gone circle:not(.tap) { fill: #fff; stroke: var(--c); stroke-width: 2; stroke-dasharray: 4 2.5; } .m3d .pal.gone .in { fill: var(--c); }
+.m3d .pal.old circle:not(.tap) { fill: #9aa2ab; } .m3d .pal.old .nm { fill: #6b737c; }       /* grey: no news for 3 minutes */
 .m3d .pal.on circle:not(.tap) { stroke: #ffd43b; stroke-width: 3.5; }
 @media (max-width: 700px) {
   .m3d .turn { padding: 5px; } .m3d .turn button, .m3d .turn .dir { display: none; } .m3d .turn svg { width: 40px; height: 40px; }
@@ -1361,7 +1361,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     lots = b.parking.sort((a, c) => c.area - a.area);
     for (const lot of lots) {
       const p = onGround(lot.p, 1.5);
-      for (const r of lot.rows) line(r, 3.3, pRow, 4);       // above the lot surface (it is pulled forward by polygonOffset)
+      for (const r of lot.rows || []) line(r, 3.3, pRow, 4);       // above the lot surface (it is pulled forward by polygonOffset)
       const n = p.length / 3, base = pos.length / 3, c = [];
       for (let k = 0; k < n; k++) { c.push(new THREE.Vector2(p[k * 3], -p[k * 3 + 2])); pos.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]); }
       for (const t of THREE.ShapeUtils.triangulateShape(c, [])) idx.push(base + t[0], base + t[1], base + t[2]);

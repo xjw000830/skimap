@@ -10,8 +10,13 @@
  *         It can only set the position of its person: no list, no names.
  *   age   how old the position is, in ms. Times of phones are not compared, because their clocks may be wrong.
  * To join = to share. To leave deletes the person and the position at once. Only the newest position is kept, never a track. */
-export const RULE = { people: 12, pos: 2 * 3600e3, name: 20, near: 5e3, fast: 20e3, slow: 60e3, many: 20000,
-  metres: 100,                                                         // the helper app sends after this distance: 10 s on a run, 20 to 40 s on a lift (cost: tools/ski_day.mjs)
+/* The rules, simple on purpose:
+ *   page open (screen on)   it sends its position and asks for the others every 10 s (`every`); after `many` positions in a group (a very busy day) every 60 s
+ *   helper app (locked)     Traccar Client sends after 100 m (`metres`) or 60 s (`minute`; iPhone only: Android's GPS gives a point only after the distance);
+ *                           standing still for a minute it pauses to save battery
+ *   on the map              coloured while the position is less than 3 minutes old, grey after that (web/friends.js) */
+export const RULE = { people: 12, pos: 2 * 3600e3, name: 20, every: 10e3, slow: 60e3, many: 20000,
+  metres: 100, minute: 60,                                             // the helper app: after this distance (m) or this time (s); cost: tools/ski_day.mjs
   silent: 180e3, ask: 900e3,                                           // somebody looks at a friend whose app is silent for 3 min: ask that phone, at most every 15 min (iPhones allow only a few such messages an hour)
   away: 600e3 };                                                       // 10 min outside the resort = gone home
 
@@ -51,16 +56,8 @@ function cleanPos(p, now) {
 /* what is too old goes away; null = the group is over */
 export function tidy(group, now) {
   if (!group || !(now < group.ends) || !group.people.length) return null;
-  for (const p of group.people) if (p.pos && now - p.pos.at >= RULE.pos) { p.pos = null; delete p.last; delete p.rest; }
+  for (const p of group.people) if (p.pos && now - p.pos.at >= RULE.pos) p.pos = null;
   return group;
-}
-/* A phone with the helper app is silent: does its person rest, or is there no signal? While it moves, the app sends every 5 minutes at the latest.
- * When it comes to rest it sends one position more, earlier and nearer than its rule says; the next early one is the start again. */
-const EVERY = 300e3;
-function rest(p, slow, now) {
-  const was = p.last, d = was ? meters(was, p.pos) : 1e9, early = was && p.pos.at - was.at < EVERY - 10e3; p.heard = now;
-  if (p.rest && slow && d < 60) return;                                 // still there: an answer to our question, or the sign of life every 15 minutes (Android)
-  p.rest = !!(early && d < RULE.metres * .95 && slow && !(now - p.asked < 60e3)); p.last = { lat: p.pos.lat, lon: p.pos.lon, at: p.pos.at };
 }
 /* One wild GPS point of a locked phone is not shown: faster than anybody skis. Two in a row: it is true */
 const wild = (p, pos) => p.pos && pos.at - p.pos.at < 120e3 && meters(p.pos, pos) > 35 * (pos.at - p.pos.at) / 1e3 + 100 && (p.odd = !p.odd);
@@ -69,25 +66,18 @@ function home(p, now) {
   if (atResort(p.pos)) { p.hill = true; delete p.out; delete p.left; return false; }
   if (!p.hill) return false;                                            // on the way there
   p.out ??= now; if (now - p.out < RULE.away) return false;
-  p.left ??= now; p.pos = null; for (const k of ["last", "rest", "page"]) delete p[k]; return true;
+  p.left ??= now; p.pos = null; delete p.page; return true;
 }
-const quiet = (p, now) => (p.rest ? { rest: now - p.last.at } : p.heard && now - Math.max(p.pos.at, p.heard) > EVERY + 60e3 ? { lost: true } : {});
 
 /* when something has to be deleted next */
 export const due = (group) => Math.min(group.ends, ...group.people.filter((p) => p.pos).map((p) => p.pos.at + RULE.pos));
-/* When this phone should ask again. People look at the phone in the lift, at the base, or when they stop, and only for a minute: so while the page
- * is open it gets the best there is, every 5 s, as soon as one friend moves or also looks. All friends rest: 20 s. Nobody else there: 60 s.
- * After `many` positions (12 people on a normal day send about 14,000) the group asks slowly until it ends.
- * The server says it, so it can be changed here at any time, also for pages that are open. */
 const meters = (a, b) => Math.hypot((a.lat - b.lat) * 110540, (a.lon - b.lon) * 111320 * Math.cos(a.lat * Math.PI / 180));
-function pace(group, me, now) {
-  const pals = group.people.filter((p) => p !== me && p.pos); if ((group.sent || 0) >= RULE.many) return RULE.slow;
-  return pals.some((p) => now - p.page < 70e3 || p.heard && !p.rest && now - p.pos.at < EVERY) ? RULE.near : pals.length || now - group.made < 600e3 ? RULE.fast : RULE.slow;
-}
+/* When this phone should ask again: every 10 s; slower only in a very busy group. The server says it, so it can be changed here at any time, also for pages that are open */
+const pace = (group) => ((group.sent || 0) >= RULE.many ? RULE.slow : RULE.every);
 const view = (group, me, now) => ({
-  next: pace(group, me, now), metres: RULE.metres, ...(me.heard && { heard: now - me.heard }),       // heard: the last news from my helper app
+  next: pace(group), metres: RULE.metres, minute: RULE.minute, ...(me.heard && { heard: now - me.heard }),       // heard: the last news from my helper app
   code: group.code, left: group.ends - now, you: me.n,
-  people: group.people.map((p) => ({ n: p.n, name: p.name, ...(p.pos && { lat: p.pos.lat, lon: p.pos.lon, acc: p.pos.acc, age: now - p.pos.at, ...(!p.rest && now - p.pos.at < 120e3 && { v: p.pos.v, h: p.pos.h }), ...quiet(p, now) }), ...(p.left && { left: now - p.left }) })),
+  people: group.people.map((p) => ({ n: p.n, name: p.name, ...(p.pos && { lat: p.pos.lat, lon: p.pos.lon, acc: p.pos.acc, age: now - p.pos.at, ...(now - p.pos.at < 120e3 && { v: p.pos.v, h: p.pos.h }) }), ...(p.left && { left: now - p.left }) })),
 });
 
 export function answer(group, q, now, code) {
@@ -97,7 +87,7 @@ export function answer(group, q, now, code) {
   if (q?.do === "live") {
     const p = cleanLive(q.live) && group?.people.find((x) => x.live === q.live);
     if (!p) return no(404, "gone");
-    if (!take(p)) p.heard = now; else if (home(p, now)) return no(404, "gone"); else rest(p, q.slow === true, now);
+    p.heard = now; if (take(p) && home(p, now)) return no(404, "gone");
     return { group, status: 200, reply: {} };
   }
   if (typeof q?.key !== "string" || q.key.length < 20 || q.key.length > 64) return no(400, "bad");
@@ -119,7 +109,7 @@ export function answer(group, q, now, code) {
     group.people.push(me = { n: group.next++, key: q.key, name: freeName(group.people, name), pos: null });
   } else if (cleanName(q.name)) me.name = freeName(group.people, cleanName(q.name), me);
   if (cleanLive(q.live)) me.live = q.live;
-  if (take(me) && !home(me, now)) { me.page = now; if (me.rest && meters(me.last, me.pos) > 100) me.rest = false; }
+  if (take(me) && !home(me, now)) me.page = now;
   const ask = group.people.filter((p) => p !== me && p.live && p.heard && p.pos && now - Math.max(p.heard, p.page || 0) > RULE.silent && !(now - p.asked < RULE.ask));
   for (const p of ask) p.asked = now;
   return { group, status: 200, reply: view(group, me, now), ask: ask.map((p) => p.live) };

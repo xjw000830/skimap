@@ -92,8 +92,8 @@ async function numbers(request, env) {
 /* POST /live: the helper app Traccar Client sends one position of a phone that is locked. It knows only its own secret ("id"), not the group.
  * So the phone has a page in an address book (class Phone): secret -> code of today's group. The code stays in the cache for an hour, to ask
  * the book less often; when the group does not know the phone, the book is asked again. A phone without a group (forgotten after 5 PM, when
- * all groups end) is remembered for 5 minutes: until then its positions cost one question each and nothing more. The speed only tells if the
- * phone rests and where the dot goes until the next position; height and battery are dropped here. The answer is always "OK", also when there is no group: the app would try again for nothing.
+ * all groups end) is remembered for 5 minutes: until then its positions cost one question each and nothing more. The speed tells how far the
+ * dot moves on until the next position; height and battery are dropped here. The answer is always "OK", also when there is no group: the app would try again for nothing.
  *
  * The other way round, the server can tell a phone: "send your position now" or "stop". The app takes such messages only through the message
  * service of its maker (traccar.org), with the owner's key: the secret TRACCAR_KEY in the Cloudflare settings. Without the key nothing is
@@ -117,7 +117,7 @@ async function live(request, env, ctx) {
   if (id && token && env.TRACCAR_KEY && /^[\w:-]{20,400}$/.test(token)) { await book(env, id)("token", token); return ok; }
   if (!id || !Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) return ok;
   const cache = globalThis.caches?.default, at = new URL(`/live/${id}`, request.url).href;
-  const tell = async (code) => (await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q: { do: "live", live: id, pos, slow: num("speed", 0) < 1 }, code }) })).ok;
+  const tell = async (code) => (await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q: { do: "live", live: id, pos }, code }) })).ok;
   const kept = await (await cache?.match(at))?.text();
   if (kept === NOBODY || kept && await tell(kept)) return ok;
   const code = await (await book(env, id)("where")).text(), good = code && code !== kept && await tell(code);

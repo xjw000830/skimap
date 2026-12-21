@@ -1,5 +1,5 @@
 /* A group of friends who see each other on the map. Create or join with a link or a code; everybody sees the same list.
- * Only here a position leaves the phone: every 5 seconds (20 or 60 when the server says so), only while this phone is in a group and the page is on the screen.
+ * Only here a position leaves the phone: every 10 seconds (60 in a very busy group: the server says it), only while this phone is in a group and the page is on the screen.
  * With a locked phone a web page gets no position. So who wants that also installs the free app Traccar Client: it sends the position to
  * our server (POST /live). This page sets it up with links (org.traccar.client://...), starts it ("Go live") and stops it ("Leave";
  * or the server does it, when it can: see worker.js). Between two positions the dots move on along the run or lift (track.js).
@@ -9,13 +9,13 @@
  * invitation link, or after a visit with "?friends=1"; always on the test page and on this computer (server.py). */
 "use strict";
 const Friends = (() => {
-  const EVERY = 20e3, TICK = 5e3, LIVE = 2 * 60e3, PALE = 15 * 60e3;               // ask the server; "live"; after that pale, then only a ring
+  const EVERY = 10e3, TICK = 5e3, LIVE = 3 * 60e3, NOW = 30e3;          // ask the server; coloured on the map until 3 min, then grey; "live" in the list until 30 s
   const COLORS = ["#8b3fd9", "#d9480f", "#0c8599", "#d6249f", "#7a4a21", "#5c7a00", "#a80f2d", "#37414f", "#b07d00", "#6475f0", "#00805a"], YOU = "#1a73e8";
   /* kept on this phone: key = the secret that tells the server who asks; name; code of the group; left = groups the server still has to hear about;
      app = the helper app: key = its secret, m = its distance setting in metres, code = the group that knows it, on = started, ok = a position came through, remote = the server can stop it */
   const me = (() => { try { return JSON.parse(localStorage.getItem("skiprep.friends")) || {}; } catch { return {}; } })();
   const save = () => localStorage.setItem("skiprep.friends", JSON.stringify(me));
-  const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0, metres: 100, heard: null, tapped: 0 };
+  const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0, metres: 100, minute: 60, heard: null, tapped: 0 };
 
   /* an invitation: ...#g=427183&by=Ben. The part after # is never sent to a server */
   function readLink() {
@@ -50,7 +50,7 @@ const Friends = (() => {
   }
   function take(d) {                                                    // the newest list from the server
     const old = F.people, first = !F.at, known = new Set(old.map((p) => p.n)), now = new Set(d.people.map((p) => p.n));
-    F.at = Date.now(); F.lost = false; F.you = d.you; F.next = d.next || EVERY; me.ends = F.at + d.left; save(); F.metres = d.metres || F.metres;
+    F.at = Date.now(); F.lost = false; F.you = d.you; F.next = d.next || EVERY; me.ends = F.at + d.left; save(); F.metres = d.metres || F.metres; F.minute = d.minute || F.minute;
     F.heard = d.heard == null ? null : F.at - d.heard;
     if (F.heard && me.app?.on && !me.app.ok) { me.app.ok = true; save(); toast("Connected: your friends also see you when your phone is locked.", 6000); if (F.form === "app") { F.form = "start"; render(); fit(); } }
     F.people = d.people.map((p) => ({ ...p, at: F.at - p.age, gone: p.left != null ? F.at - p.left : null, me: p.n === d.you, color: p.n === d.you ? YOU : COLORS[(p.n - 1) % COLORS.length] }))
@@ -73,7 +73,7 @@ const Friends = (() => {
     if (F.blocked) locate();                                            // allowed in the settings in the meantime?
     F.busy = true; F.asked = Date.now();
     try { const d = await ask("sync", code); if (me.code === code) take(d); }
-    catch (e) { if (me.code === code) { if (e.message === "gone") over(); else F.lost = true; } }
+    catch (e) { if (me.code === code) { if (e.message === "gone") over(); else F.lost = true; } }       // F.lost: this page has no connection
     F.busy = false; draw();
   }
   function enter(d) {                                                   // created or joined
@@ -147,9 +147,13 @@ const Friends = (() => {
   const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1, ANDROID = /Android/.test(navigator.userAgent);
   const STORE = IPHONE ? "https://apps.apple.com/app/id843156974" : "https://play.google.com/store/apps/details?id=org.traccar.client";
   const openApp = (path) => { location.href = `org.traccar.client://${path}`; };
-  function setUpApp() {                                                 // the settings: see "Position with a locked phone" in README.md
-    me.app.m = F.metres; save(); renderApp();
-    openApp("config?" + new URLSearchParams({ url: `${location.origin}/live`, id: me.app.key, accuracy: "high", distance: F.metres, interval: 300, heartbeat: 900, stop_detection: true, buffer: false }));
+  /* The settings, read in the source of Traccar Client 10 (traccar-client-sdk): a position after `distance` m or `interval` s, whichever comes first
+   * (iPhone; Android's GPS gives a point only after the distance). Stop detection: standing still for a minute, GPS pauses until the phone moves again.
+   * No heartbeat while it rests: the dot turns grey. See "Position with a locked phone" in README.md */
+  const setup = () => `${F.metres}/${F.minute}`;
+  function setUpApp() {
+    me.app.m = setup(); save(); renderApp();
+    openApp("config?" + new URLSearchParams({ url: `${location.origin}/live`, id: me.app.key, accuracy: "high", distance: F.metres, interval: F.minute, heartbeat: 0, stop_detection: true, buffer: false }));
   }
   function startApp() { me.app.on = true; save(); F.tapped = Date.now(); F.heard = null; renderApp(); openApp("action/start"); }
   function stopApp() {                                                  // it counts only when the other app really opened: this page went away soon, and came back (a reload does not come back)
@@ -162,15 +166,19 @@ const Friends = (() => {
     document.addEventListener("visibilitychange", look); openApp("action/stop");
   }
   const STILL = '<p class="warn">Traccar is still sending your position. Nobody sees it, but it uses your battery and our server.</p>';
-  const ready = () => me.app?.ok && me.app.m === F.metres;              // set up, and the server has no new distance
+  const ready = () => me.app?.ok && me.app.m === setup();               // set up, and the server has no new rule
   function renderApp() {                                                // in the group: one line and one button
     const el = $("#app"); if (!el) return;
     const on = me.app?.on && !F.home, min = F.heard && Math.round((Date.now() - F.heard) / 60e3);
     const say = !on ? "" : F.heard ? `<b>Live, also when locked.</b> Traccar: ${min < 1 ? "now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`}.`
-      : Date.now() - F.tapped < 90e3 ? "Waiting for the first position from Traccar…" : `No position from Traccar yet. Open Traccar: tracking must be on, and the location permission must be “${IPHONE ? "Always" : "Allow all the time"}”.`;
-    const html = F.form === "app" ? `<ol><li><b>1</b><a class="big two" href="${STORE}" target="_blank" rel="noopener">Get the free app Traccar Client</a></li>
-        <li><b>2</b><button class="big${me.app?.m ? " two" : ""}" data-do="setUpApp">Connect it</button><small>Tap Open, then OK in Traccar. Then come back to this page${IPHONE ? " (◀ at the top left)" : ""}.</small></li>
-        <li><b>3</b><button class="big${me.app?.m ? " green" : " two"}" data-do="startApp"${me.app?.m ? "" : " disabled"}>Go live</button><small>Allow your location, and choose “${IPHONE ? "Always" : "Allow all the time"}”. Then come back here.</small></li></ol>${say ? `<p class="muted">${say}</p>` : ""}`
+      : Date.now() - F.tapped < 90e3 ? "Waiting for the first position from Traccar…" : `No position from Traccar yet. Open Traccar and check that tracking is on, and that its location access is “${IPHONE ? "Always" : "Allow all the time"}”.`;
+    const back = IPHONE ? "Come back with “◀ Safari” at the top left." : "Come back with the Back button.";
+    const allow = IPHONE ? "Allow your location (“While Using the App”), and Motion &amp; Fitness. Then in Settings › Apps › Traccar › Location, choose <b>Always</b> and keep Precise Location on."
+      : "Allow your location, then choose <b>Allow all the time</b>. In the app's battery setting, choose Unrestricted.";
+    const html = F.form === "app" ? `<p class="muted">Traccar sends your position every 100 m${IPHONE ? " or every minute" : ""} while you move, also with the phone locked. When you stand still it pauses to save battery.</p>
+      <ol><li><b>1</b><a class="big two" href="${STORE}" target="_blank" rel="noopener">Get the free app Traccar Client</a><small>Install it, then come back here.</small></li>
+        <li><b>2</b><button class="big${me.app?.m ? " two" : ""}" data-do="setUpApp">Connect it</button><small>Traccar opens and asks to change its settings: tap OK. ${back}</small></li>
+        <li><b>3</b><button class="big${me.app?.m ? " green" : " two"}" data-do="startApp"${me.app?.m ? "" : " disabled"}>Go live</button><small>${allow} ${back}</small></li></ol>${say ? `<p class="muted">${say}</p>` : ""}`
       : me.app?.on && F.home ? `${STILL}<button class="big red" data-do="stopApp">Stop Traccar</button>`
       : on ? `<p class="muted">${say}</p>${F.heard || Date.now() - F.tapped < 90e3 ? "" : '<button class="big green" data-do="startApp">Go live, also when locked</button>'}` : ready() ? '<button class="big green" data-do="startApp">Go live, also when locked</button>' : `<button class="big two" data-do="app">${me.app?.ok ? "Connect Traccar again" : "Stay visible when your phone is locked"}</button>`;
     if (el.dataset.is !== html) { el.innerHTML = html; el.dataset.is = html; }       // not again and again under a finger
@@ -178,9 +186,9 @@ const Friends = (() => {
 
   /* ---------- words ---------- */
   const letter = (p) => [...p.name][0]?.toUpperCase();
-  const age = (p) => Date.now() - p.at, look = (p) => (p.rest != null || age(p) < LIVE ? "live" : age(p) < PALE ? "old" : "gone");
+  const age = (p) => Date.now() - p.at, look = (p) => (age(p) < LIVE ? "live" : "old");       // old = grey
   const span = (ms) => { const m = Math.round(ms / 60e3); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
-  const ago = (p) => (p.rest != null && age(p) >= LIVE ? `<em>resting</em> for ${span(p.rest + Date.now() - F.at)}` : age(p) < LIVE ? "<em>live</em>" : `${span(age(p))} ago${p.lost ? " · no signal?" : ""}`);
+  const ago = (p) => (age(p) < NOW ? "<em>live</em>" : `${span(Math.max(age(p), 60e3))} ago`);
   function resortAt(p) {                                                // the resort within 10 km, or null
     let best = null, bd = 10;
     for (const k in S.resorts) {
@@ -263,13 +271,14 @@ const Friends = (() => {
   }
   function renderButton() {
     const b = $("#pals"); b.hidden = !on;
-    b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : ""); b.classList.toggle("on", !!me.code); b.classList.toggle("stop", !me.code && !!me.app?.on);       // red: the helper app is still on
-    b.setAttribute("aria-label", me.code ? `Your group, ${F.people.length} people` : "Ski with friends");
+    b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : "") + (me.code ? "<i>Sharing</i>" : "");
+    b.classList.toggle("on", !!me.code); b.classList.toggle("stop", !me.code && !!me.app?.on);       // on: green, a slow ring and the word "Sharing", so nobody forgets it; stop: red, the helper app is still on
+    b.setAttribute("aria-label", me.code ? `Sharing your location with your group, ${F.people.length} people` : "Ski with friends");
   }
 
   /* ---------- the map ---------- */
   const drawMap = () => onMap() && M3.setFriends(F.people.filter((p) => p.lat != null && !(p.me && ME.watch != null))       // my blue dot is there already
-    .map((p) => { const f = fix(p); return { ...f, n: p.n, name: p.me ? "You" : p.name, letter: letter(p), color: p.color, sec: p.rest != null || p.lost || p.me ? 0 : Math.max(0, (Date.now() - f.t) / 1e3), most: F.metres * .9, look: look(p), on: p.n === F.sel }; }));
+    .map((p) => { const f = fix(p); return { ...f, n: p.n, name: p.me ? "You" : p.name, letter: letter(p), color: p.color, sec: p.me || look(p) === "old" ? 0 : Math.max(0, (Date.now() - f.t) / 1e3), most: F.metres * .9, look: look(p), on: p.n === F.sel }; }));
   function draw() {                                                     // after news, and when a map is loaded
     if (!on) return;
     renderButton(); renderPeople(); renderApp(); drawMap();

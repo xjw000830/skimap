@@ -166,12 +166,10 @@ main { flex: 1; min-height: 0; }
 .ft svg { width: 17px; height: 13px; fill: currentColor; flex: none; }
 .pop .meta > span { white-space: nowrap; } .pop .meta .ft { margin-left: 12px; vertical-align: -2px; } .pop .meta .ft + .ft { margin-left: 10px; }
 /* the kind of lift (app.js liftSign): a small dark sign, white lines; speed lines in front of a high-speed chair */
-.lt svg { display: inline-block; vertical-align: -7px; margin-right: 6px; width: 38px; height: 24px; padding: 3px 5px; box-sizing: border-box; overflow: visible;
-  background: #37414f; border-radius: 5px; fill: #fff; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; }
-.lt.fast svg { width: 46px; padding-left: 13px; }
-.lt svg :is(.cb, .gl, .sp) { fill: none; } .lt svg .cb { stroke-width: 1.1; opacity: .7; } .lt svg .gl { stroke-width: 1.9; } .lt svg .sp { stroke-width: 1.3; }
-.lt svg rect, .lt svg circle { stroke: none; } .lt svg .win { fill: #37414f; }
-.lt svg text { font: 800 9.5px -apple-system, "Segoe UI", sans-serif; stroke: none; text-anchor: middle; }
+.lt svg { display: inline-block; vertical-align: -6px; margin-right: 6px; } .lt svg + svg { margin-left: -3px; }
+.lt svg .bg { fill: #d0312d; } .lt svg .ln { fill: none; stroke: #fff; stroke-width: .7; }
+.lt svg :is(.w, .s, .c) { fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; } .lt svg .w { stroke-width: 1.2; } .lt svg .s { stroke-width: 1.5; } .lt svg .c { stroke-width: .8; }
+.lt svg .f { fill: #fff; } .lt svg .r { fill: #d0312d; }
 .row .ft { margin-left: -4px; } .row .ft svg { width: 16px; height: 12px; } .row.closed .ft { opacity: .45; }
 
 /* ---------- right panel ---------- */
@@ -315,7 +313,14 @@ main { flex: 1; min-height: 0; }
 /* friends (web/friends.js): the button under the arrow (a computer has no arrow), and the list in the place of the runs */
 #pals { position: absolute; right: 12px; top: 126px; z-index: 640; width: 46px; height: 46px; border: 0; border-radius: 50%; background: var(--raised); box-shadow: 0 1px 6px #0004; display: grid; place-items: center; padding: 0; }
 #pals[hidden] { display: none; } #me[hidden] + #pals { top: 70px; }
-#pals svg { width: 25px; height: 25px; fill: none; stroke: var(--ink2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } #pals.on svg { stroke: var(--accent); }
+#pals svg { width: 25px; height: 25px; fill: none; stroke: var(--ink2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } 
+/* in a group: green with a slow ring and the word "Sharing" under it */
+#pals.on { background: #16a34a; } #pals.on svg { stroke: #fff; } #pals.on b { background: #fff; color: #15803d; box-shadow: 0 0 0 1.5px #16a34a; }
+#pals.on::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #16a34a; animation: share 2.4s ease-out infinite; }
+#pals i { position: absolute; top: 100%; margin-top: 4px; left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 8px; background: #16a34a; color: #fff;
+  font: 700 10.5px/15px -apple-system, "Segoe UI", sans-serif; font-style: normal; letter-spacing: .02em; white-space: nowrap; box-shadow: 0 1px 4px #0003; }
+@keyframes share { from { transform: scale(1); opacity: .9; } to { transform: scale(1.55); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #pals.on::before { animation: none; opacity: 0; } }
 #pals b { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--accent); color: var(--raised); font-size: 12.5px; line-height: 20px; text-align: center; }
 .panel:not(.fr) > #friends, .panel.fr > :is(#stats, #wx, .grow, #offline) { display: none; }
 #friends { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.4; }
@@ -342,7 +347,7 @@ main { flex: 1; min-height: 0; }
 .pal .pen { flex: none; width: 44px; height: 44px; border: 0; background: none; } .pal .pen svg { width: 19px; height: 19px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; }
 .pal .save { border: 0; background: var(--accent); color: var(--panel); border-radius: 10px; height: 44px; padding: 0 16px; font-size: 15px; font-weight: 650; }
 .face { flex: none; display: grid; place-items: center; width: 34px; height: 34px; box-sizing: border-box; border-radius: 50%; background: var(--c); color: #fff; font-style: normal; font-weight: 700; font-size: 15px; }
-.face.old { background: color-mix(in srgb, var(--c) 55%, #fff); } .face.gone { background: none; border: 2px dashed var(--c); color: var(--c); } .info .face { width: 24px; height: 24px; font-size: 12px; }
+.face.old { background: #9aa2ab; } .face.gone { background: none; border: 2px dashed var(--c); color: var(--c); } .info .face { width: 24px; height: 24px; font-size: 12px; }
 #here { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 630; width: max-content; max-width: calc(100% - 136px);
   background: var(--glass); border-radius: 12px; box-shadow: 0 1px 6px #0003; padding: 6px 12px; font-size: 14px; line-height: 1.35; text-align: center; }
 #here small { color: var(--muted); font-size: 12px; }

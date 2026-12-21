@@ -123,9 +123,13 @@ on this computer and on the test page.
 
 - Create a group, or join with the link or the 6-digit code. No account. A name is enough; this phone remembers it. At most 12
   people; every group ends at 5 PM in Colorado (made from 4 PM on: at 10 PM, for night skiing; from 9 PM on: the next day at 5 PM; `endOf` in `groups.js`).
-- In a group = sharing. The page sends the position and asks for the others only while it is on the screen: people look in the lift, at the base or when they stop,
-  and only for a minute, so then they get the best there is: every 5 s when a friend moves or also looks, 20 s when all rest, 60 s when nobody else is there
-  (`pace` in `groups.js`). Between two answers the dots move on along the lift or run, at most 90 m (`ahead` in `web/track.js`).
+- In a group = sharing. The rules (top of `groups.js`):
+  - Page open (screen on): it sends the position and gets the others every 10 s. Only after 20,000 positions in one group (a very busy day): every 60 s.
+  - Phone locked, with Traccar Client: a position every 100 m or every minute while moving (iPhone; on Android only every 100 m, because its GPS
+    gives a point only after the distance). Standing still for a minute, Traccar pauses GPS to save battery and sends nothing until it moves.
+  - On the map: a friend's dot is in colour while the position is less than 3 minutes old, then grey. The list says "live" (under 30 s) or "4 min ago".
+  - Between two answers a coloured dot moves on along the lift or run, at most 90 m (`ahead` in `web/track.js`).
+- While in a group the button with two people is green, with a slow ring and the word "Sharing" under it.
 - 10 minutes outside the resort = gone home: the position is deleted, the list says "Left the resort at 3:40 PM", and the helper app is told to stop (`home` in `groups.js`).
   "Leave" deletes the person and the position at once (without signal: as soon as there is signal again).
 - 6 digits = 1,000,000 codes. So that nobody can try them all, one internet connection gets 20 wrong codes an hour (`Door` in `worker.js`); the number
@@ -134,16 +138,21 @@ on this computer and on the test page.
 - `worker.js` answers at `/group`. Each group has its own small store at Cloudflare (a "Durable Object"), made at the first question and
   empty again when the group ends. The test page has its own groups. Code, key and position are never in an address; the log of
   each question is switched off in `wrangler.jsonc` (errors are still logged).
-- Cost (`tools/ski_day.mjs`: 6 hours, all with the helper app, a look of one minute every 10 minutes): about 1,100 questions a person and day. The free plan of Cloudflare
-  (100,000 questions and 100,000 saved rows a day) is enough for about 90 skiers on one day; the plan for $5 a month for more than 170 on every day.
+- Cost (`tools/ski_day.mjs`: 6 hours, all with the helper app, a look of one minute every 10 minutes): about 1,000 questions, 1,000 saved rows and 1,700
+  questions to the small stores for each person and day. The free plan of Cloudflare (100,000 of each a day) is enough for about 55 skiers on one day
+  (10 friends: 18% of it); the plan for $5 a month for many more.
   Over the free limit the group gets no answers until 5 PM (midnight UTC); the maps and the lift status still work.
-- Full colour = live (less than 2 minutes), pale = up to 15 minutes, dashed ring = older.
 - **Position with a locked phone.** A web page gets no position then. Who wants it also installs the free app Traccar Client (iPhone, Android).
   The page sets it up with a link, starts it with "Go live" and stops it with "Leave". The app sends `POST /live` with its own secret and the position;
   `Phone` in `worker.js` is the address book: secret -> code of today's group (deleted when the person leaves, or when the group ends). Height and battery are dropped.
-  - Settings: one position after 100 m (`metres` in `groups.js`) or 5 minutes, one exact position when the phone comes to rest, then nothing; no old positions later.
-    The app cannot be slowed down by the server, so this distance decides the load. A new value in `groups.js` makes the page ask each phone to connect again.
-  - "Resting" or "no signal?": while the phone moves, the app sends at least every 5 minutes; when it comes to rest it sends one early position, then nothing (`rest` in `groups.js`).
+  - Settings (read in the source of Traccar Client 10, `traccar-client-sdk`): `distance=100`, `interval=60` (seconds), `stop_detection=true`, `heartbeat=0`,
+    `accuracy=high`, `buffer=false` (no old positions later). The app sends when either the distance or the time is reached (`LocationFilter.kt`); on Android
+    the GPS itself waits for the distance, so there it is only the distance. Standing still for 60 s, it sends one last position and pauses.
+    The app cannot be slowed down by the server, so these values decide the load. A new value in `groups.js` makes the page ask each phone to connect again.
+  - Links: `org.traccar.client://config?...` (Traccar asks "change the settings?", OK), `org.traccar.client://action/start` and `.../action/stop`.
+    It posts a form to `/live`: id, lat, lon, timestamp (seconds), accuracy, speed (knots), bearing, battery.
+  - Set-up on the page: 1 get the app, 2 "Connect it", 3 "Go live", then allow location: iPhone "Always" (Settings › Apps › Traccar › Location) with
+    Precise Location and Motion & Fitness; Android "Allow all the time" and battery Unrestricted.
   - **Stop and ask from outside** (off until the key is there): with the owner's key of traccar.org as the secret `TRACCAR_KEY` at Cloudflare, the server tells the app "stop" when the
     person leaves, drives home, or the group ends, again after 15 minutes if it still sends; and "send your position now" when somebody looks at a friend whose app is silent for 3 minutes, at most every 15 minutes.
     Open: may other servers use this message service, its price, and how an iPhone treats the messages (it allows only a few an hour, none after the app was swiped away).
@@ -221,7 +230,7 @@ WebGL (three.js): flat snow shading with the sun at the viewer's front-left, fai
 (thinner in glades; trees appear when zoomed in), run lines with a white edge, names with the resort's difficulty sign
 placed in the straightest free stretch of each line, and red blocks for lifts. An arrow beside each name shows the way:
 lifts go up, runs go down (from the heights of the two ends; on flat lines, the direction in which OpenStreetMap draws them).
-The lift card has a small sign for the kind of lift, as on a resort's trail map, and words ("High-speed quad chair"); from
+The lift card has a sign for the kind of lift, drawn after Copper's trail map (a red badge; a chair shows one seat for each seat, a gondola its cabin), and words ("High-speed quad chair"); from
 the resort's own word, else from OpenStreetMap (type and seats). Only runs and lifts on the resort's own
 list are drawn.
 

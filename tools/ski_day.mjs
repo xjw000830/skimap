@@ -1,7 +1,8 @@
 /* What does a busy ski day cost at Cloudflare?  node tools/ski_day.mjs [groups=34] [people in a group=5] [metres]
  * Plays ski days of 6 hours on real runs and lifts (data/geo_*.json). Each person has the helper app Traccar Client (a locked phone) and looks
  * at the page for one minute every 10 minutes. All questions go through the real worker.js, with a storage in memory and a fast clock.
- * The app's rule, read in its source: one position after `metres` or 300 s; 60 s after it came to rest one last position, then nothing. After the day, 1 of 3 people forgets to stop the app and drives home. Not in this test: no signal, a GPS
+ * The app's rule, read in its source (traccar-client-sdk, LocationFilter.kt): one position after `metres` or `minute` s while it moves (iPhone; Android:
+ * only the distance, so this is the busier case); 60 s after it came to rest one last position, then nothing until it moves. After the day, 1 of 3 people forgets to stop the app and drives home. Not in this test: no signal, a GPS
  * that is wrong, a phone that takes a chairlift for rest. */
 import fs from "node:fs";
 import worker, { Group, Door, Phone } from "../worker.js";
@@ -54,7 +55,7 @@ for (let s = 1; s <= HOURS * 3600; s++) {
   clock += 1000;
   for (const p of crowd) {
     const was = p.quiet === 60; p.now = p.walk.next().value; p.quiet = p.now.rest ? Math.min(60, (p.quiet || 0) + 1) : 0; const [lat, lon] = p.now.at;
-    if (p.now.rest ? !was && p.quiet === 60 : !p.last || dist(p.last, p.now.at) >= metres || s - p.lastAt >= 300) {                  // the helper app
+    if (p.now.rest ? !was && p.quiet === 60 : !p.last || dist(p.last, p.now.at) >= metres || s - p.lastAt >= RULE.minute) {                  // the helper app
       p.last = p.now.at; p.lastAt = s; sent++;
       await ask("live", new URLSearchParams({ id: p.live, lat, lon, timestamp: Math.round(clock / 1e3), accuracy: 8, speed: p.now.rest ? 0 : 15 }));
     }
