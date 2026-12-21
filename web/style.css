@@ -161,6 +161,11 @@ main { flex: 1; min-height: 0; }
 .pop h4 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 7px; align-items: center; }
 .pop .meta { color: var(--muted); font-size: 12px; line-height: 1.55; }
 .pop .multi { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+/* groomed / moguls / trees: light blue icons, as on the resorts' own reports */
+.ft { display: inline-flex; align-items: center; gap: 4px; color: #2b9fd0; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ft svg { width: 17px; height: 13px; fill: currentColor; flex: none; }
+.pop .meta > span { white-space: nowrap; } .pop .meta .ft { margin-left: 12px; vertical-align: -2px; } .pop .meta .ft + .ft { margin-left: 10px; }
+.row .ft { margin-left: -4px; } .row .ft svg { width: 16px; height: 12px; } .row.closed .ft { opacity: .45; }
 
 /* ---------- right panel ---------- */
 #grip { display: none; }

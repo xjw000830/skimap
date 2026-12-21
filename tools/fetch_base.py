@@ -1,11 +1,14 @@
 """Download the ski area boundary, buildings, parking lots and roads from OpenStreetMap (Overpass API).
 
 Output: data/base_<resort>.json
-    {"boundary": [ring], "parking": [{"ring": ring, "name": name or null}], "buildings": [{"ring": ring, "h": metres}], "roads": [{"line": line, "kind": highway}]}
+    {"boundary": [ring], "parking": [{"ring": ring, "name": name or null}], "buildings": [{"ring": ring, "h": metres}], "roads": [{"line": line, "kind": highway}],
+     "tunnels": [{"line": line, "kind": highway, "name": name or null}]}
     rings and lines are lists of [lat, lon].
 boundary: landuse=winter_sports (the ski area's own outline).
 buildings: building=*; height from height=* or building:levels=* (3 m a level), else 7 m.
 roads: highway = primary ... residential, unclassified, and service roads that are not parking aisles.
+       Tunnels are kept apart ("tunnels"): the map draws roads on the ground, so I-70 in the Eisenhower Tunnel would cross
+       Loveland's slopes. A road through a building (tunnel=building_passage) and short or service tunnels (garage ramps) are left out.
 
 Usage: python3 tools/fetch_base.py <resort> [...]
 """
@@ -30,6 +33,12 @@ def height(t):
     return 3.0 * int(m.group()) + 2 if m else 7.0
 
 
+def length(line):
+    """metres along a line of [lat, lon]"""
+    import math
+    return sum(math.hypot((b[0] - a[0]) * 111320, (b[1] - a[1]) * 111320 * math.cos(math.radians(a[0]))) for a, b in zip(line, line[1:]))
+
+
 def main(key):
     s, w, n, e = RESORTS[key]["bbox"]; bb = f"{s},{w},{n},{e}"
     d = overpass(f"""[out:json][timeout:180];
@@ -38,7 +47,7 @@ def main(key):
  way["highway"~"^({ROADS})$"]({bb}););
 out geom tags;""")
     rg = lambda g: [[round(p["lat"], 7), round(p["lon"], 7)] for p in g]
-    out = {"boundary": [], "parking": [], "buildings": [], "roads": []}
+    out = {"boundary": [], "parking": [], "buildings": [], "roads": [], "tunnels": []}
     for el in d["elements"]:
         t = el.get("tags", {})
         if el["type"] == "relation":
@@ -54,6 +63,9 @@ out geom tags;""")
             out["parking"] += [{"ring": r, "name": t.get("name")} for r in rings if r[0] == r[-1]]
         elif "building" in t:
             out["buildings"] += [{"ring": r, "h": height(t)} for r in rings if r[0] == r[-1]]
+        elif "highway" in t and t.get("tunnel", "no") != "no":
+            if t["tunnel"] == "yes" and t["highway"] != "service" and length(rings[0]) >= 80:
+                out["tunnels"] += [{"line": r, "kind": t["highway"], "name": t.get("name")} for r in rings]
         elif "highway" in t and t.get("service") not in ("parking_aisle", "driveway", "drive-through"):
             out["roads"] += [{"line": r, "kind": t["highway"]} for r in rings]
     f = ROOT / "data" / f"base_{key}.json"

@@ -210,7 +210,8 @@ def main(key):
             "step": MESH_STEP, "nx": mesh.nx, "ny": mesh.ny, "hmin": float(mesh.H.min()), "hmax": float(mesh.H.max()), "hq": HQ,
             "cw": cover.shape[1], "ch": cover.shape[0], "cstep": COVER_STEP,
             "lines": {i: {**f, "lines": [dm(p) for p in xy]} for i, (f, xy) in feats.items()},
-            "base": base and {"boundary": [dm(p) for p in base["boundary"]], "roads": [dm(p) for p in base["roads"]],
+            "base": base and {"boundary": [dm(p) for p in base["boundary"]], "roads": [dm(p) for p in base["roads"]], "road_class": base["road_class"],
+                              "tunnels": [{**t, "p": dm(t["p"])} for t in base["tunnels"]],
                               "parking": [{**p, "p": dm(p["p"]), "rows": [dm(r) for r in p["rows"]]} for p in base["parking"]],
                               "buildings": [[h0, h, dm(p)] for h0, h, p in base["buildings"]]}}
     text = json.dumps(head, separators=(",", ":"), ensure_ascii=False).encode()

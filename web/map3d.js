@@ -48,6 +48,7 @@ const CSS = `
 .m3d .lbl { font-family: -apple-system, "Segoe UI", sans-serif; font-size: 11px; letter-spacing: .07em; text-transform: uppercase;
        paint-order: stroke; stroke: #fff; stroke-width: 3.2px; stroke-linejoin: round; pointer-events: auto; cursor: pointer; }
 .m3d .lbl.closed { stroke-width: 2.4px; }
+.m3d .arw { stroke: #fff; stroke-width: 2.2px; stroke-linejoin: round; paint-order: stroke; }
 /* selected name: dark text on a white outline (readable on the yellow glow), thin orange glow around it */
 .m3d .hl .lbl { fill: #111827; stroke: #fff; stroke-width: 4.5px; font-weight: 800; filter: drop-shadow(0 0 1.5px #e8590c) drop-shadow(0 0 1px #e8590c); }
 .m3d .sign { pointer-events: auto; cursor: pointer; }
@@ -313,6 +314,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     for (const [i, f] of Object.entries(lines)) {
       const ft = { ...f, objs: [], scr: [], pts: f.lines.map((l) => onGround(l, f.kind === "lift" ? 9 : LINE_UP)) };   // f.area: a glade drawn as an area (dashed outline)
       if (ft.area) ft.fall = fallLine(ft.pts);
+      findWays(ft);
       F[i] = ft;
     }
   }
@@ -378,6 +380,35 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       ro += 2;
     }
   }
+
+  /* the way a lift goes (up) and a run goes (down), shown by an arrow beside its name, only on a nearly flat line
+     (mean slope under ARROW_FLAT: traverses, cat tracks, flat lifts); on a steep line the slope itself shows the way.
+     Way: from the heights of the two ends; when they differ by less than ARROW_LEVEL metres, the order in which
+     OpenStreetMap draws the line (lifts bottom to top, runs top to bottom, by its rules) */
+  const ARROW_LEVEL = 5, ARROW_FLAT = 0.15;
+  function findWays(f) {
+    f.dirs = f.pts.map((p) => {
+      const n = p.length / 3; if (n < 2) return 0;
+      let L = 0; for (let k = 1; k < n; k++) L += Math.hypot(p[k * 3] - p[k * 3 - 3], p[k * 3 + 2] - p[k * 3 - 1]);
+      const dh = (p[p.length - 2] - p[1]) / EXAG, lift = f.kind === "lift";
+      if (L < 25 || Math.abs(dh) / L >= ARROW_FLAT) return 0;
+      return Math.abs(dh) >= ARROW_LEVEL && (lift ? dh < 0 : dh > 0) ? -1 : 1;     // -1: the way is against the point order
+    });
+    f.flat = !f.area && f.dirs.some((d) => d);
+  }
+  /* +1 when one goes along the line from world point a to b (label ends: [sx, sy, x, y, z]), -1 the other way,
+     0 no arrow (the label is on a steep part) */
+  function travel(f, a, b) {
+    if (!f.flat) return 0;
+    const mx = (a[2] + b[2]) / 2, mz = (a[4] + b[4]) / 2; let best = null;
+    f.pts.forEach((p, part) => { for (let k = 0; k < p.length; k += 3) { const d = Math.hypot(p[k] - mx, p[k + 2] - mz); if (!best || d < best.d) best = { d, part, k: k / 3 }; } });
+    const dir = f.dirs[best.part]; if (!dir) return 0;
+    const p = f.pts[best.part], n = p.length / 3, k0 = Math.max(0, best.k - 1), k1 = Math.min(n - 1, best.k + 1);
+    const tx = (p[k1 * 3] - p[k0 * 3]) * dir, tz = (p[k1 * 3 + 2] - p[k0 * 3 + 2]) * dir;
+    return tx * (b[2] - a[2]) + tz * (b[4] - a[4]) >= 0 ? 1 : -1;
+  }
+  const ARROW_D = "M-5,-1.3H0.6V-4L5,0L0.6,4V1.3H-5Z";        // an arrow pointing right, 10 wide (label units)
+
   /* place names (web/places.json): peaks and bases at a point, areas in the middle of the area's runs */
   function findPlaces() {
     const has = key + S.items.length; if (has === placesFor) return;      // a new status does not move the names
@@ -482,6 +513,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     // open lifts: full width from 3 metres a pixel (close), down to 60% of it at 9 (the whole resort on a phone)
     const thin = 1 - 0.4 * Math.min(1, Math.max(0, (V.mpp - 3) / 6));
     for (const [m, width] of liftMats) m.linewidth = width * thin;
+    roadWidths();
     const near = V.mpp < 2.6;                           // zoomed out: flat forest colour only (trees would be noise)
     if (near && !treeMesh) scene.add(treeMesh = trees(coverMap));              // made when first needed
     if (treeMesh) { treeMesh.visible = near; treeMesh.material.uniforms.right.value.set(cb, 0, sb); }
@@ -807,8 +839,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
 
   /* what a run's label shows: difficulty sign + name */
   function runLook(f) {
-    const sg = signShapes(f), nw = textW(f.label_name, FS, f.open ? 700 : 500), lead = sg ? sg.w + FS * 0.45 : 0;
-    return { sg, w: nw + lead, name: lead + nw / 2,      // total width; middle of the name from the label's left end
+    const sg = signShapes(f), nw = textW(f.label_name, FS, f.open ? 700 : 500), lead = sg ? sg.w + FS * 0.45 : 0, aw = f.flat ? 14 : 0;
+    return { sg, aw, w: nw + lead + aw, name: lead + nw / 2,      // total width (aw: room for the arrow); middle of the name from the sign's left end
       sig: [f.label_name, f.open, f.park, f.difficulty, f.sym, f.ex].join("|"),
       text: { class: "lbl" + (f.open ? "" : " closed"), fill: !f.open ? "#a0a9b4" : f.park ? "#d9480f" : TEXT[f.difficulty] || "#333", "font-weight": f.open ? 700 : 500 } };
   }
@@ -822,19 +854,26 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       const at = pointAt(way, d), a = w[0], b = w.at(-1), g = Math.atan2(b[1] - a[1], b[0] - a[0]), c = Math.cos(g), s = Math.sin(g);
       const flat = w.map(([x, y]) => [((x - at[0]) * c + (y - at[1]) * s) / z, ((y - at[1]) * c - (x - at[0]) * s) / z, 0, 0, 0]);    // in the label's own frame
       const own = { p: flat, s: cum(flat) }, start = (own.s.at(-1) - k.w) / 2, id = `m3d-p${S.ids++}`;
-      put({ key, f, kind: "run", cls: "run", sig: k.sig, at: world(at), from: world(a), to: world(b),
+      // the arrow: after the name when one goes the way the name reads, else before the sign
+      const side = k.aw ? travel(f, a, b) : 0, off = side < 0 ? k.aw : side > 0 ? 0 : k.aw / 2;
+      const along = (d0, d1) => {                        // translate + rotate onto the path between two distances
+        const u = pointAt(own, d0), v = pointAt(own, d1), m = pointAt(own, (d0 + d1) / 2);
+        return `translate(${m[0].toFixed(1)},${m[1].toFixed(1)}) rotate(${(Math.atan2(v[1] - u[1], v[0] - u[0]) / R).toFixed(1)})`;
+      };
+      put({ key, f, kind: "run", cls: "run", sig: k.sig + "|" + side, at: world(at), from: world(a), to: world(b),
         draw(n) {
           el("path", { id, fill: "none" }, n);
           const tp = el("textPath", { href: "#" + id, "text-anchor": "middle" }, el("text", k.text, n));
           el("tspan", { dy: FS * 0.36 }, tp).textContent = f.label_name;
           if (k.sg) el("g", { class: "sign" }, n).innerHTML = k.sg.svg;
+          if (side) el("path", { class: "arw", d: ARROW_D, fill: k.text.fill }, n);
         },
         shape(n) {
           n.querySelector("path").setAttribute("d", pathD(flat));
-          n.querySelector("textPath").setAttribute("startOffset", (start + k.name).toFixed(1));
-          if (!k.sg) return;
-          const u = pointAt(own, start), v = pointAt(own, start + k.sg.w), m = pointAt(own, start + k.sg.w / 2);
-          n.querySelector(".sign").setAttribute("transform", `translate(${m[0].toFixed(1)},${m[1].toFixed(1)}) rotate(${(Math.atan2(v[1] - u[1], v[0] - u[0]) / R).toFixed(1)})`);
+          n.querySelector("textPath").setAttribute("startOffset", (start + off + k.name).toFixed(1));
+          if (k.sg) n.querySelector(".sign").setAttribute("transform", along(start + off, start + off + k.sg.w));
+          if (side > 0) n.querySelector(".arw").setAttribute("transform", along(start + k.w - 10, start + k.w));
+          if (side < 0) n.querySelector(".arw").setAttribute("transform", along(start + 10, start) );
         } });
       cutGap(f, w, k.w * z);
       return true;
@@ -862,7 +901,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     } });
   }
   function placeLift({ f, key, old }) {                 // red block (grey when closed), centred on the drawn lift line
-    const way = f.ways[0], T = way.len, bw = textW(f.label_name, FL, 800) + 9, bh = FL * 1.6, z = size(), w = bw * z, h = bh * z;
+    const aw = f.flat ? 12 : 0, way = f.ways[0], T = way.len, bw = textW(f.label_name, FL, 800) + 9 + aw, bh = FL * 1.6, z = size(), w = bw * z, h = bh * z;
     if (w > T * (V.mpp > 3 && !isSel(f) ? (old ? 0.85 : 0.7) : 1.1)) return;   // zoomed out, part of the lift line must stay visible
     const fit = (d) => Math.max(w / 2, Math.min(T - w / 2, d)), now = oldSpot(way, old);
     const tries = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((t) => fit(t * T));
@@ -872,9 +911,11 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       if (backwards(a, b, old)) [a, b] = [b, a];
       const g = Math.atan2(b[1] - a[1], b[0] - a[0]);
       if (!claim(row(at[0], at[1], w, h * 0.55 + gap(), h * 0.6, Math.cos(g), Math.sin(g)), d === now)) continue;
-      put({ key, f, kind: "lift", cls: "lift-lbl", sig: f.label_name + f.open, at: world(at), from: world(a), to: world(b), draw(n) {
+      const side = aw ? travel(f, a, b) : 0;            // a white arrow in the box, at the end the lift goes to
+      put({ key, f, kind: "lift", cls: "lift-lbl", sig: f.label_name + f.open + side, at: world(at), from: world(a), to: world(b), draw(n) {
         el("rect", { x: -bw / 2, y: -bh / 2, width: bw, height: bh, rx: 2.5, fill: f.open ? "#d92c2c" : "#6c7786" }, n);
-        el("text", { "text-anchor": "middle", dy: FL * 0.36 }, n).textContent = f.label_name;
+        el("text", { "text-anchor": "middle", dy: FL * 0.36, x: -side * aw / 2 }, n).textContent = f.label_name;
+        if (side) el("path", { d: ARROW_D, fill: "#fff", transform: `translate(${side * (bw / 2 - 8)},0) scale(${side * 0.8},0.8)` }, n);
       } });
       return;
     }
@@ -1230,11 +1271,17 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   loop();
 
   /* ---------------- base areas: ski area boundary, roads, parking lots, buildings ---------------- */
-  let baseObjs = [], baseMats = [];
+  let baseObjs = [], baseMats = [], roadMats = [];
+  /* roads by class (see tools/gen_base.py): [fill, edge, width (m), least width (px)]. The width follows the zoom, as a
+     real road does, but never under the least width; highways warm yellow, other roads white with a grey edge */
+  const ROAD = [[0xf6d07a, 0xc4913c, 12, 3.2], [0xfbe6ad, 0xc6a565, 8.5, 2.6], [0xffffff, 0xa3acb7, 5.5, 2], [0xf9fafb, 0xb5bcc5, 3.5, 1.4]];
+  function roadWidths() {
+    for (const [m, metres, least, most] of roadMats) m.linewidth = Math.min(most, Math.max(least, metres / V.mpp));
+  }
   function buildBase(b) {
     baseObjs = drop(baseObjs);
     for (const m of baseMats) m.dispose();
-    baseMats = []; lots = [];
+    baseMats = []; roadMats = []; lots = [];
     if (!b) return;
     const add = (o, layer) => { if (layer) o.layers.set(layer); scene.add(o); baseObjs.push(o); return o; };
     const mat = (color, width, dash) => {
@@ -1246,14 +1293,22 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       const g = new LineGeometry(); g.setPositions(onGround(p, up)); const o = new Line2(g, m); o.renderOrder = ro;
       if (m.dashed) o.computeLineDistances(); return add(o, layer);
     };
-    // roads: light grey band with a darker edge, under the runs
-    const roadEdge = mat(0x9ea6b0, 4.2), road = mat(0xf4f5f7, 2.4);
-    for (const p of b.roads) { line(p, 1.5, roadEdge, 2); line(p, 1.5, road, 3); }
+    // roads: an edge under a fill, both under the runs; the edge is 1.2 m (at least 0.8 px) wider on each side
+    const rm = ROAD.map(([fill, edge, w, least]) => {
+      const e = mat(edge, 1), f = mat(fill, 1); roadMats.push([e, w + 2.4, least + 1.6, 19], [f, w, least, 16]);      // not wider: the slope beside a road in a cut bites into it
+      return [e, f];
+    });
+    b.roads.forEach((p, i) => { const [e, f] = rm[b.road_class?.[i] ?? 2]; line(p, 1.5, e, 2); line(p, 1.5, f, 3); });
+    // road tunnels: a faint dashed line over the mountain, and a portal where the road goes in
+    const tDash = mat(0x7d8792, 1.6, [9, 7]);
+    for (const t of b.tunnels || []) line(t.p, 3, tDash, 6, 2);
+    portals(b.tunnels || [], add);
+    roadWidths();
     // ski area boundary: red dashes on a white edge, over the trees (layer 2, like the glade outlines)
     const bEdge = mat(0xffffff, 5, [26, 16]), bLine = mat(0xe03131, 2.4, [26, 16]);
     for (const p of b.boundary) { line(p, 3, bEdge, 6, 2); line(p, 3, bLine, 7, 2); }
-    // parking lots: asphalt grey with a dark edge and white rows of cars, so they stand out from the snow
-    const pos = [], idx = []; const pEdge = mat(0x5f6874, 1.8), pRow = mat(0xffffff, 1.3);
+    // parking lots: light asphalt with a white curb and white rows
+    const pos = [], idx = []; const pEdge = mat(0xffffff, 2.2), pRow = mat(0xffffff, 1.1);
     lots = b.parking.sort((a, c) => c.area - a.area);
     for (const lot of lots) {
       const p = onGround(lot.p, 1.5);
@@ -1265,7 +1320,10 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     }
     if (pos.length) {
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-      add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x9aa3ae, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+      // flat between its outline points, so a lot on a hump may pass over its own white lines: it does not hide
+      // them (no depth written), and it is drawn after the terrain (renderOrder), over the snow
+      const o = add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xaeb6bf, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+      o.renderOrder = 1;
     }
     // buildings: blocks 1.5x their real height (as painted maps draw them), cream walls lit from the west, brown roofs
     const P = [], C = [], I = [], L = new THREE.Vector2(-0.8, 0.6).normalize();
@@ -1295,6 +1353,45 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     S.dirty = true;
   }
 
+  /* a tunnel portal: a concrete wall across the road with a dark arch, set into the slope; a long tunnel (over 1 km,
+     like the Eisenhower Tunnel) also has its ventilation building over the portal. Heights 1.5x, as the buildings */
+  function portals(tunnels, add) {
+    const P = [], C = [], I = [], col = new THREE.Color();
+    const quad = (a, b, c2, d, hex, f = 1) => {
+      const v = P.length / 3; P.push(...a, ...b, ...c2, ...d); col.setHex(hex).multiplyScalar(f);
+      for (let k = 0; k < 4; k++) C.push(col.r, col.g, col.b); I.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    };
+    const block = (cx, cz, dx, dz, w, depth, y0, y1, wall, top) => {     // box from (cx, cz) along (dx, dz), w wide
+      const nx = -dz, nz = dx, at = (s, t, y) => [cx + nx * s + dx * t, y, cz + nz * s + dz * t];
+      const c = [[-w / 2, 0], [w / 2, 0], [w / 2, depth], [-w / 2, depth]];
+      c.forEach(([s, t], k) => { const [s2, t2] = c[(k + 1) % 4]; quad(at(s, t, y0), at(s2, t2, y0), at(s2, t2, y1), at(s, t, y1), wall, [1, 0.8, 0.62, 0.8][k]); });
+      quad(...c.map(([s, t]) => at(s, t, y1)), top);
+    };
+    for (const t of tunnels) {
+      const p = onGround(t.p, 0), n = p.length / 3; if (n < 2) continue;
+      const W = [22, 17, 12, 9][t.c] ?? 12, hole = W * 0.55;
+      for (const [on, k0, k1] of [[t.a, 0, Math.min(3, n - 1)], [t.b, n - 1, Math.max(0, n - 4)]]) {
+        if (!on) continue;
+        const x = p[k0 * 3], z = p[k0 * 3 + 2], L = Math.hypot(p[k1 * 3] - x, p[k1 * 3 + 2] - z) || 1;
+        const dx = (p[k1 * 3] - x) / L, dz = (p[k1 * 3 + 2] - z) / L, g = groundY(x, z, true), H = hole * 1.25 * 1.5;
+        block(x, z, dx, dz, W, 6, g - 4, g + H, 0xd8d4cc, 0xc9c4ba);                 // the wall, 6 m into the slope
+        // the dark arch on its face: straight sides, then a half circle
+        const fx = x - dx * 0.2, fz = z - dz * 0.2, nx = -dz, nz = dx, r = hole / 2, side = hole * 0.6 * 1.5, v0 = P.length / 3;
+        const pts = [[0, 0]]; pts.push([-r, 0], [-r, side]);
+        for (let k = 1; k < 12; k++) { const a = Math.PI - k * Math.PI / 12; pts.push([r * Math.cos(a), side + r * Math.sin(a) * 1.5]); }
+        pts.push([r, side], [r, 0]);
+        col.setHex(0x23272e);
+        for (const [s, h] of pts) { P.push(fx + nx * s, g + h, fz + nz * s); C.push(col.r, col.g, col.b); }
+        for (let k = 1; k < pts.length - 1; k++) I.push(v0, v0 + k, v0 + k + 1);
+        if (t.L > 1000) block(x + dx * 6, z + dz * 6, dx, dz, W + 10, 18, g - 2, g + H + 10 * 1.5, 0xf3ede3, 0x8f7769);
+      }
+    }
+    if (!P.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
+    add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  }
+
   /* ---------------- public ---------------- */
   async function load(k, file, items) {
     const me = ++S.loading;                          // a newer load wins
@@ -1321,5 +1418,6 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   }
   function setItems(items) { S.items = items || []; applyItems(); moved(); }
   const itemsOnMap = (k) => (k === key ? new Set(shown.flatMap((f) => f.itemIdx)) : null);   // status items with a drawn line (null: map of k not loaded yet)
-  return { load, setItems, selectItems, itemsOnMap, whereHere, setHere, goHere, _debug: { V, S, E, labels, leaving, layout, moved, toScreen } };
+  const isZone = (it) => (it.osm || []).some((o) => F[o]?.area);       // drawn as a glade area
+  return { load, setItems, selectItems, itemsOnMap, whereHere, isZone, setHere, goHere, _debug: { V, S, E, shown: () => shown, labels, leaving, layout, moved, toScreen } };
 }

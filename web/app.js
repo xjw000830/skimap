@@ -119,12 +119,22 @@ function popHTML(idx) {
   return `<div class="pop">` + idx.map((i, k) => {
     const it = its[i];
     const d = it.kind === "lift" ? (it.type ? esc(it.type) : "Lift") : (DIFF_NAME[it.difficulty] || "Run");
-    const extra = [it.area && esc(it.area), it.hours && `Hours ${esc(it.hours)}`, it.night && "Stopped for the night", it.groomed && "Groomed",
-                   it.moguls && "Moguls", it.glades && "Glades"].filter(Boolean).join(" · ");
+    // one row under the name, wrapped only when the card is full: kind · area · hours, then the icons
+    const parts = [d, it.area && esc(it.area), it.hours && esc(it.hours), it.night && "Stopped for the night"].filter(Boolean);
     return `<div class="${k ? "multi" : ""}"><h4>${sym(it)} ${esc(it.name)} <span class="pill ${it.status}">${it.status}</span></h4>` +
-           (it.note ? `<p class="note">${esc(it.note)}</p>` : "") + `<div class="meta">${d}${extra ? "<br>" + extra : ""}</div></div>`;
+           (it.note ? `<p class="note">${esc(it.note)}</p>` : "") + `<div class="meta">${parts.map((x) => `<span>${x}</span>`).join(" · ")}${feats(it, true)}</div></div>`;
   }).join("") + `</div>`;
 }
+
+/* what a run is like: groomed today (from the resort), moguls and trees (from the resort, else from OpenStreetMap). Icons as on resort reports */
+const FEAT = [
+  ["groomed", "Groomed", '<path d="M3.5 7V3.6c0-.5.4-.9.9-.9h4.3l2.2 2.7h2.2c.5 0 .9.4.9.9V7z"/><path d="M5.2 4.2h3l1.3 1.6H5.2z" fill="#fff"/><rect x="2" y="7.8" width="12" height="3.4" rx="1.7"/><path d="M14.6 6.2v5.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>'],
+  ["moguls", "Moguls", '<path d="M.8 10.5c1.4-5 3.4-5 4.8 0 1.4-5 3.4-5 4.8 0 1.2-4 2.8-4 4 0z"/>'],
+  ["glades", "Trees", '<path d="M8 .8 12.6 9H3.4z"/><rect x="7.2" y="8.6" width="1.6" height="2.8" rx=".4"/>'],
+];
+const has = (it, k) => it[k] || (k === "glades" && it.kind !== "lift" && (/\bglades?\b/i.test(it.name) || !!M3?.isZone(it)));   // trees: also from the name or the map
+const feats = (it, words) => FEAT.filter(([k]) => has(it, k)).map(([, t, d]) =>
+  `<span class="ft" title="${t}"><svg viewBox="0 0 16 12" aria-hidden="true">${d}</svg>${words ? t : ""}</span>`).join("");
 
 const sym = (it) => `<i class="sym ${it.kind === "lift" ? "lift" : it.difficulty || "none"}"></i>`;
 
@@ -229,7 +239,7 @@ function renderList() {
     for (const { it, i } of xs) {
       const showPill = q || S.filter === "all";
       html += `<div class="row ${it.status} ${sel.has(i) ? "sel" : ""}" data-i="${i}">` +
-              `<span class="nm">${markQ(it.name, q)}</span>` +
+              `<span class="nm">${markQ(it.name, q)}</span>` + (it.kind === "lift" ? "" : feats(it, false)) +
               `${onMap(i) ? "" : '<span class="tag" title="Not drawn on this map">not on map</span>'}` +
               `${showPill ? `<span class="pill ${it.status}">${it.status}</span>` : (it.hours && it.kind === "lift" ? `<span class="tag">${esc(it.hours)}</span>` : "")}</div>`;
     }
@@ -486,6 +496,7 @@ function fillWxRow(row, k, sc) {
 const ME = { watch: null, pos: null, face: null, follow: false, first: false, far: false, note: "", at: 0 };
 const DECL = 8;                                  // compasses show magnetic north; in Colorado it lies about 8° east of true north
 const OLD_FIX = 30e3;                             // a position older than this (ms) is drawn grey
+const NEAR = 120;                                 // m: closer than this to a run or lift, the label says "Near <its name>"
 
 function tapMe() {
   if (ME.watch == null) {
@@ -528,8 +539,12 @@ function updateMe() {
     const gps = old ? `position is ${Math.round((Date.now() - ME.at) / 60e3) || "<1"} min old` : `GPS ±${Math.round(p.acc)} m`;
     const on = n && n.d < 2000;                              // farther than 2 km from every run: not at this resort
     if (!on) ME.note = `You are ${n ? Math.round(n.d / 1609) + " miles" : "far"} from ${esc(shortName(S.cur))}`;
-    else ME.note = (n.on || n.d <= Math.max(40, p.acc) ? `<b>${esc(it.name)}</b> <span class="pill ${n.status}">${n.status}</span>` : `${Math.round(n.d)} m from <b>${esc(it.name)}</b>`) +
-      `<br><small>${h ? Math.round(h * 3.28084).toLocaleString() + " ft · " : ""}${gps}${n.hid ? "<br>Behind the mountain: turn the map" : ""}</small>`;
+    else {
+      // on a run or lift: its name; close to one: "Near ..."; farther: no name, as the page does not know where you go
+      const where = n.on || n.d <= Math.max(40, Math.min(p.acc, 80)) ? `<b>${esc(it.name)}</b> <span class="pill ${n.status}">${n.status}</span>`
+                  : n.d <= NEAR ? `Near <b>${esc(it.name)}</b>` : "";
+      ME.note = (where ? where + "<br>" : "") + `<small>${h ? Math.round(h * 3.28084).toLocaleString() + " ft · " : ""}${gps}${n.hid ? "<br>Behind the mountain: turn the map" : ""}</small>`;
+    }
     ME.far = !on;
     if (!on) { ME.follow = false; ME.first = false; }
     else if (ME.follow) { M3.goHere(ME.first); ME.first = false; }
