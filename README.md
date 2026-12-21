@@ -54,6 +54,8 @@ Then open http://localhost:8765. Only Python 3 is needed (no extra packages). Th
 
 https://whereweskiing.com/ runs at Cloudflare. `wrangler.jsonc` and `worker.js` run the page at Cloudflare: it serves the files that `build_site.py` makes, and the small
 server `worker.js` gives the newest status and weather of a resort in one small answer (`now/<resort>`, kept for 2 minutes).
+The page asks for the resort on the screen, then for all others in one question (`now/<resort>,<resort>,...`), then alone for those that were not ready: the free plan of
+Cloudflare counts questions (100,000 a day), not their size.
 It also passes on the data of Eldora, Copper, Loveland, Snowmass and Aspen (`relay/<resort>`), which
 do not answer other web pages. The page asks for newer data itself when it is opened, so no timer is needed.
 Settings at Cloudflare (Workers Builds, connected to this repository): build command `python3 build_site.py`, deploy command
@@ -99,16 +101,56 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
 - Arrow button: blue dot = you, light circle = accuracy, small pointer = the direction you face (iPhone compass, else
   the direction you move). The box at the top names the nearest run or lift, its status and the ground height. Tap once
   more to turn it off. Dragging the map stops the centring; tap the button to centre again. Grey dot = no news for 30 s.
-- The position is used only inside the page and is sent nowhere. The page cannot follow you while the phone is locked.
-- `web/track.js` makes the dot calm and puts it on the right line. It drops wild GPS points, holds the dot still while you stand,
-  and picks the run or lift from distance, direction and the line before (a lift is boarded at its bottom). GPS is off while the
-  page is hidden. A pale dot is behind a mountain. Made-up ski days on all 13 maps (`node tools/check_track.mjs`): the right lift
-  about 99% of the time, the right run about 96%; the nearest line alone gives 91% and 88%. Not yet tested on a real ski day.
+- The position is used only inside the page and is sent nowhere, unless you are in a group of friends (next part). The page
+  cannot follow you while the phone is locked.
+- Which run or lift: `web/track.js`. Wild GPS points are left out, a standing dot stays still, and the line is chosen by distance, direction and
+  the line before (a lift is boarded at its bottom). On a lift the dot is on its line; on a run it goes to the line when it is closer than 12 m.
+  Pale dot = a mountain is in front of it. One GPS stream for the page, off while the page is hidden.
+- `node tools/check_track.mjs` plays 2-hour ski days with GPS errors on all 13 maps: right lift 98% of the time (nearest line alone: 91%), right run 95% (87%).
+  Made-up skiers; not yet compared with a real ski day.
 - Without signal: `web/sw.js` serves the saved page, maps and last status (the page shows the age).
 - `sw.js` runs only on the public page, not on port 8765, so edits show at once there. `build_site.py` writes the
   versions into it; phones load the page or the maps again only when they changed.
   For some minutes after a publish, Cloudflare may still send some old files. `sw.js` checks the fingerprint of each file and saves a
   new version only when it is complete; until then the phone keeps the old version and tries again at the next visit.
+
+## Ski with friends (test)
+
+Friends in a group see each other on the map. The button with two people stands under the arrow button. It shows on this
+computer and on the test page; on the public page only after one visit with `?friends=1`, or through an invitation.
+
+- Create a group, or join with the link or the 6-digit code. No account. A name is enough; this phone remembers it. At most 12
+  people; every group ends at 5 PM in Colorado (made from 4 PM on: at 10 PM, for night skiing; from 9 PM on: the next day at 5 PM; `endOf` in `groups.js`).
+- In a group = sharing. The page sends the position and asks for the others only while it is on the screen: people look in the lift, at the base or when they stop,
+  and only for a minute, so then they get the best there is: every 5 s when a friend moves or also looks, 20 s when all rest, 60 s when nobody else is there
+  (`pace` in `groups.js`). Between two answers the dots move on along the lift or run, at most 90 m (`ahead` in `web/track.js`).
+- 10 minutes outside the resort = gone home: the position is deleted, the list says "Left the resort at 3:40 PM", and the helper app is told to stop (`home` in `groups.js`).
+  "Leave" deletes the person and the position at once (without signal: as soon as there is signal again).
+- 6 digits = 1,000,000 codes. So that nobody can try them all, one internet connection gets 20 wrong codes an hour (`Door` in `worker.js`); the number
+  of wrong codes is kept for one hour. A person who joins is always in the list, so nobody can watch unseen.
+- The server keeps only the newest position of each person (with speed and direction), for at most 2 hours, never a track.
+- `worker.js` answers at `/group`. Each group has its own small store at Cloudflare (a "Durable Object"), made at the first question and
+  empty again when the group ends. The test page has its own groups. Code, key and position are never in an address; the log of
+  each question is switched off in `wrangler.jsonc` (errors are still logged).
+- Cost (`tools/ski_day.mjs`: 6 hours, all with the helper app, a look of one minute every 10 minutes): about 1,100 questions a person and day. The free plan of Cloudflare
+  (100,000 questions and 100,000 saved rows a day) is enough for about 90 skiers on one day; the plan for $5 a month for more than 170 on every day.
+  Over the free limit the group gets no answers until 5 PM (midnight UTC); the maps and the lift status still work.
+- Full colour = live (less than 2 minutes), pale = up to 15 minutes, dashed ring = older.
+- **Position with a locked phone.** A web page gets no position then. Who wants it also installs the free app Traccar Client (iPhone, Android).
+  The page sets it up with a link, starts it with "Go live" and stops it with "Leave". The app sends `POST /live` with its own secret and the position;
+  `Phone` in `worker.js` is the address book: secret -> code of today's group (deleted when the person leaves, or when the group ends). Height and battery are dropped.
+  - Settings: one position after 100 m (`metres` in `groups.js`) or 5 minutes, one exact position when the phone comes to rest, then nothing; no old positions later.
+    The app cannot be slowed down by the server, so this distance decides the load. A new value in `groups.js` makes the page ask each phone to connect again.
+  - "Resting" or "no signal?": while the phone moves, the app sends at least every 5 minutes; when it comes to rest it sends one early position, then nothing (`rest` in `groups.js`).
+  - **Stop and ask from outside** (off until the key is there): with the owner's key of traccar.org as the secret `TRACCAR_KEY` at Cloudflare, the server tells the app "stop" when the
+    person leaves, drives home, or the group ends, again after 15 minutes if it still sends; and "send your position now" when somebody looks at a friend whose app is silent for 3 minutes, at most every 15 minutes.
+    Open: may other servers use this message service, its price, and how an iPhone treats the messages (it allows only a few an hour, none after the app was swiped away).
+    The app gives its message address to our server only when it starts, so this works from the second start on.
+  - Without it, the page shows a red button "Stop Traccar" at the next visit. Positions without a group are thrown away with one question each (no store is asked for 5 minutes).
+  - `node tools/ski_day.mjs` plays ski days on real runs through the real `worker.js` and counts questions and saved rows.
+- `groups.js` has the rules. Check (also of the server): `node tools/check_groups.mjs`.
+- Test without a resort: `http://localhost:8765/try` shows two phones, fake friends on real runs (a group with the code 123 456 is always there), and buttons for no signal,
+  blocked location, a locked phone and later times.
 
 ## Data sources
 
@@ -145,6 +187,9 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
 - `web/about/` – the drawings of the two skiers: `people.webp` (all poses in one picture, 105 KB) and `people.json` (their places). The slope makes every
   size from them. The films and the programs that made the drawings are on the owner's computer, not in the repository
 - `web/map3d.js` – the map
+- `web/track.js` – clean GPS, the right run or lift, dots that move on
+- `web/friends.js` – the group of friends: button, list, own position
+- `groups.js` – rules of a group; `tools/try/` – its test page (needs Node)
 - `web/lib/` – three.js 0.160.0 (MIT license), an unchanged copy, so the map does not depend on another site
 - `web/gen/<resort>.bin` – the map data of a resort, one small file (format: see `tools/gen_3d.py`)
 - `web/sw.js` – keeps the page and maps on the phone for use without signal

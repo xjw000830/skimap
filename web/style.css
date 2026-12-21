@@ -305,6 +305,37 @@ main { flex: 1; min-height: 0; }
   box-shadow: 0 1px 6px #0004; display: grid; place-items: center; padding: 0; }
 #me svg { fill: none; stroke: var(--ink2); stroke-width: 2; stroke-linejoin: round; transform: translate(-1px, 1px); }
 #me.on svg { stroke: #1a73e8; } #me.follow svg { fill: #1a73e8; }
+/* friends (web/friends.js): the button under the arrow (a computer has no arrow), and the list in the place of the runs */
+#pals { position: absolute; right: 12px; top: 126px; z-index: 640; width: 46px; height: 46px; border: 0; border-radius: 50%; background: var(--raised); box-shadow: 0 1px 6px #0004; display: grid; place-items: center; padding: 0; }
+#pals[hidden] { display: none; } #me[hidden] + #pals { top: 70px; }
+#pals svg { width: 25px; height: 25px; fill: none; stroke: var(--ink2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } #pals.on svg { stroke: var(--accent); }
+#pals b { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--accent); color: var(--raised); font-size: 12.5px; line-height: 20px; text-align: center; }
+.panel:not(.fr) > #friends, .panel.fr > :is(#stats, #wx, .grow, #offline) { display: none; }
+#friends { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.4; }
+#friends p { margin: 0; } #friends p.muted { font-size: 12.5px; } #friends .bad { color: var(--lift); font-weight: 600; font-size: 14px; } #friends .sure { text-align: center; font-weight: 650; }
+#friends .warn { padding: 8px 10px; border-radius: 9px; background: var(--warn-bg); color: var(--warn); font-size: 13px; margin-bottom: 6px; } #friends .alone { padding: 8px; }
+#friends .hd { display: flex; align-items: center; gap: 10px; } #friends h3 { margin: 0; font-size: 18px; min-width: 0; overflow-wrap: anywhere; }
+#friends .x { margin-left: auto; align-self: flex-start; border: 0; background: none; color: var(--muted); font-size: 26px; line-height: 1; padding: 2px 8px; margin-right: -8px; }
+#friends .code { display: flex; align-items: center; gap: 8px; min-height: 36px; flex: none; border: 0; border-radius: 8px; background: var(--soft); color: var(--ink); padding: 5px 10px; font: 700 15px ui-monospace, Menlo, monospace; letter-spacing: .06em; }
+#friends label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
+#friends input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; height: 44px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 11px; background: var(--raised); color: var(--ink); font: inherit; font-size: 16px; font-weight: 500; outline: none; }
+#friends input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #0b4fa31f; } .six { position: relative; display: flex; gap: 8px; margin-top: 4px; }
+#friends .six i { flex: 1; height: 52px; display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 11px; background: var(--raised); color: var(--ink); font-size: 24px; font-style: normal; font-weight: 650; } #friends .six i:nth-of-type(4) { margin-left: 8px; }
+#friends .six input { position: absolute; inset: 0; z-index: 1; height: 100%; margin: 0; opacity: 0; } #friends .six input:focus ~ i.now { border-color: var(--accent); box-shadow: 0 0 0 3px #0b4fa31f; } #friends .six.wrong i { border-color: var(--lift); }
+#friends .code svg { width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } #friends input::placeholder { color: var(--muted); opacity: .6; }
+#friends .big { flex: 1 0 auto; min-height: 46px; max-height: 46px; border: 1px solid transparent; border-radius: 13px; background: var(--accent); color: var(--panel); font-size: 16px; font-weight: 650; } #friends .big:disabled { opacity: .5; }
+#friends .two { background: none; border-color: var(--edge); color: var(--ink); } #friends .green { background: #16794a; color: #fff; } #pals.stop { background: var(--lift); } #pals.stop svg { stroke: #fff; }
+#app { flex: none; } #app:empty { display: none; } #app .big { width: 100%; box-sizing: border-box; display: grid; place-items: center; text-decoration: none; } #app ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+#app li { display: grid; grid-template-columns: 26px 1fr; gap: 3px 10px; align-items: center; } #app li > b { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); text-align: center; line-height: 26px; } #app small { grid-column: 2; color: var(--muted); font-size: 12.5px; } #friends .red { background: var(--lift); color: #fff; }
+#friends .pair { flex: none; display: flex; gap: 10px; } #friends .pair .big { flex: 1; }
+#people { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; }
+.pal:is(div, form) { display: flex; align-items: center; border-radius: 11px; } div.pal:hover { background: var(--hover); } form.pal { gap: 11px; padding: 6px 8px; } #friends form.pal input { flex: 1; min-width: 0; margin: 0; }
+.pal .to { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 8px; border: 0; background: none; color: var(--ink); text-align: left; font-size: 15px; } .pal .to span { min-width: 0; } .pal b { font-weight: 650; }
+.pal small { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pal em, .palinfo em { font-style: normal; font-weight: 650; color: var(--open); }
+.pal .pen { flex: none; width: 44px; height: 44px; border: 0; background: none; } .pal .pen svg { width: 19px; height: 19px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; }
+.pal .save { border: 0; background: var(--accent); color: var(--panel); border-radius: 10px; height: 44px; padding: 0 16px; font-size: 15px; font-weight: 650; }
+.face { flex: none; display: grid; place-items: center; width: 34px; height: 34px; box-sizing: border-box; border-radius: 50%; background: var(--c); color: #fff; font-style: normal; font-weight: 700; font-size: 15px; }
+.face.old { background: color-mix(in srgb, var(--c) 55%, #fff); } .face.gone { background: none; border: 2px dashed var(--c); color: var(--c); } .info .face { width: 24px; height: 24px; font-size: 12px; }
 #here { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 630; width: max-content; max-width: calc(100% - 136px);
   background: var(--glass); border-radius: 12px; box-shadow: 0 1px 6px #0003; padding: 6px 12px; font-size: 14px; line-height: 1.35; text-align: center; }
 #here small { color: var(--muted); font-size: 12px; }
@@ -355,6 +386,8 @@ main { flex: 1; min-height: 0; }
   .card.grow { flex: 1; height: auto; min-height: 0; padding-top: 6px !important; }
   .panel[data-at="half"] #list { padding-bottom: calc(var(--foot) + 10px); }
   #list { overflow: hidden; } .panel:not([data-at="low"]) #list { overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
+  .panel #friends { padding: 2px 16px calc(14px + var(--foot)); } .panel[data-at="half"] #friends { padding-bottom: calc(14px + var(--foot)); }
+  #people { touch-action: pan-y; overscroll-behavior: contain; }
   #offline { flex: none; padding: 6px 0 calc(8px + var(--foot) * .7); }
   .panel[data-at="low"]:not(.drag) :is(#stats > .muted, .grow, #offline) { opacity: 0; } .panel :is(#stats > .muted, .grow, #offline) { transition: opacity .2s; }      /* only the numbers while it is low */
   .row { padding: 10px 8px; font-size: 15px; }

@@ -1,4 +1,4 @@
-/* Does the dot sit on the right run or lift?  node tools/check_track.mjs [people for each resort = 6]
+/* Does the dot sit on the right run or lift?  node tools/check_track.mjs [people for each resort = 6] [metres]
  * Plays 2 hours of skiing on the real maps (web/gen/*.bin) with the GPS errors of phones, and asks web/track.js. Compared with the old way:
  * the nearest line. The true place is known, because the skier is invented.
  *   errors     a slow drift of 4 to 6 m (PLoS One 2025), and every few minutes a wild point 40 to 130 m away
@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import { gunzipSync } from "node:zlib";
 import "../web/track.js";
-const [PEOPLE = 6] = process.argv.slice(2).map(Number), R = Math.PI / 180, EXAG = 1.35, HOURS = 2;
+const [PEOPLE = 6, METRES = 100] = process.argv.slice(2).map(Number), R = Math.PI / 180, EXAG = 1.35, HOURS = 2;
 let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; }, gauss = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
 const any = (l) => l[Math.floor(rnd() * l.length)], hyp = Math.hypot;
 
@@ -53,7 +53,7 @@ for (const file of fs.readdirSync(new URL("../web/gen", import.meta.url)).filter
   const net = Track.net(open(file.slice(0, -4)));
   const nearest = (x, z) => { let b = null; for (const w of net.ways) for (let k = 1; k < w.n; k++) { const p = w.p, ax = p[3 * k - 3] - x, az = p[3 * k - 1] - z; if (Math.abs(ax) > 600 || Math.abs(az) > 600) continue; const dx = p[3 * k] - x - ax, dz = p[3 * k + 2] - z - az, t = Math.max(0, Math.min(1, -(ax * dx + az * dz) / (dx * dx + dz * dz || 1))), d = hyp(ax + t * dx, az + t * dz); if (!b || d < b.d) b = { w, d }; } return b && b.d < 40 ? b.w : null; };
   for (let i = 0; i < PEOPLE; i++) {
-    const tidy = Track.clean(), drift = [0, 0], size = any([4, 4, 6]); let me = null, jump = 0, far = null, oldDot = null, rawDot = null;
+    const tidy = Track.clean(), drift = [0, 0], size = any([4, 4, 6]); let me = null, pal = null, one = null, two = null, last = null, quiet = 0, sent = null, was = null, jump = 0, far = null, oldDot = null, rawDot = null;
     const walk = day(net.ways);
     for (let t = 0; t < HOURS * 3600; t++) {
       const p = walk.next().value; for (const c of [0, 1]) drift[c] = drift[c] * .98 + gauss() * size / 1.42 * .2;      // about `size` m in the middle
@@ -65,7 +65,12 @@ for (const file of fs.readdirSync(new URL("../web/gen", import.meta.url)).filter
       if (t % 5 === 0 && kind) { add(`${kind} new`, +same(me.w, p.w)); add(`${kind} old`, +same(nearest(raw.x, raw.z), p.w)); if (me.w && me.w.lift !== p.w.lift) add(`${kind} mix`, 1); else add(`${kind} mix`, 0); }
       add("off new", hyp(me.at[0] - p.x, me.at[2] - p.z)); add("off raw", hyp(raw.x - p.x, raw.z - p.z));
       if (p.v === 0 && oldDot) { add("shake new", hyp(me.at[0] - oldDot[0], me.at[2] - oldDot[2])); add("shake raw", hyp(raw.x - rawDot.x, raw.z - rawDot.z)); } oldDot = p.v === 0 ? me.at : null; rawDot = raw;
-      if (process.env.WHY) add(`me ${kind} ${p.v ? "moves" : "stands"} ${same(me.w, p.w) ? "right" : "wrong"}`, hyp(me.at[0] - p.x, me.at[2] - p.z));
+      // the same person as a friend with a locked phone: a position after METRES, and one when the phone comes to rest
+      quiet = p.v === 0 ? quiet + 1 : 0; const rest = quiet === 60;                   // the app notices a stop after 60 s
+      if (!sent || !jump && (rest || hyp(raw.x - sent.x, raw.z - sent.z) >= METRES)) { sent = { ...raw, t }; const f = { ...raw, acc: fix.acc, v: rest ? 0 : fix.v, h: fix.h, t: t * 1000 }; pal = net.follow(pal, f); one = net.follow(null, f); two = last ? net.follow(net.follow(null, last), f) : one; last = f; }
+      const g = net.ahead(pal, t - sent.t, METRES * .9); add("pal plain", hyp(sent.x - p.x, sent.z - p.z)); add("pal new", hyp(g[0] - p.x, g[2] - p.z)); if (kind && t % 5 === 0) { add(`pal ${kind}`, +same(pal.w, p.w)); add(`one ${kind}`, +same(one.w, p.w)); add(`two ${kind}`, +same(two.w, p.w)); }
+      if (process.env.WHY) { const b = hyp(g[0] - p.x, g[2] - p.z); add(`why ${kind} ${p.v ? "moves" : quiet < 60 ? "just stopped" : "rests"} ${same(pal.w, p.w) ? "right" : "wrong"}`, b); const m = hyp(me.at[0] - p.x, me.at[2] - p.z); add(`me ${kind} ${p.v ? "moves" : "stands"} ${same(me.w, p.w) ? "right" : "wrong"}`, m); }
+      was = p;
     }
   }
 }
@@ -75,6 +80,9 @@ console.log(`  right lift       ${pc("lift old")}              ${pc("lift new")}
 console.log(`  right run        ${pc("run old")}              ${pc("run new")}   (a lift shown on a run: ${pc("run mix").trim()})`);
 console.log(`  beside the truth ${q("off raw", .5).toFixed(0)} m, 99%: ${q("off raw", .99).toFixed(0)} m      ${q("off new", .5).toFixed(0)} m, 99%: ${q("off new", .99).toFixed(0)} m`);
 console.log(`  jumps while I stand, each second  ${mean("shake raw").toFixed(1)} m -> ${mean("shake new").toFixed(1)} m`);
+console.log(`a friend, locked phone, every ${METRES} m: right lift ${pc("pal lift").trim()}, right run ${pc("pal run").trim()}`);
+console.log(`  just opened the page, only the last position known: ${pc("one lift").trim()}, ${pc("one run").trim()}; the last two known: ${pc("two lift").trim()}, ${pc("two run").trim()}`);
+console.log(`  beside the truth: last position ${q("pal plain", .5).toFixed(0)} m (95%: ${q("pal plain", .95).toFixed(0)} m), moved on along the line ${q("pal new", .5).toFixed(0)} m (95%: ${q("pal new", .95).toFixed(0)} m)`);
 console.log(`  work for the phone: ${(ms / steps).toFixed(3)} ms for each point`);
-if (process.env.WHY) for (const k of Object.keys(T).filter((k) => /^me /.test(k)).sort()) console.log(k.padEnd(36), String(T[k].length).padStart(7), `middle ${q(k, .5).toFixed(0)} m, 95% ${q(k, .95).toFixed(0)} m, 99% ${q(k, .99).toFixed(0)} m`);
+if (process.env.WHY) for (const k of Object.keys(T).filter((k) => /^(why|me) /.test(k)).sort()) console.log(k.padEnd(36), String(T[k].length).padStart(7), `middle ${q(k, .5).toFixed(0)} m, 95% ${q(k, .95).toFixed(0)} m, 99% ${q(k, .99).toFixed(0)} m`);
 if (mean("lift new") < .9 || mean("run new") < mean("run old")) { console.error("track: worse than expected"); process.exit(1); }

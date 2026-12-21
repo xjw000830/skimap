@@ -1,7 +1,7 @@
-/* Where am I really? Three parts for the blue dot; no network, nothing is sent from here.
+/* Where is a skier really? Three parts, used for my own dot and for friends; no network, nothing is sent from here.
  *   Track.clean()   throws wild GPS points away and calms the dot while somebody stands
- *   Track.net()     the runs and lifts of a map; net.follow() finds the one I am on
- *   Track.gps()     the GPS stream, switched off while the page is hidden
+ *   Track.net()     the runs and lifts of a map; net.follow() finds the one a person is on, net.ahead() moves the dot on until the next news
+ *   Track.gps       one GPS stream for the whole page, switched off while the page is hidden
  * Also runs in Node (tools/check_track.mjs plays ski days with GPS errors). Distances in metres, speeds in m/s, headings in degrees. */
 "use strict";
 globalThis.Track = (() => {
@@ -91,12 +91,12 @@ globalThis.Track = (() => {
       if (to.w.lift) return bottom(to) ? RUN : JUMP;
       return from.w.lift && !top(from) ? JUMP : RUN;
     }
-    /* was: what follow() gave before, or null. fix: { x, z, acc, v, h, t }. -> { w (null: beside every line), d, s, at: [x, height, z], c (costs), t } */
+    /* A locked phone sends only every 100 m: much can happen in between, so a change costs less then (ease).
+     * was: what follow() gave for this person before, or null. fix: { x, z, acc, v, h, t }. -> { w (null: beside every line), d, s, at: [x, height, z], c (costs), t } */
     function follow(was, fix) {
       const now = [null, ...around(fix.x, fix.z)], dt = was ? (fix.t - was.t) / 1e3 : 1e9, fresh = dt > 300;
       const same = was && Math.hypot(fix.x - was.x, fix.z - was.z) < 1.5, part = fresh ? 1 : clamp(dt / 4, .05, 1) * (same ? .25 : 1);      // points of one moment have the same error: they count together
-      const ease = dt > 60 ? .2 : 1,       // much can happen in a minute: then a change costs less
-         costs = new Map(); let best = null, low = Infinity;
+      const ease = dt > 60 || was && Math.hypot(fix.x - was.x, fix.z - was.z) > 60 ? .2 : 1, costs = new Map(); let best = null, low = Infinity;
       for (const c of now) {
         const o = c ? seen(c, fix) : OFF; let before = 0;
         if (!fresh) { before = Infinity; for (const [w, b] of was.c) before = Math.min(before, b.cost + (w === (c?.w ?? null) ? 0 : ease * step(b.c, c))); }
@@ -106,31 +106,42 @@ globalThis.Track = (() => {
       const r = { x: fix.x, z: fix.z, t: fix.t, c: costs, w: best?.w ?? null, d: best?.d, s: best?.s, v: fix.v, h: fix.h, dir: best?.dir };
       r.at = place(r); return r;
     }
-    /* On a lift the dot is on its line. On a run the dot goes to the line when it is closer than 12 m (the GPS error), and stays beside it when far */
+    /* A person on a lift is on its line. On a run the dot goes to the line when it is closer than 12 m (the GPS error), and stays beside it when far */
     function place(r) {
       if (!r.w || r.w.area) return [r.x, null, r.z];
       const q = point(r.w, r.s), d = Math.hypot(r.x - q[0], r.z - q[2]), keep = r.w.lift || d < 12 ? 0 : Math.min(1, (d - 12) / 33);
       return [q[0] + (r.x - q[0]) * keep, keep ? null : q[1], q[2] + (r.z - q[2]) * keep];       // no height: on the ground
     }
-    return { follow, ways };
+    /* sec after the last news: along the lift, or down the run. Never more than `most` metres: after that the phone would have sent a new
+     * position. When that position is late, the person stopped somewhere on these metres: the dot waits in the middle of them */
+    function ahead(r, sec, most = 90) {
+      if (!r.w || r.w.area || !(r.v > 1) || sec <= 0) return r.at;
+      const w = r.w, way = w.lift ? 1 : w.down || (r.h == null ? 0 : turn(r.h, r.dir) < 1 ? 1 : -1), pace = r.v * (w.lift ? 1 : .8), late = pace * sec > most * 1.5, go = late ? most / 2 : Math.min(pace * sec, most);
+      if (w.lift && r.h != null && turn(r.h, r.dir) > 1) return r.at;
+      const q0 = point(w, r.s), q = point(w, r.s + way * go); return [r.at[0] + q[0] - q0[0], r.at[1] == null ? null : q[1], r.at[2] + q[2] - q0[2]];
+    }
+    return { follow, ahead, ways };
   }
 
-  /* ---------- 3. the GPS stream ----------
-   * Only while the page is on the screen. iPhones sometimes stop a stream after the page was in the background, so it starts new each time
-   * the page comes back, and after 40 s of silence. -> a function that ends it */
-  function gps(ok, bad) {
-    const tidy = clean(); let id = null, last = 0, timer = 0;
+  /* ---------- 3. one GPS stream ----------
+   * My dot and the group both need the position: one stream for both, only while somebody listens and the page is on the screen. iPhones
+   * sometimes stop a stream after the page was in the background, so it starts new each time the page comes back, and after 40 s of silence. */
+  const gps = (() => {
+    const ears = new Set(); let id = null, tidy = clean(), last = 0, timer = 0;
     const stop = () => { if (id != null) navigator.geolocation.clearWatch(id); id = null; clearInterval(timer); };
     function go() {
-      stop(); if (document.hidden) return;
+      stop(); if (!ears.size || document.hidden) return;
       last = Date.now(); timer = setInterval(() => { if (Date.now() - last > 40e3) go(); }, 10e3);
       id = navigator.geolocation.watchPosition((p) => {
         const c = p.coords; last = Date.now();
-        const fix = tidy({ lat: c.latitude, lon: c.longitude, acc: c.accuracy, v: c.speed, h: c.heading, t: Math.min(last, p.timestamp || last) }); if (fix) ok(fix);
-      }, (e) => { last = Date.now(); if (e.code === 1) stop(); bad(e); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20e3 });
+        const fix = tidy({ lat: c.latitude, lon: c.longitude, acc: c.accuracy, v: c.speed, h: c.heading, t: Math.min(last, p.timestamp || last) });
+        if (fix) for (const e of [...ears]) e.ok(fix);
+      }, (e) => { last = Date.now(); if (e.code === 1) stop(); for (const x of [...ears]) x.bad?.(e); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20e3 });
     }
-    document.addEventListener("visibilitychange", go); go();
-    return () => { document.removeEventListener("visibilitychange", go); stop(); };
-  }
+    return {
+      on(ok, bad) { const ear = { ok, bad }; if (!ears.size) { tidy = clean(); document.addEventListener("visibilitychange", go); } ears.add(ear); if (id == null) go(); return () => { ears.delete(ear); if (!ears.size) { document.removeEventListener("visibilitychange", go); stop(); } }; },
+      get running() { return id != null; },
+    };
+  })();
   return { clean, net, gps };
 })();

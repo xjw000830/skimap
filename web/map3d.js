@@ -95,14 +95,20 @@ const CSS = `
 .m3d .me .dot { fill: #1a73e8; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 1px 2px #0007); }
 .m3d .me .face { fill: #1a73e8; stroke: #fff; stroke-width: 1.5; }
 .m3d .me.old .dot, .m3d .me.old .face { fill: #868e96; }
-.m3d .me.hid .dot, .m3d .me.hid .face { opacity: .45; }       /* behind a mountain */
+.m3d .me.hid .dot, .m3d .me.hid .face, .m3d .pal.hid { opacity: .45; }       /* behind a mountain */
+/* friends: a dot with the first letter, and the name. Pale = some minutes old, only a ring = older than 15 minutes */
+.m3d .pal { pointer-events: auto; cursor: pointer; font-family: -apple-system, "Segoe UI", sans-serif; }
+.m3d .pal circle { fill: var(--c); stroke: #fff; stroke-width: 2.5; filter: drop-shadow(0 1px 2px #0008); } .m3d .pal .tap { fill: transparent; stroke: none; filter: none; }
+.m3d .pal .in { font-size: 12px; font-weight: 700; fill: #fff; text-anchor: middle; } .m3d .pal .nm { font-size: 12.5px; font-weight: 700; fill: var(--c); } .m3d .pal rect { fill: #fff; filter: drop-shadow(0 1px 1.5px #0006); }
+.m3d .pal.old circle:not(.tap) { fill-opacity: .55; } .m3d .pal.gone circle:not(.tap) { fill: #fff; stroke: var(--c); stroke-width: 2; stroke-dasharray: 4 2.5; } .m3d .pal.gone .in { fill: var(--c); }
+.m3d .pal.on circle:not(.tap) { stroke: #ffd43b; stroke-width: 3.5; }
 @media (max-width: 700px) {
   .m3d .turn { padding: 5px; } .m3d .turn button, .m3d .turn .dir { display: none; } .m3d .turn svg { width: 40px; height: 40px; }
   .m3d .help { top: 70px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); font-size: 12px; white-space: nowrap; background: var(--glass); }
 }
 `;
 
-export function createMap(container, { onSelect = () => {}, onDrag = () => {}, avoid = () => [], covered = () => 0 } = {}) {       // covered: pixels at the bottom of the map that lie under the sheet
+export function createMap(container, { onSelect = () => {}, onDrag = () => {}, onFriend = () => {}, avoid = () => [], covered = () => 0 } = {}) {       // covered: pixels at the bottom of the map that lie under the sheet
   if (!document.getElementById("m3d-css")) { const s = document.createElement("style"); s.id = "m3d-css"; s.textContent = CSS; document.head.append(s); }
   const root = document.createElement("div"); root.className = "m3d";
   root.innerHTML = `
@@ -347,7 +353,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
       f.shown = f.items.length > 0 || !!f.show;     // show: on the resort map but not on its status list (data/edits.json)
     }
     shown = Object.values(F).filter((f) => f.shown);
-    const ids = Object.keys(F).filter((i) => F[i].shown).join(); if (ids !== netOf) { netOf = ids; net = mine = null; }       // other lines: look again where I am
+    const ids = Object.keys(F).filter((i) => F[i].shown).join(); if (ids !== netOf) { netOf = ids; net = null; people.clear(); }       // other lines: look again where everybody is
     const onLine = new Set(shown.filter((f) => !f.area).flatMap((f) => f.itemIdx));
     for (const f of shown) if (f.area) f.lineToo = f.itemIdx.some((i) => onLine.has(i));      // the item also has a run line
     buildLines(); findPlaces(); highlight();
@@ -679,18 +685,84 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
     const [x, y] = toScreen(...l.at);
     l.node.setAttribute("transform", `translate(${x.toFixed(2)},${y.toFixed(2)})` + (l.from ? ` rotate(${angleOf(l).toFixed(2)})` : "") + ` scale(${size().toFixed(3)})`);
   }
-  function follow() { drawHere(); for (const l of labels.values()) moveLabel(l); for (const l of leaving) moveLabel(l); }
+  function follow() { drawFriends(); drawHere(); for (const l of labels.values()) moveLabel(l); for (const l of leaving) moveLabel(l); }
   function leave(l) {
     l.node.classList.add("out"); leaving.add(l);
     setTimeout(() => { l.node.remove(); leaving.delete(l); }, 220);
   }
+  /* ---------------- where people are (web/track.js) ---------------- */
+  let net = null, netOf = ""; const people = new Map();     // who ("me", or the number of a friend) -> the run or lift, from net.follow()
+  function track(who, p) {                               // p: { lat, lon, acc, v, h, t }
+    const was = people.get(who), [x, z] = flat(p.lat, p.lon); if (was && was.x === x && was.z === z && Math.abs(was.t - p.t) < 3000) return was;       // the same position again
+    net ||= Track.net(shown); const r = net.follow(was && p.t > was.t ? was : null, { x, z, acc: p.acc, v: p.v, h: p.h, t: p.t });
+    people.set(who, r); return r;
+  }
+  function spot(r, sec, most) {                          // the point on the map, sec after the last news
+    const [x, y, z] = sec > 0 ? net.ahead(r, sec, most) : r.at, g = groundY(x, z); return [x, y ?? (g > -1e8 ? g + LINE_UP * EXAG : g), z];
+  }
+  /* what the page says about a person: { items, status, d: metres beside it, lift, left: metres to the top of the lift }; beside every line: the nearest one */
+  function where(who) {
+    const r = people.get(who); if (!r) return null;
+    const f = r.w?.f; if (!f?.items.length) return nearest(...back(r.x, r.z));
+    return { items: f.itemIdx, status: f.status, d: r.w.area ? Math.min(r.d, 5) : r.d, on: true, lift: r.w.lift, left: r.w.len - r.s };
+  }
+  /* The dots glide to their new place instead of jumping, about 12 pictures a second; a move of less than a pixel is not drawn */
+  const gliding = new Set(); let glideT = 0;
+  function glide(o, to, ms = 950) {
+    const px = o.at ? Math.hypot(to[0] - o.at[0], to[1] - o.at[1], to[2] - o.at[2]) / V.mpp : 1e9;
+    if (px < 1 || px > 250 || document.hidden) { o.at = to; gliding.delete(o); return; }
+    Object.assign(o, { from: o.at, to, t0: performance.now(), ms }); gliding.add(o); glideT ||= setTimeout(glideOn, 80);
+  }
+  function glideOn() {
+    const now = performance.now();
+    for (const o of gliding) { const f = Math.min(1, (now - o.t0) / o.ms); o.at = o.from.map((a, i) => a + (o.to[i] - a) * f); if (f === 1) gliding.delete(o); }
+    glideT = gliding.size ? setTimeout(glideOn, 80) : 0; drawFriends(); drawHere(); if (!glideT) veil();
+  }
+  const behind = (at) => !isSeen(at[0], at[1] + 8, at[2]);
+  function veil() {                                      // pale when a mountain is in front: after a move of the dot or of the map
+    if (here && here.at[1] > -1e8) hereEl.classList.toggle("hid", here.hid = behind(here.at));
+    for (const p of friends) p.node.classList.toggle("hid", behind(p.at));
+  }
+  /* ---------------- friends (web/friends.js) ---------------- */
+  let friends = [];                                      // { n, at: ground point, node }
+  const friendsEl = el("g", {}, ovEl);
+  let palsOf = "";
+  function setFriends(list) {                            // [{ n, name, letter, color, lat, lon, acc, v, h, t, sec: since the last news, most, look: live | old | gone, on }]
+    list = !M ? [] : list.map((p) => ({ ...p, to: spot(track(p.n, p), p.sec, p.most) })).filter((p) => p.to[1] > -1e8).sort((a, b) => a.n - b.n);      // only those on this map
+    const same = JSON.stringify(list.map((p) => [p.n, p.name, p.letter, p.color, p.look, p.on]));
+    if (same === palsOf) { list.forEach((p, i) => glide(friends[i], p.to)); if (!gliding.size) { drawFriends(); veil(); } return; }       // only new places
+    palsOf = same; const old = new Map(friends.map((p) => [p.n, p])); for (const p of friends) gliding.delete(p);
+    friendsEl.replaceChildren(); friends = list.map((p) => ({ ...p, at: old.get(p.n)?.at || p.to }));
+    for (const p of friends) {
+      p.node = el("g", { class: `pal ${p.look}${p.on ? " on" : ""}`, style: `--c:${p.color}` }, friendsEl);
+      p.node.innerHTML = `<g class="tag"><rect y="-9" height="18" rx="9"/><text class="nm" y="4.4">${esc(p.name)}</text></g><circle class="tap" r="20"/><circle r="10.5"/><text class="in" y="4.2">${esc(p.letter)}</text>`;
+      p.tag = p.node.querySelector(".tag"); p.w = p.tag.lastChild.getComputedTextLength() + 23; p.tag.firstChild.setAttribute("width", p.w); p.side = 0;
+      p.node.addEventListener("click", (e) => { e.stopPropagation(); onFriend(p.n); });
+      glide(p, p.to);
+    }
+    drawFriends(); veil();
+  }
+  function drawFriends() {
+    const done = [];
+    for (const p of friends) {
+      let [x, y] = toScreen(...p.at);
+      while (done.some(([a, b]) => Math.hypot(a - x, b - y) < 21.5)) y += 22;      // on the same chair: one under the other
+      done.push([x, y]); p.node.setAttribute("transform", `translate(${x.toFixed(1)},${y.toFixed(1)})`);
+    }
+    const hit = (i, s) => done.some(([a, b], j) => j !== i && Math.abs(b - done[i][1]) < 19 && (a - done[i][0]) * s > 0 && (a - done[i][0]) * s < friends[i].w + 9);      // another dot in the way of the name
+    friends.forEach((p, i) => {                            // the name is at the right; at the left when only that side is free, or at the edge of the screen
+      const full = done[i][0] + p.w > E.w - 4, side = (hit(i, 1) || full) && !hit(i, -1) ? -1 : 1; if (side === p.side) return;
+      p.side = side; p.tag.firstChild.setAttribute("x", side > 0 ? 0 : -p.w); p.tag.lastChild.setAttribute("x", side > 0 ? 14 : 9 - p.w);
+    });
+  }
+  function goTo(lat, lon, n) { const [x, y, z] = friends.find((p) => p.n === n)?.at || ground(lat, lon); if (y > -1e8) flyTo(x, z, Math.min(V.mpp, 2.4)); }
   /* ---------------- "you are here" ---------------- */
   let here = null;                                       // { at: the dot now (it glides), to: its place, acc: metres, face: compass degrees or null, hid: behind a mountain }
-  let net = null, netOf = "", mine = null;               // the lines for web/track.js, and the run or lift I am on (from net.follow)
   const hereEl = el("g", { class: "me", visibility: "hidden" }, ovEl);
   const accEl = el("ellipse", { class: "acc" }, hereEl), faceEl = el("path", { class: "face", d: "M0,-21 L6.5,-11 L-6.5,-11Z" }, hereEl);
   el("circle", { class: "dot", r: 7.5 }, hereEl);
   const flat = (lat, lon) => [(lon - M.center[1]) * 111320 * Math.cos(M.center[0] * R), -(lat - M.center[0]) * 110540];   // lat, lon -> world x, z
+  const back = (x, z) => [M.center[0] - z / 110540, M.center[1] + x / (111320 * Math.cos(M.center[0] * R))];
   const ground = (lat, lon) => { const [x, z] = flat(lat, lon); return [x, groundY(x, z), z]; };                          // ... and the point on the terrain
   function drawHere() {
     const on = M && here && here.at[1] > -1e8;             // -1e9 = outside this map
@@ -707,32 +779,12 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   }
   /* p: { lat, lon, acc, v, h, t, face, old } or null; returns the height of the ground there (m), or null outside this map */
   function setHere(p) {
-    if (!M || !p) { here = mine = null; drawHere(); return null; }
-    const [px, pz] = flat(p.lat, p.lon);
-    if (mine?.t !== p.t) { net ||= Track.net(shown); mine = net.follow(mine && p.t > mine.t ? mine : null, { x: px, z: pz, acc: p.acc, v: p.v, h: p.h, t: p.t }); }
-    const [x, y, z] = mine.at, g = groundY(x, z);
-    here ||= {}; here.acc = p.acc; here.face = p.face; glide([x, y ?? (g > -1e8 ? g + LINE_UP * EXAG : g), z]);      // on the line of the lift, or just above the snow
-    hereEl.classList.toggle("old", !!p.old); drawHere();
-    return g > -1e8 ? g / EXAG + M.hmin : null;
+    if (!M || !p) { if (here) gliding.delete(here); here = null; people.delete("me"); }
+    else { const to = spot(track("me", p), 0); here = Object.assign(here || {}, { acc: p.acc, face: p.face }); if (to[1] > -1e8) glide(here, to); else { gliding.delete(here); here.at = to; } }
+    hereEl.classList.toggle("old", !!p?.old); drawHere(); if (here && !gliding.size) veil();
+    const y = here && groundY(here.at[0], here.at[2]); return here && y > -1e8 ? y / EXAG + M.hmin : null;
   }
-  /* The dot glides to its new place instead of jumping, about 12 pictures a second; a move of less than a pixel is not drawn */
-  let glideT = 0;
-  function glide(to) {
-    const from = here.at, far = from ? Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) / V.mpp : 1e9, t0 = performance.now(); here.to = to; clearTimeout(glideT);
-    if (far < 1 || far > 250 || document.hidden) { here.at = to; veil(); return; }
-    const on = () => {
-      if (here?.to !== to) return;
-      const f = Math.min(1, (performance.now() - t0) / 950); here.at = from.map((a, i) => a + (to[i] - a) * f); drawHere();
-      if (f < 1) glideT = setTimeout(on, 80); else veil();
-    };
-    glideT = setTimeout(on, 80);
-  }
-  function veil() { if (here?.at[1] > -1e8) hereEl.classList.toggle("hid", here.hid = !isSeen(here.at[0], here.at[1] + 8, here.at[2])); }       // after a move of the dot or of the map
-  /* Where I am: { items (indexes), status, d (m), on: on this run or lift, hid: behind a mountain }; beside every line: the nearest one */
-  function whereHere() {
-    if (!mine) return null;
-    const f = mine.w?.f, n = f?.items.length ? { items: f.itemIdx, status: f.status, d: mine.d, on: true } : nearest(mine.x, mine.z); return n && { ...n, hid: !!here?.hid };
-  }
+  const hereHidden = () => !!here?.hid;
   /* the nearest run or lift with a resort status: { items (their indexes), status, d (m; 0 inside a glade) } */
   function nearest(x, z) {
     let best = null;
@@ -751,12 +803,12 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   }
   let aim = null;                                        // the zoom that goHere wants: a question of the phone can stop the first flight; then the next one goes on
   function goHere(near) {                                // move the map to the dot; near = also zoom in
-    if (!here || here.to[1] < -1e8) return;
     if (near) aim = { mpp: Math.min(V.mpp, 2.4) }; else if (aim && (aim.n !== S.anim || V.mpp < aim.mpp * 1.02)) aim = null;       // there, or the person moved the map
-    const [x, y] = toScreen(...here.to), up = covered() / 2;       // the middle of the part that is not under the sheet
+    if (!here || here.at[1] < -1e8) return;
+    const [x, y] = toScreen(...here.at), up = covered() / 2;       // the middle of the part that is not under the sheet
     if (!aim && Math.hypot(x - E.w / 2, y - E.h / 2 + up) < Math.min(E.w, E.h - 2 * up) * 0.2) return;    // still near the middle: do not move (saves battery)
     const mpp = aim?.mpp ?? V.mpp, k = up * mpp / Math.sin(V.tilt * R), b = V.bearing * R;
-    animate({ tx: here.to[0] - k * Math.sin(b), tz: here.to[2] + k * Math.cos(b), ty: Math.max(groundY(here.to[0], here.to[2]), 0), mpp }, 550);
+    animate({ tx: here.at[0] - k * Math.sin(b), tz: here.at[2] + k * Math.cos(b), ty: Math.max(groundY(here.at[0], here.at[2]), 0), mpp }, 550);
     if (aim) aim.n = S.anim;
   }
   function clearLabels() { for (const l of [...labels.values(), ...leaving]) l.node.remove(); labels.clear(); leaving.clear(); }
@@ -1404,7 +1456,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
         terrainMesh?.material.uniforms.cover.value.dispose();
         for (const o of [terrainMesh, treeMesh]) if (o) { scene.remove(o); for (const m of o.children) m.geometry.dispose(); o.material.dispose(); }
         for (const f of Object.values(F)) drop(f.objs);
-        clearLabels(); setHere(null); netOf = "";
+        clearLabels(); setHere(null); setFriends([]); netOf = "";
         key = k; M = m; Hgrid = H; PLACES = pl;
         terrainMesh = terrain(cover); treeMesh = null; coverMap = cover; scene.add(terrainMesh);
         buildBase(M.base); buildFeatures(M.lines);
@@ -1419,5 +1471,5 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, a
   function setItems(items) { S.items = items || []; applyItems(); moved(); }
   const itemsOnMap = (k) => (k === key ? new Set(shown.flatMap((f) => f.itemIdx)) : null);   // status items with a drawn line (null: map of k not loaded yet)
   const isZone = (it) => (it.osm || []).some((o) => F[o]?.area);       // drawn as a glade area
-  return { load, setItems, selectItems, itemsOnMap, whereHere, isZone, setHere, goHere, _debug: { V, S, E, shown: () => shown, labels, leaving, layout, moved, toScreen } };
+  return { load, setItems, selectItems, itemsOnMap, isZone, track, where, hereHidden, setHere, goHere, setFriends, goTo, _debug: { V, S, E, shown: () => shown, labels, leaving, layout, moved, toScreen } };
 }

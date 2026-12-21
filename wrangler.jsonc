@@ -5,8 +5,13 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,        // the address skimap.<account>.workers.dev is on
   "preview_urls": true,       // a branch that is not main gets a test page: <branch>-skimap.<account>.workers.dev
-  "previews": {},             // the test page has no visitor numbers, so it needs no database
+  "previews": {               // the test page has no visitor numbers, so it needs no database; its groups are its own
+    "durable_objects": { "bindings": [{ "name": "GROUPS", "class_name": "Group" }, { "name": "DOORS", "class_name": "Door" }, { "name": "PHONES", "class_name": "Phone" }] }
+  },
   "assets": { "directory": "./_site", "binding": "ASSETS" },
   "d1_databases": [{ "binding": "VISITS", "database_name": "visits" }],   // visitor numbers; the first deploy makes it
-  "observability": { "enabled": true }
+  "durable_objects": { "bindings": [{ "name": "GROUPS", "class_name": "Group" }, { "name": "DOORS", "class_name": "Door" }, { "name": "PHONES", "class_name": "Phone" }] },      // groups of friends, one small store for each; Door counts wrong codes, Phone knows the group of a helper app
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Group", "Door", "Phone"] }],
+  // only errors are logged, not each question: a phone in a group asks every 20 to 60 s, and a log must not tell when and from where
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
 }

@@ -59,12 +59,14 @@
         <a href="https://esa-worldcover.org" target="_blank" rel="noopener">© ESA WorldCover</a></div>
       <button class="rf" title="Get the newest data now (R)"></button>
       <button id="me" hidden title="Show my location" aria-label="Show my location"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M21 3 3 10.5l7.6 2.9L13.5 21z"/></svg></button>
+      <button id="pals" hidden title="Ski with friends"></button>
       <div id="here" hidden></div>
       <button id="side" aria-controls="panel"></button>
     </div>
 
     <aside class="panel" id="panel">
       <button id="grip" aria-label="Runs and lifts" aria-controls="panel"><i></i></button>      <!-- phone: pull the list up here -->
+      <div class="card" id="friends"></div>      <!-- web/friends.js; takes the place of the rest -->
       <div class="card" id="stats"></div>
       <div class="card" id="wx"></div>
       <div class="card grow">
@@ -83,6 +85,7 @@
 <script src="count.js"></script>
 <script src="direct.js"></script>
 <script src="track.js"></script>
+<script src="friends.js"></script>
 <script src="app.js"></script>
 <script src="about.js"></script>
 </body>

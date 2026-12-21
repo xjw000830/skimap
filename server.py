@@ -7,9 +7,12 @@ Routes:
   /api/resorts.json       resort list
   /api/live/<key>.json    lift/run status + weather.gov forecast (cached 10 min)
   /api/live/<key>.json?refresh=1   skip the cache and fetch now
+  /group                  a group of friends (web/friends.js); the rules are groups.js, run by node
+  /live                   positions from the helper app Traccar Client (a locked phone)
+  /try                    test page for it: two phones, fake friends (tools/try)
 build_site.py writes the same answers as files, for the public page.
 """
-import json, sys, threading, time, traceback
+import json, shutil, subprocess, sys, threading, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -98,6 +101,21 @@ def load_disk_cache():
                 pass
 
 
+_node, _node_lock = None, threading.Lock()
+
+
+def node(path, body):
+    """Ask tools/try/server.mjs (started at the first question): one line there, one line back."""
+    global _node
+    with _node_lock:
+        if _node is None or _node.poll() is not None:
+            _node = subprocess.Popen([shutil.which("node") or "/opt/homebrew/bin/node", str(ROOT / "tools/try/server.mjs")],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        _node.stdin.write(json.dumps({"path": path, "body": body}) + "\n")
+        _node.stdin.flush()
+        return json.loads(_node.stdout.readline())
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(ROOT / "web"), **kw)
@@ -122,8 +140,32 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _file(self, text, kind):
+        body = text.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        path = urlparse(self.path).path.strip("/")
+        if path not in ("group", "live", "try"):
+            return self._json({"error": "not found"}, 404)
+        try:
+            r = node(path, self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 5000)).decode())
+            self._json(r["body"], r["status"])
+        except Exception as e:
+            traceback.print_exc()
+            self._json({"error": str(e)}, 500)
+
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path in ("/try", "/try/"):
+            return self._file((ROOT / "tools/try/index.html").read_text(), "text/html")
+        if u.path == "/" and "phone" in parse_qs(u.query):        # a phone of the test page
+            fake = (ROOT / "tools/try/phone.js").read_text()
+            return self._file((ROOT / "web/index.html").read_text().replace('<script src="count.js">', f"<script>{fake}</script>\n<script src=\"count.js\">"), "text/html")
         parts = u.path.strip("/").removesuffix(".json").split("/")
         if parts[0] != "api":
             return super().do_GET()
