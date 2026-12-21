@@ -146,17 +146,37 @@ const Friends = (() => {
   /* ---------- the helper app: position with a locked phone ---------- */
   const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1, ANDROID = /Android/.test(navigator.userAgent);
   const STORE = IPHONE ? "https://apps.apple.com/app/id843156974" : "https://play.google.com/store/apps/details?id=org.traccar.client";
-  const openApp = (path) => { location.href = `org.traccar.client://${path}`; };
+  /* Open Traccar. A web page cannot ask whether an app is installed; it only sees whether it went away. Still here after 2.5 s: Traccar is
+   * not on this phone (Safari says "cannot open the page"), and `gone` runs. If the page goes away a little later (a slow tap on "Open in
+   * Traccar?"), `back` undoes it: within 15 s, not after a tap on this page (to the App Store) and not on a reload. */
+  function openApp(path, gone, back) {
+    const t = Date.now(); let left = false, missed = false;
+    const look = () => {
+      if (!document.hidden) return; left = true; document.removeEventListener("visibilitychange", look);
+      if (missed && !unloading && Date.now() - t < 15e3) { missed = false; back?.(); }
+    };
+    const stop = () => { missed = false; document.removeEventListener("visibilitychange", look); document.removeEventListener("pointerdown", stop, true); };
+    document.addEventListener("visibilitychange", look);
+    setTimeout(() => { if (!left && !document.hidden) { missed = true; gone?.(); document.addEventListener("pointerdown", stop, true); } }, 2500);
+    setTimeout(stop, 15e3);
+    location.href = `org.traccar.client://${path}`;
+  }
+  let unloading = false; addEventListener("pagehide", () => { unloading = true; }); addEventListener("pageshow", () => { unloading = false; });       // a reload, not an app link (that also fires "beforeunload")
+  function noApp() {                                                    // Traccar is gone: set it up again, from the first step
+    const was = { ...me.app }, tapped = F.tapped; me.app = { key: me.app.key, code: me.app.code }; save(); F.gone = true; F.tapped = 0;
+    if (me.code) { F.form = "app"; if (opened()) { render(); fit(); } else open(); } else { render(); renderButton(); toast("Traccar is not on this phone, so it sends nothing.", 4000); }
+    return () => { me.app = was; save(); F.gone = false; F.tapped = tapped; render(); renderButton(); if (opened()) fit(); };
+  }
   /* The settings, read in the source of Traccar Client 10 (traccar-client-sdk): a position after `distance` m or `interval` s, whichever comes first
    * (iPhone; Android's GPS gives a point only after the distance). Stop detection: standing still for a minute, GPS pauses until the phone moves again.
    * No heartbeat while it rests: the dot turns grey. See "Position with a locked phone" in README.md */
   const setup = () => `${F.metres}/${F.minute}`;
   function setUpApp() {
-    me.app.m = setup(); save(); renderApp();
-    openApp("config?" + new URLSearchParams({ url: `${location.origin}/live`, id: me.app.key, accuracy: "high", distance: F.metres, interval: F.minute, heartbeat: 0, stop_detection: true, buffer: false }));
+    me.app.m = setup(); save(); F.gone = false; renderApp(); let undo;
+    openApp("config?" + new URLSearchParams({ url: `${location.origin}/live`, id: me.app.key, accuracy: "high", distance: F.metres, interval: F.minute, heartbeat: 0, stop_detection: true, buffer: false }), () => { undo = noApp(); }, () => undo?.());
   }
   const waiting = () => Date.now() - F.tapped < 90e3 && !(F.heard > F.tapped);       // just tapped "Go live", and no position since: an older one does not count
-  function startApp() { me.app.on = true; save(); F.tapped = Date.now(); F.heard = null; renderApp(); openApp("action/start"); }
+  function startApp() { let undo; me.app.on = true; save(); F.tapped = Date.now(); F.heard = null; F.gone = false; renderApp(); openApp("action/start", () => { undo = noApp(); }, () => undo?.()); }
   function stopApp() {                                                  // it counts only when the other app really opened: this page went away soon, and came back (a reload does not come back)
     const t = Date.now(); let went = false;
     const look = () => {
@@ -164,7 +184,8 @@ const Friends = (() => {
       document.removeEventListener("visibilitychange", look);
       if (went && !document.hidden) { me.app.on = false; save(); render(); renderButton(); if (opened()) fit(); }
     };
-    document.addEventListener("visibilitychange", look); openApp("action/stop");
+    document.addEventListener("visibilitychange", look);
+    let undo; openApp("action/stop", () => { undo = noApp(); }, () => undo?.());       // gone: nothing sends any more, so nothing to stop
   }
   const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.4l2.9 2.9 6-6.3"/></svg>';
   const STILL = '<p class="warn">Traccar is still sending your position. Nobody sees it, but it uses your battery and our server.</p>';
@@ -178,7 +199,7 @@ const Friends = (() => {
     const back = IPHONE ? "Then tap ◀ at the top left to come back." : "Then tap Back to come back.";       // Traccar has no link back (lib/main.dart): one tap is the shortest way
     const allow = IPHONE ? "Location: <b>Always</b> and Precise (Settings › Apps › Traccar). Allow Motion." : "Location: <b>Allow all the time</b>. Battery: Unrestricted.";
     const step = (n, done) => `<b${done ? ' class="done"' : ""}>${done ? CHECK : n}</b>`;       // a done step shows a green check
-    const html = F.form === "app" ? `<ol><li>${step(1, me.app?.m)}<a class="big two" href="${STORE}" target="_blank" rel="noopener">Get Traccar Client</a></li>
+    const html = F.form === "app" ? `${F.gone ? '<p class="warn">Traccar did not open. Is it still on this phone? Get it, then tap Connect and Go live.</p>' : ""}<ol><li>${step(1, me.app?.m)}<a class="big two" href="${STORE}" target="_blank" rel="noopener">Get Traccar Client</a></li>
         <li>${step(2, me.app?.m)}<button class="big${me.app?.m ? " two" : ""}" data-do="setUpApp">Connect</button><small>In Traccar, tap OK. ${back}</small></li>
         <li>${step(3, on && F.heard)}<button class="big${me.app?.m ? " green" : " two"}" data-do="startApp"${me.app?.m ? "" : " disabled"}>Go live</button><small>${allow} ${back}</small></li></ol>${say}`
       : me.app?.on && F.home ? `${STILL}<button class="big red" data-do="stopApp">Stop Traccar</button>`
