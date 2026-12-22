@@ -20,8 +20,8 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
   (numbers at its tops and bottoms: where it turns by 2 °F or more), wind = purple band (lower edge steady wind, upper edge gusts; bold number = day's top gust from
   15 mph, thin number = steady wind in the same hour), clouds = grey area (higher = more cloud). Buttons at the top switch each one on or off (remembered); they and the date row stay at the top while scrolling.
   Night hours are shaded in the time header. Snow: weather.gov gives 6-hour blocks; each number is the TOTAL for its
-  block, not per hour. The line above each graph has the new snow of the past 24 h (the resort's own report; "–" when there is none
-  or it is older than 36 h) and the forecast total of the next 7 days. Hover = all values for one hour; click = weather.gov text for that day or night.
+  block, not per hour. The line above each graph has the new snow of the past 24 h (the resort's own report of about 5 AM, or a snow sensor nearby when 2" or more fell since then; see Data sources;
+  "–" when there is no report or it is older than 36 h) and the forecast total of the next 7 days. Hover = all values for one hour; click = weather.gov text for that day or night.
 - **Map** of each resort: drawn from data in 3D (see "The map" below). Open runs are colored by difficulty, closed runs
   and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll to
   zoom, Cmd + drag (or right-drag) to turn and tilt, Q / E to turn.
@@ -125,8 +125,8 @@ on this computer and on the test page.
   people; every group ends at 5 PM in Colorado (made from 4 PM on: at 10 PM, for night skiing; from 9 PM on: the next day at 5 PM; `endOf` in `groups.js`).
 - In a group = sharing. The rules (top of `groups.js`):
   - Page open (screen on): it sends the position and gets the others every 10 s. Only after 20,000 positions in one group (a very busy day): every 60 s.
-  - Phone locked, with Traccar Client: a position every 100 m or every minute while moving (iPhone; on Android only every 100 m, because its GPS
-    gives a point only after the distance). Standing still for a minute, Traccar pauses GPS to save battery and sends nothing until it moves.
+  - Phone locked, with Traccar Client: a position every 100 m or every minute (iPhone), or every 30 seconds (Android), also when the person stands still.
+    So grey means: no signal, the phone or Traccar is off, or a friend without Traccar whose page is closed.
   - On the map: a friend's dot is in colour while the position is less than 3 minutes old, then grey. The list says "live" (under 30 s) or "4 min ago".
   - Between two answers a coloured dot moves on along the lift or run, at most 90 m (`ahead` in `web/track.js`).
 - While in a group the button with two people is green, with a slow ring and the word "Sharing" under it.
@@ -138,21 +138,24 @@ on this computer and on the test page.
 - `worker.js` answers at `/group`. Each group has its own small store at Cloudflare (a "Durable Object"), made at the first question and
   empty again when the group ends. The test page has its own groups. Code, key and position are never in an address; the log of
   each question is switched off in `wrangler.jsonc` (errors are still logged).
-- Cost (`tools/ski_day.mjs`: 6 hours, all with the helper app, a look of one minute every 10 minutes): about 1,000 questions, 1,000 saved rows and 1,700
+- Cost (`tools/ski_day.mjs`: 6 hours, all with the helper app, a look of one minute every 10 minutes): about 1,000 questions, 1,000 saved rows and 1,700 to 1,800
   questions to the small stores for each person and day. The free plan of Cloudflare (100,000 of each a day) is enough for about 55 skiers on one day
   (10 friends: 18% of it); the plan for $5 a month for many more.
   Over the free limit the group gets no answers until 5 PM (midnight UTC); the maps and the lift status still work.
 - **Position with a locked phone.** A web page gets no position then. Who wants it also installs the free app Traccar Client (iPhone, Android).
   The page sets it up with a link, starts it with "Go live" and stops it with "Leave". The app sends `POST /live` with its own secret and the position;
   `Phone` in `worker.js` is the address book: secret -> code of today's group (deleted when the person leaves, or when the group ends). Height and battery are dropped.
-  - Settings (read in the source of Traccar Client 10, `traccar-client-sdk`): `distance=100`, `interval=60` (seconds), `stop_detection=true`, `heartbeat=0`,
-    `accuracy=high`, `buffer=false` (no old positions later). The app sends when either the distance or the time is reached (`LocationFilter.kt`); on Android
-    the GPS itself waits for the distance, so there it is only the distance. Standing still for 60 s, it sends one last position and pauses.
+  - Settings (read in the source of Traccar Client 10, `traccar-client-sdk`): iPhone `distance=100`, `interval=60` (seconds); Android `distance=0`, `interval=30`; both `stop_detection=false`,
+    `heartbeat=0`, `accuracy=high`, `buffer=false` (no old positions later). The app sends when either the distance or the time is reached (`LocationFilter.kt`). On Android
+    a distance makes the GPS itself wait for it, so a person who stands still would send nothing; that is why only the time counts there.
+    `stop_detection` must stay off: the phone's motion sensor calls a chairlift "at rest", then the app turns GPS off after 60 s, and on an iPhone it wakes up only
+    for walking, running, cycling or driving, or some time after leaving the place. On a real ski day (2026-12-21) friends were grey for 30 to 40 minutes with it.
+    GPS never pauses now, so the battery goes down faster than on that day (iPhone, 10 AM to 3 PM: 93% to 50%); how much is not measured yet.
     The app cannot be slowed down by the server, so these values decide the load. A new value in `groups.js` makes the page ask each phone to connect again.
   - Links: `org.traccar.client://config?...` (Traccar asks "change the settings?", OK), `org.traccar.client://action/start` and `.../action/stop`.
     It posts a form to `/live`: id, lat, lon, timestamp (seconds), accuracy, speed (knots), bearing, battery.
   - Set-up on the page: 1 get the app, 2 "Connect it", 3 "Go live", then allow location: iPhone "Always" (Settings › Apps › Traccar › Location) with
-    Precise Location and Motion & Fitness; Android "Allow all the time" and battery Unrestricted.
+    Precise Location; Android "Allow all the time" and battery Unrestricted.
   - **Stop and ask from outside** (off until the key is there): with the owner's key of traccar.org as the secret `TRACCAR_KEY` at Cloudflare, the server tells the app "stop" when the
     person leaves, drives home, or the group ends, again after 15 minutes if it still sends; and "send your position now" when somebody looks at a friend whose app is silent for 3 minutes, at most every 15 minutes.
     Open: may other servers use this message service, its price, and how an iPhone treats the messages (it allows only a few an hour, none after the app was swiped away).
@@ -176,6 +179,7 @@ on this computer and on the test page.
 | Forest | Eldora, Winter Park, Copper: OpenStreetMap; all others: ESA WorldCover 2021 (satellite, 10 m) |
 | Elevation | AWS Terrain Tiles |
 | Weather | `api.weather.gov` points → forecast (day/night text), hourly (short text), grid data (hourly temperature, feels-like, wind, gusts, sky cover, snowfall blocks) |
+| Snow after the morning report | SNOTEL snow sensors of the US Department of Agriculture (`wcc.sc.egov.usda.gov`), depth of each hour; `sensor` in `resorts.py`. A resort measures once a day, about 5 AM; when the sensor nearby gained 2" or more since then, the page shows what it gained in the past 24 h, or the report if that is more (`sensorSnow` in `web/app.js`). Not for Loveland, Snowmass and Aspen |
 
 ## Files
 

@@ -12,11 +12,12 @@
  * To join = to share. To leave deletes the person and the position at once. Only the newest position is kept, never a track. */
 /* The rules, simple on purpose:
  *   page open (screen on)   it sends its position and asks for the others every 10 s (`every`); after `many` positions in a group (a very busy day) every 60 s
- *   helper app (locked)     Traccar Client sends after 100 m (`metres`) or 60 s (`minute`; iPhone only: Android's GPS gives a point only after the distance);
- *                           standing still for a minute it pauses to save battery
+ *   helper app (locked)     Traccar Client sends always, also while the person stands still. iPhone: after 100 m (`metres`) or 60 s (`minute`);
+ *                           Android: every 30 s (`android`), because with a distance its GPS gives no point at all to somebody who stands still.
+ *                           Its "stop detection" must be off: it takes a chairlift for rest and turns GPS off (a real ski day, 2026-12-21: grey for 30 to 40 min)
  *   on the map              coloured while the position is less than 3 minutes old, grey after that (web/friends.js) */
 export const RULE = { people: 12, pos: 2 * 3600e3, name: 20, every: 10e3, slow: 60e3, many: 20000,
-  metres: 100, minute: 60,                                             // the helper app: after this distance (m) or this time (s); cost: tools/ski_day.mjs
+  metres: 100, minute: 60, android: 30,                                             // the helper app: after this distance (m) or this time (s); cost: tools/ski_day.mjs
   silent: 180e3, ask: 900e3,                                           // somebody looks at a friend whose app is silent for 3 min: ask that phone, at most every 15 min (iPhones allow only a few such messages an hour)
   away: 600e3 };                                                       // 10 min outside the resort = gone home
 
@@ -75,7 +76,7 @@ const meters = (a, b) => Math.hypot((a.lat - b.lat) * 110540, (a.lon - b.lon) * 
 /* When this phone should ask again: every 10 s; slower only in a very busy group. The server says it, so it can be changed here at any time, also for pages that are open */
 const pace = (group) => ((group.sent || 0) >= RULE.many ? RULE.slow : RULE.every);
 const view = (group, me, now) => ({
-  next: pace(group), metres: RULE.metres, minute: RULE.minute, ...(me.heard && { heard: now - me.heard }),       // heard: the last news from my helper app
+  next: pace(group), metres: RULE.metres, minute: RULE.minute, android: RULE.android, ...(me.heard && { heard: now - me.heard }),       // heard: the last news from my helper app
   code: group.code, left: group.ends - now, you: me.n,
   people: group.people.map((p) => ({ n: p.n, name: p.name, ...(p.pos && { lat: p.pos.lat, lon: p.pos.lon, acc: p.pos.acc, age: now - p.pos.at, ...(now - p.pos.at < 120e3 && { v: p.pos.v, h: p.pos.h }) }), ...(p.left && { left: now - p.left }) })),
 });

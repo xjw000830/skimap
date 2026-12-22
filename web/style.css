@@ -122,10 +122,14 @@ button { font: inherit; cursor: pointer; }
 #about dl { margin: 0; } #about dl > div { padding: 10px 0; border-top: 1px solid var(--line); } #about dl > div:first-child { border: 0; } #about dt { font-size: 13px; line-height: 1.35; color: var(--muted); } #about dd { margin: 1px 0 0; font-weight: 600; } #about dd small { display: block; font-size: 13px; line-height: 1.4; font-weight: 400; color: var(--muted); }
 /* a phone held sideways: the card may use nearly the whole height and shows the upper part of the slope */
 @media (max-height: 500px) and (min-width: 560px) { #about { width: 440px; max-height: calc(100dvh - 20px - env(safe-area-inset-bottom)); } #about header { grid-template: "mark tabs x" auto / auto 1fr auto; column-gap: 12px; padding-top: 6px; } #about .mark { font-size: 28px; } #about .sky { padding-top: 4px; } }
-#toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 10px); transform: translateX(-50%); z-index: 980; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center; text-wrap: balance; padding: 10px 18px; border-radius: 20px;
+#toast { position: fixed; left: 50%; top: 120px; pointer-events: none; transform: translateX(-50%); z-index: 980; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center; text-wrap: balance; padding: 10px 18px; border-radius: 20px;
   background: var(--ink); color: var(--panel); font-weight: 600; box-shadow: 0 4px 18px #0005; user-select: all; }
-#toast.ok { display: flex; align-items: center; gap: 8px; padding: 8px 16px 8px 9px; background: #15803d; color: #fff; pointer-events: none; user-select: none; text-align: left; }
-#toast[hidden] { display: none; } #toast.ok svg { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; fill: none; stroke: #15803d; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#toast:not(.link) { display: flex; align-items: center; gap: 8px; padding: 8px 16px 8px 10px; user-select: none; text-align: left; } #toast.ok { background: #15803d; color: #fff; } #toast.warn { background: #ffd43b; color: #2b2100; } #toast.bad { background: #c92a2a; color: #fff; }
+/* the signs of the messages: SIGNS in app.js */
+.sg { flex: none; width: 22px; height: 22px; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .sg circle, .sg .b { stroke: none; }
+.sg.ok circle { fill: #16a34a; } .sg.bad circle { fill: #d92d20; } .sg.say circle { fill: #1a73e8; } .sg.warn .b { fill: #ffc107; stroke: #ffc107; } .sg path { stroke: #fff; } .sg.warn path:last-child { stroke: #2b2100; }
+#toast .sg:is(.ok, .bad) circle { fill: #fff; } #toast .sg.ok path { stroke: #15803d; } #toast .sg.bad path { stroke: #c92a2a; } #toast .sg.warn .b { fill: #2b2100; stroke: #2b2100; } #toast .sg.warn path:last-child { stroke: #ffd43b; }
+#toast[hidden] { display: none; } #toast.link { pointer-events: auto; overflow-wrap: anywhere; }
 .mapwrap .rf { position: absolute; top: 12px; left: 12px; z-index: 600; background: var(--glass); box-shadow: 0 1px 6px #0002; }
 .rf.spin { pointer-events: none; } .rf.spin svg { animation: turn 1s linear infinite; } @keyframes turn { to { transform: rotate(360deg); } }
 #errors:empty { display: none; }
@@ -327,7 +331,8 @@ main { flex: 1; min-height: 0; }
 .panel:not(.fr) > #friends, .panel.fr > :is(#stats, #wx, .grow, #offline) { display: none; }
 #friends { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.4; }
 #friends p { margin: 0; } #friends p.muted { font-size: 12.5px; } #friends .bad { color: var(--lift); font-weight: 600; font-size: 14px; } #friends .sure { text-align: center; font-weight: 650; }
-#friends .warn { padding: 8px 10px; border-radius: 9px; background: var(--warn-bg); color: var(--warn); font-size: 13px; margin-bottom: 6px; } #friends .alone { padding: 8px; }
+#friends .note { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 9px; font-size: 13.5px; line-height: 1.3; margin-bottom: 6px; } #friends .note.warn { background: var(--warn-bg); color: var(--warn); } #friends .note.bad { background: color-mix(in srgb, #d92d20 12%, var(--panel)); }
+#friends p.bad:not(.note):not([hidden]) { display: flex; align-items: center; gap: 8px; } #friends .alone { padding: 8px; }
 #friends .hd { display: flex; align-items: center; gap: 10px; } #friends h3 { margin: 0; font-size: 18px; min-width: 0; overflow-wrap: anywhere; }
 #friends .x { margin-left: auto; align-self: flex-start; border: 0; background: none; color: var(--muted); font-size: 26px; line-height: 1; padding: 2px 8px; margin-right: -8px; }
 #friends .code { display: flex; align-items: center; gap: 8px; min-height: 36px; flex: none; border: 0; border-radius: 8px; background: var(--soft); color: var(--ink); padding: 5px 10px; font: 700 15px ui-monospace, Menlo, monospace; letter-spacing: .06em; }
@@ -341,13 +346,13 @@ main { flex: 1; min-height: 0; }
 #friends .two { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); border-color: transparent; color: var(--accent); }       /* filled, so it looks like a button */ #friends .green { background: #16794a; color: #fff; } #pals.stop { background: var(--lift); } #pals.stop svg { stroke: #fff; }
 #app { flex: none; } #app:empty { display: none; } #app .big { width: 100%; box-sizing: border-box; display: grid; place-items: center; text-decoration: none; } #app ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
 #app li { display: grid; grid-template-columns: 26px 1fr; gap: 3px 10px; align-items: center; } #app li > b { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); text-align: center; line-height: 26px; } #app small { grid-column: 2; color: var(--muted); font-size: 12.5px; }
-#app li > b.done { background: #16a34a; } #friends svg[viewBox="0 0 16 16"] { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+#app li > b.done { background: #16a34a; } #friends svg[viewBox="0 0 16 16"]:not(.sg) { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 #app li > b.done svg { margin-top: 5px; } #friends .okay { display: flex; align-items: center; gap: 7px; color: #15803d; font-weight: 650; font-size: 14px; }
 #friends .okay svg { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #16a34a; padding: 2px; box-sizing: border-box; }
 @media (prefers-color-scheme: dark) { #friends .okay { color: #4ade80; } }
 #friends .appbox { display: flex; gap: 12px; align-items: center; } #friends .appbox img { flex: none; border-radius: 10px; } #friends .appbox p { font-size: 14px; } #friends .red { background: var(--lift); color: #fff; }
 #friends .pair { flex: none; display: flex; gap: 10px; } #friends .pair .big { flex: 1; }
-#people { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; }
+#people { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; }
 .pal:is(div, form) { display: flex; align-items: center; border-radius: 11px; } div.pal:hover { background: var(--hover); } form.pal { gap: 11px; padding: 6px 8px; } #friends form.pal input { flex: 1; min-width: 0; margin: 0; }
 .pal .to { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 8px; border: 0; background: none; color: var(--ink); text-align: left; font-size: 15px; } .pal .to span { min-width: 0; } .pal b { font-weight: 650; }
 .pal small { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pal em, .palinfo em { font-style: normal; font-weight: 650; color: var(--open); }
@@ -396,7 +401,7 @@ main { flex: 1; min-height: 0; }
   #resort { position: relative; --low: calc(72px + var(--foot) * .65); } .mapwrap { margin-bottom: calc(var(--low) - 18px); }
   .panel { position: absolute; inset: 10px 0 0; z-index: 700; width: auto; border: 0; border-radius: 18px 18px 0 0; background: var(--raised); box-shadow: 0 0 0 1px var(--edge), 0 -3px 14px #0004; padding: 0; gap: 0; overflow: hidden;
     touch-action: none; transform: translateY(calc(100% - var(--low))); transition: transform .32s cubic-bezier(.2, .8, .3, 1); will-change: transform; }
-  .panel[data-at="half"] { transform: translateY(46%); } .panel[data-at="full"] { transform: none; } .panel:is(.drag, .typing) { transition: none; }
+  .panel[data-at="half"] { transform: translateY(46%); } .panel[data-at="full"] { transform: none; } .panel.fr:not(.typing):is([data-at="half"], [data-at="full"]) { transform: translateY(var(--up, 46%)); } .panel:is(.drag, .typing) { transition: none; }
   .panel.typing :is(#stats, #offline) { display: none; }      /* the keyboard is open: only the search box and the results */
   #grip { display: block; flex: none; height: 21px; padding: 0; border: 0; background: none; } #grip i { display: block; width: 46px; height: 5px; margin: 1px auto 0; border-radius: 3px; background: var(--muted); }
   .panel #wx { display: none; }                           /* the Weather tab is one tap away */
@@ -405,7 +410,7 @@ main { flex: 1; min-height: 0; }
   .card.grow { flex: 1; height: auto; min-height: 0; padding-top: 6px !important; }
   .panel[data-at="half"] #list { padding-bottom: calc(var(--foot) + 10px); }
   #list { overflow: hidden; } .panel:not([data-at="low"]) #list { overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
-  .panel #friends { padding: 2px 16px calc(14px + var(--foot)); } .panel[data-at="half"] #friends { padding-bottom: calc(14px + var(--foot)); }
+  .panel #friends { padding: 2px 16px calc(14px + var(--foot)); --edge: var(--foot); } .panel[data-at="half"] #friends { padding-bottom: calc(14px + var(--foot)); }
   #people { touch-action: pan-y; overscroll-behavior: contain; }
   #offline { flex: none; padding: 6px 0 calc(8px + var(--foot) * .7); }
   .panel[data-at="low"]:not(.drag) :is(#stats > .muted, .grow, #offline) { opacity: 0; } .panel :is(#stats > .muted, .grow, #offline) { transition: opacity .2s; }      /* only the numbers while it is low */

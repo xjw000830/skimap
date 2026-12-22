@@ -1,9 +1,9 @@
 /* What does a busy ski day cost at Cloudflare?  node tools/ski_day.mjs [groups=34] [people in a group=5] [metres]
  * Plays ski days of 6 hours on real runs and lifts (data/geo_*.json). Each person has the helper app Traccar Client (a locked phone) and looks
  * at the page for one minute every 10 minutes. All questions go through the real worker.js, with a storage in memory and a fast clock.
- * The app's rule, read in its source (traccar-client-sdk, LocationFilter.kt): one position after `metres` or `minute` s while it moves (iPhone; Android:
- * only the distance, so this is the busier case); 60 s after it came to rest one last position, then nothing until it moves. After the day, 1 of 3 people forgets to stop the app and drives home. Not in this test: no signal, a GPS
- * that is wrong, a phone that takes a chairlift for rest. */
+ * The app's rule, read in its source (traccar-client-sdk, LocationFilter.kt), with stop detection off: iPhone: one position after `metres` or `minute` s,
+ * also at rest; Android (every second person here): one every `android` s. After the day, 1 of 3 people forgets to stop the app and drives home. Not in this test: no signal, a GPS
+ * that is wrong. */
 import fs from "node:fs";
 import worker, { Group, Door, Phone } from "../worker.js";
 import { RULE } from "../groups.js";
@@ -44,7 +44,7 @@ const crowd = [], off = [], ages = []; let sent = 0;
 for (let g = 0; g < groups; g++) {
   const h = any(hills); let code;
   for (let i = 0; i < people; i++) {
-    const p = { key: hex(), live: hex(), walk: day(h), look: Math.floor(Math.random() * 600), next: 0 }; p.now = p.walk.next().value;
+    const p = { key: hex(), live: hex(), walk: day(h), look: Math.floor(Math.random() * 600), next: 0, android: crowd.length % 2 }; p.now = p.walk.next().value;
     const r = await (await ask("group", JSON.stringify({ do: i ? "join" : "create", code, key: p.key, live: p.live, name: `P${i}` }))).json();
     await worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams({ id: p.live, notificationToken: "t".repeat(40) }) }), env, { waitUntil() {} });
     p.code = code ||= r.code; p.n = r.you; p.friends = null; crowd.push(p);
@@ -54,8 +54,8 @@ for (let g = 0; g < groups; g++) {
 for (let s = 1; s <= HOURS * 3600; s++) {
   clock += 1000;
   for (const p of crowd) {
-    const was = p.quiet === 60; p.now = p.walk.next().value; p.quiet = p.now.rest ? Math.min(60, (p.quiet || 0) + 1) : 0; const [lat, lon] = p.now.at;
-    if (p.now.rest ? !was && p.quiet === 60 : !p.last || dist(p.last, p.now.at) >= metres || s - p.lastAt >= RULE.minute) {                  // the helper app
+    p.now = p.walk.next().value; const [lat, lon] = p.now.at;
+    if (!p.last || (p.android ? s - p.lastAt >= RULE.android : dist(p.last, p.now.at) >= metres || s - p.lastAt >= RULE.minute)) {                  // the helper app
       p.last = p.now.at; p.lastAt = s; sent++;
       await ask("live", new URLSearchParams({ id: p.live, lat, lon, timestamp: Math.round(clock / 1e3), accuracy: 8, speed: p.now.rest ? 0 : 15 }));
     }
@@ -75,7 +75,7 @@ clock += 24 * 3600e3;
 for (let m = metres; m <= KM * 1000; m += metres) { clock += metres / 25 * 1e3; for (const p of lost) await ask("live", new URLSearchParams({ id: p.live, lat: 39.7, lon: -105.5, timestamp: Math.round(clock / 1e3), accuracy: 8 })); }
 const home = { live: n.live - skied.live, objects: n.objects - skied.objects }; Object.assign(n, skied);
 const N = crowd.length, looks = N * HOURS * 6, other = Math.round(looks * 1.3), sum = n.live + n.group + other, pc = (x) => `${x.toLocaleString("en-US").padStart(7)}  ${(x / 1e3).toFixed(0).padStart(3)}%`, q = (l, f) => Math.round(l.sort((a, b) => a - b)[Math.floor(l.length * f)]);
-console.log(`${N} people in ${groups} groups, ${HOURS} h, a position every ${metres} m          of 100,000 a day`);
+console.log(`${N} people in ${groups} groups, ${HOURS} h, a position every ${metres} m or ${RULE.minute} s (Android: ${RULE.android} s)          of 100,000 a day`);
 console.log(`  helper app, locked phone      ${pc(n.live)}   (${Math.round(sent / N)} a person)`);
 console.log(`  page, positions of friends    ${pc(n.group)}`);
 console.log(`  page, lifts and weather       ${pc(other)}   (estimate: 1.3 at each look)`);

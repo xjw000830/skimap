@@ -42,6 +42,7 @@ async function loadLive(key, refresh = false) {
     Object.assign(d, { summary: old.summary, fetched: old.fetched });
   }
   if (old?.weather && new Date(old.wx_fetched) > new Date(d.wx_fetched)) Object.assign(d, { weather: old.weather, wx_fetched: old.wx_fetched });
+  if (old?.depth && (old.depth.at(-1)?.[0] || 0) > (d.depth?.at(-1)?.[0] || 0)) d.depth = old.depth;
   FILE.add(key);
   return (S.live[key] = d);
 }
@@ -188,13 +189,14 @@ const sym = (it) => `<i class="sym ${it.kind === "lift" ? "lift" : it.difficulty
 /* ================= right panel ================= */
 function renderStats(key) {
   const d = S.live[key], its = d?.items || [], sm = d?.summary || {};
-  const lifts = its.filter((i) => i.kind === "lift"), runs = its.filter((i) => i.kind === "run");
+  const lifts = its.filter((i) => i.kind === "lift"), runs = its.filter((i) => i.kind === "run"), more = sensorSnow(key);
   const open = (a) => a.filter((i) => i.status === "open").length, epic = S.resorts[key].pass === "epic", snow = (v) => (v == null ? "–" : `${v}"`);
   $("#stats").innerHTML = `<div class="stats">
     <div><b>${open(lifts)}<small>/${lifts.length}</small></b><span>lifts open</span></div>
     <div><b>${open(runs)}<small>/${runs.length}</small></b><span>runs open</span></div>
     <div><b>${snow(newSnow(key))}</b><span>past 24hr</span></div>
     <div><b>${snow(sm.base_depth_in)}</b><span>base</span></div></div>` +
+    (more && newSnow(key) !== resortSnow(key) ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Snow: about ${more}", from a sensor ${d.sensor.miles < 1 ? "at the resort" : `${Math.round(d.sensor.miles)} mi away`}. The resort measures only at 5 AM.</div>` : "") +
     (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = ${epic ? "planned for the next ski day" : "runs today"}.</div>` : "") +
     (key === "aspen" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Aspen Mountain, Highlands and Buttermilk. Snow = the highest number of the three.</div>` : "") +
     (key === "loveland" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Loveland's report does not show short stops (wind, repairs) during the day.</div>` : "");
@@ -405,7 +407,7 @@ function fillWxRow(row, k, sc) {
   const d = S.live[k], w = d?.weather, plot = row.querySelector(".plot"), ok = w?.hourly?.length;
   const tot = ok ? snowTotal(w, sc.t0) : 0, past = newSnow(k);
   row.querySelector(".inf").innerHTML = `<button class="rn" title="Open the map">${esc(shortName(k))}<i>›</i></button>` +
-    `<div title="New snow in the last 24 hours, from the resort's own report"><b class="${past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>past 24hr</small></div>` +
+    `<div title="New snow in the past 24 hours: the resort's own report of about 5 AM, or a snow sensor nearby when more fell since then"><b class="${past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>past 24hr</small></div>` +
     (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small>next 7 days</small></div>` : "");
   row.querySelector(".rn").onclick = () => show(k);
   if (!ok) {
@@ -629,7 +631,7 @@ function initOffline() {
   sw.addEventListener("controllerchange", () => { for (const k in S.live) if (S.live[k].items) saveLive(k); });       // the first visit, or a new version: sw.js saved the files only
   sw.ready.then(() => { $("#offline").hidden = false; navigator.storage?.persist?.(); });       // sw.js starts only when every file is saved
   const want = sessionStorage.getItem("skiprep.update"); sessionStorage.removeItem("skiprep.update");       // the user asked for this version
-  if (want) toast(want === VERSION ? `Updated to version ${VERSION}` : "Not updated yet. Quit the app (swipe it away in the app switcher), then open it again.", want === VERSION ? 3500 : 12e3);
+  if (want) toast(want === VERSION ? `Updated to version ${VERSION}` : "Not updated. Swipe the app away, then open it again.", want === VERSION ? 3500 : 12e3, want === VERSION ? "ok" : "warn");
 }
 function update() {
   sessionStorage.setItem("skiprep.update", newVersion);
@@ -638,11 +640,21 @@ function update() {
 
 /* ================= view switching ================= */
 /* The places: one row of buttons. A phone shows the open lifts under each name; the row slides sideways there */
-/* new snow of the last 24 h from the resort's own report; a report older than 36 h says nothing about today */
-function newSnow(k) {
-  const s = S.live[k]?.summary;
-  return s?.new_24h_in == null || (s.snow_at && Date.now() - new Date(s.snow_at) > 36 * HR) ? null : s.new_24h_in;
+/* New snow of the past 24 hours: ONE number. A resort measures once a day, about 5 AM, so snow of the afternoon and the evening is not in its report.
+   A snow sensor of the government (SNOTEL) near the resort gives the depth each hour. When it gained 2" or more since 5 AM on the day of the report, the
+   number is what it gained in the past 24 hours, or the report if that is more. Below 2" only the report counts: 1" is often noise (30 days, 9 sensors:
+   2" or more was wrong once in 57 times). Depth = the middle of 3 hourly values, rounded down */
+const resortSnow = (k) => { const s = S.live[k]?.summary; return s?.new_24h_in == null || (s.snow_at && Date.now() - new Date(s.snow_at) > 36 * HR) ? null : s.new_24h_in; };      // a report older than 36 h says nothing about today
+function sensorSnow(k) {                                    // -> inches in the past 24 h, or null: the report is enough
+  const d = S.live[k], day = d?.summary?.snow_day, now = Date.now(); if (!d?.depth?.length || !day) return null;
+  let at = Date.parse(`${day}T05:00:00-07:00`); if (localHour(at) !== 5) at -= HR;        // summer time
+  if (at > now) at -= 24 * HR;
+  const mid = (end) => { const l = d.depth.filter(([t]) => t > end - 3 * HR && t <= end).map((x) => x[1]).sort((a, b) => a - b); return l.length < 2 ? null : l.length === 2 ? (l[0] + l[1]) / 2 : l[1]; };
+  const last = d.depth.at(-1)[0]; if (now - at > 36 * HR || now - last > 5 * HR || last <= at) return null;
+  const gain = (from) => { const a = mid(from), b = mid(last); return a == null || b == null ? 0 : Math.floor(b - a); }, since = gain(at);
+  return since < 2 ? null : now - at > 24 * HR ? gain(last - 24 * HR) || null : Math.max(since, gain(last - 24 * HR));
 }
+function newSnow(k) { const a = resortSnow(k), b = sensorSnow(k); return b == null ? a : Math.max(a ?? 0, b); }
 let tabsHTML = "";
 function renderTabs() {
   const line = (k) => {
@@ -681,7 +693,7 @@ async function share(url = new URL(address(), location.href).href) {
     const t = Object.assign(document.createElement("textarea"), { value: url, readOnly: true });
     document.body.append(t); t.select(); ok = document.execCommand("copy"); t.remove();
   }
-  ok ? toast("Link copied. Paste it in a chat.", 2500, true) : toast(url);
+  ok ? toast("Link copied", 2500, "ok") : toast(url);
 }
 
 /* Add to Home Screen. Android: the browser opens its own question. iPhone: a page may not open Apple's menu, so a small
@@ -750,10 +762,24 @@ function tapCard(e) {
   e.stopPropagation(); openMenu($("#menu").hidden);        // else the same tap would close the menu again
 }
 let toastT = 0;
-function toast(text, ms = 3500, ok = false) {               // ok: a green check. At the top over the logo bar, so it never covers a button (taps go through it)
-  const el = $("#toast"); el.textContent = text; el.hidden = false; el.classList.toggle("ok", ok);
-  if (ok) el.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.4l2.9 2.9 6-6.3"/></svg>');
-  clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ms);
+/* The signs of all messages: ok = green check, warn = yellow triangle, bad = red cross, say = "i" */
+const SIGNS = Object.fromEntries(Object.entries({ ok: '<circle cx="8" cy="8" r="8"/><path d="M4.3 8.300l2.500 2.500 5-5.300"/>', warn: '<path class="b" d="M8 1.600L15 14H1z"/><path d="M8 6v3.800M8 12v.1"/>',
+  bad: '<circle cx="8" cy="8" r="8"/><path d="M5.200 5.200l5.600 5.600M10.800 5.200l-5.600 5.600"/>', say: '<circle cx="8" cy="8" r="8"/><path d="M8 7.300v4M8 4.600v.1"/>' }).map(([k, d]) => [k, `<svg class="sg ${k}" viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`]));
+function toast(text, ms = 3500, kind = "say") {            // a few words, with a sign
+  const el = $("#toast"), link = /^https?:/.test(text); el.textContent = text; el.hidden = false; el.className = link ? "link" : kind;       // link: to be copied by hand
+  if (!link) el.insertAdjacentHTML("afterbegin", SIGNS[kind]);
+  placeToast(el); clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ms);
+}
+/* A message never covers the places at the top or the sheet. It stands in the free part of the map: left of the round buttons; while the sheet is up,
+   the map is not in use, so there it may cover them. The sheet is at the top: over the logo (taps go through). The Weather page: at the lower edge */
+function placeToast(el) {
+  const map = $(".mapwrap").getBoundingClientRect(), p = $("#panel"), here = $("#here"), wx = S.cur === "weather", high = sheet() && p.dataset.at !== "low";
+  const up = !high ? 1e4 : p.classList.contains("typing") ? 0 : p.classList.contains("fr") ? +p.dataset.up || 0 : p.dataset.at === "half" ? p.offsetHeight * .46 : 0;
+  const end = Math.min(map.bottom - 60, sheet() ? p.parentElement.getBoundingClientRect().top + p.offsetTop + up : 1e4);
+  const x0 = wx ? 12 : map.left + (sheet() ? 12 : 72), x1 = wx ? innerWidth - 12 : map.right - (high ? 12 : 72);
+  el.style.maxWidth = `${x1 - x0}px`; el.style.left = `${(x0 + x1) / 2}px`;
+  const h = el.offsetHeight, y = [...(here.hidden ? [] : [here.getBoundingClientRect().bottom + 8]), map.top + 12].find((v) => v + h + 4 < end);       // no place under the GPS box: over it
+  el.style.top = `${wx ? innerHeight - 74 - h : y ?? Math.max(4, $(".brand").getBoundingClientRect().top + ($(".brand").offsetHeight - h) / 2)}px`;
 }
 let opened = false;
 function tabInView() {                                      // the chosen tab goes to the middle, so its neighbours can be seen
@@ -803,7 +829,8 @@ function putSheet(at) {                                     // the places themse
 let fitT = 0;
 function fitList(half = $("#panel").dataset.at === "half") {
   const p = $("#panel"), v = window.visualViewport, typing = p.classList.contains("typing");
-  const below = !sheet() ? 0 : typing && v ? p.getBoundingClientRect().bottom - v.offsetTop - v.height : half ? p.offsetHeight * .46 - $("#offline").offsetHeight : 0;
+  const rise = p.classList.contains("fr") ? +p.dataset.up || 0 : p.offsetHeight * .46;
+  const below = !sheet() ? 0 : typing && v ? p.getBoundingClientRect().bottom - v.offsetTop - v.height : half || p.classList.contains("fr") ? rise - $("#offline").offsetHeight : 0;
   p.style.paddingBottom = below > 0 ? `${below}px` : "";
 }
 /* Search on a phone. The keyboard covers the lower half of the screen, and an iPhone pushes the whole page up if the search box is under it.
@@ -836,7 +863,8 @@ function dragSheet() {                                      // the sheet follows
   let list = $("#list");                                     // what scrolls in the sheet: the runs, or the friends
   const p = $("#panel"), places = () => {
     const h = p.offsetHeight, low = h - ($("#resort").getBoundingClientRect().bottom - $(".mapwrap").getBoundingClientRect().bottom) - 18;      // 18: see style.css
-    return { full: 0, half: h * 0.46, low };
+    const fr = p.classList.contains("fr"), up = +p.dataset.up || 0;       // the friends card: as high as what is in it
+    return fr ? { full: up, half: up, low } : { full: 0, half: h * 0.46, low };
   };
   let d = null;
   p.addEventListener("touchstart", (e) => {
@@ -857,7 +885,7 @@ function dragSheet() {                                      // the sheet follows
     }
     if (e.cancelable) e.preventDefault();
     const want = d.from + t.clientY - d.y;
-    d.now = Math.max(0, Math.min(d.at.low, want));
+    d.now = Math.max(d.at.full, Math.min(d.at.low, want));
     p.style.transform = `translateY(${d.now}px)`;
     if (d.inList) list.scrollTop = Math.max(0, -want);      // the sheet is at the top: the same finger goes on to scroll the list
     d.trail = [...d.trail.filter(([, s]) => e.timeStamp - s < 90), [t.clientY, e.timeStamp]];
