@@ -5,7 +5,7 @@ Every resort is turned into the same simple form:
      "difficulty": "green"|"blue"|"blueblack"|"black"|"double"|"park"|None, "area", "groomed", "hours", "type", "note"}
 """
 import html, json, re, urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 UA = "SkiPrepPage/0.1 (personal use)"
@@ -97,7 +97,7 @@ def mtnpowder(resort_id):
         return None
 
     summary = {"night": any(x.get("night") for x in out),
-               "new_24h_in": pick("Last24HoursIn"), "base_depth_in": pick("BaseIn"), "snow_day": _day(snow.get("LastUpdate"))}
+               "new_24h_in": pick("Last24HoursIn"), "base_depth_in": pick("BaseIn")}
     return out, summary
 
 
@@ -106,11 +106,6 @@ def _hours_today(h):
         return None
     day = h.get(datetime.now(ZoneInfo("America/Denver")).strftime("%A"))
     return f"{day['Open']} – {day['Close']}" if isinstance(day, dict) and day.get("Open") else None
-
-
-def _day(s):
-    """The day of the resort's snow report, "2026-12-21", or None. The page looks for snow after 5 AM on that day (sensorSnow in web/app.js)."""
-    return s[:10] if re.match(r"\d{4}-\d\d-\d\d", s or "") else None
 
 
 def _num(x):
@@ -146,7 +141,7 @@ def powdr(base):
     try:  # newest snow report (inches)
         r = sorted(get_json(f"{base}/snow-reports"), key=lambda x: x.get("date", ""))[-1]
         c = r.get("computed") or {}
-        summary = {"new_24h_in": _num(c.get("24_hour")), "base_depth_in": _num(r.get("base_depth")), "snow_day": _day(r.get("date"))}
+        summary = {"new_24h_in": _num(c.get("24_hour")), "base_depth_in": _num(r.get("base_depth"))}
     except Exception:
         pass
     return out, summary
@@ -164,7 +159,7 @@ def epic(name):
         r = get_json(EPIC.format(name, "snow"))
         m = re.search(r"(\w+ \d+, \d{4}) at (\d+:\d+ [AP]M)", r["lastUpdated"])
         at = datetime.strptime(" ".join(m.groups()), "%B %d, %Y %I:%M %p").replace(tzinfo=ZoneInfo("America/Denver"))
-        snow = {"new_24h_in": _num(r["snowfall"]["24hour_inches"]), "base_depth_in": _num(r["baseDepth"]["inches"]), "snow_at": at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"), "snow_day": at.strftime("%Y-%m-%d")}
+        snow = {"new_24h_in": _num(r["snowfall"]["24hour_inches"]), "base_depth_in": _num(r["baseDepth"]["inches"]), "snow_at": at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")}
     except Exception:                                   # no snow report: the lifts and runs still count
         snow = {}
     now, out = datetime.now(ZoneInfo("America/Denver")).strftime("%H:%M"), []
@@ -265,18 +260,6 @@ def resort_status(cfg):
 
 
 # ---------- weather.gov ----------
-def depth(station):
-    """Snow depth of each hour of the last 2 days at a SNOTEL sensor: [[time in ms, inches], ...]. The same as depth in web/direct.js."""
-    winter, now = timezone(timedelta(hours=-7)), datetime.now(timezone.utc)            # its clock is always winter time
-    day = lambda h: (now + timedelta(hours=h)).astimezone(winter).strftime("%Y-%m-%d")
-    s = json.loads(get_text("https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?elements=SNWD&duration=HOURLY"
-                            f"&stationTriplets={station}:CO:SNTL&beginDate={day(-48)}&endDate={day(24)}", "application/json", timeout=8))
-    values = s[0]["data"][0]["values"] if s and s[0].get("data") else []
-    out = [[int(datetime.strptime(v["date"], "%Y-%m-%d %H:%M").replace(tzinfo=winter).timestamp() * 1000), v["value"]]
-           for v in values if v.get("value") is not None]
-    return [x for x in out if x[0] <= now.timestamp() * 1000]
-
-
 def weather(lat, lon):
     pt = get_json(f"https://api.weather.gov/points/{lat:.4f},{lon:.4f}")["properties"]
     daily = get_json(pt["forecast"])["properties"]

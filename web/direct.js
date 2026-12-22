@@ -20,8 +20,6 @@ const Direct = (() => {
   }
   const num = (x) => (x == null || x === "" || isNaN(x) ? null : +x);
 
-  const dayOf = (s) => (/^\d{4}-\d\d-\d\d/.test(s || "") ? s.slice(0, 10) : null);       // the day of the snow report
-
   /* ---------- lifts and runs ---------- */
   function word(s) {
     s = (s || "").toLowerCase();
@@ -46,7 +44,7 @@ const Direct = (() => {
       for (const t of a.Trails || []) now.set(key("run", a.Name, t.Name), { status: word(t.StatusEnglish || t.Status), groomed: t.Grooming === "Yes", moguls: t.Moguls === "Yes", note: noteOf(t.Status) });
     }
     const snow = (f) => ["SummitArea", "MidMountainArea", "BaseArea"].map((a) => num(feed.SnowReport?.[a]?.[f])).find((v) => v != null) ?? null;
-    return { now, summary: { new_24h_in: snow("Last24HoursIn"), base_depth_in: snow("BaseIn"), snow_day: dayOf(feed.SnowReport?.LastUpdate) } };
+    return { now, summary: { new_24h_in: snow("Last24HoursIn"), base_depth_in: snow("BaseIn") } };
   }
   function powdr({ lifts, trails, snow }) {
     const now = new Map(), winter = (x) => x.season == null || x.season === "winter" || x.season === "all";
@@ -54,14 +52,13 @@ const Direct = (() => {
     for (const t of trails) if (winter(t) && t.include !== false && [undefined, null, "alpine_trail", "terrain_park", "terrain_park_trail"].includes(t.type))
       now.set(key("run", t.sector?.name, t.name), { status: word(t.status), groomed: !["not_groomed", "", null, undefined].includes(t.groom_status), note: noteOf(t.notes) });
     const last = snow.reduce((a, b) => (!a || (b.date || "") >= (a.date || "") ? b : a), null);
-    return { now, summary: last ? { new_24h_in: num(last.computed?.["24_hour"]), base_depth_in: num(last.base_depth), snow_day: dayOf(last.date) } : null };
+    return { now, summary: last ? { new_24h_in: num(last.computed?.["24_hour"]), base_depth_in: num(last.base_depth) } : null };
   }
   const MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec";
   function epicSnow(r) {                               // "Updated December 15, 2026 at 5:33 AM MST": one report a day
     const m = /(\w{3})\w* (\d+), (\d{4}) at (\d+):(\d+) ([AP])M (M[SD]T)?/.exec(r.lastUpdated);
     const at = Date.UTC(+m[3], MONTHS.indexOf(m[1]) / 3, +m[2], +m[4] % 12 + (m[6] === "P" ? 12 : 0) + (m[7] === "MDT" ? 6 : 7), +m[5]);
-    return { new_24h_in: num(r.snowfall["24hour_inches"]), base_depth_in: num(r.baseDepth?.inches), snow_at: new Date(at).toISOString(),
-      snow_day: `${m[3]}-${String(MONTHS.indexOf(m[1]) / 3 + 1).padStart(2, "0")}-${m[2].padStart(2, "0")}` };
+    return { new_24h_in: num(r.snowfall["24hour_inches"]), base_depth_in: num(r.baseDepth?.inches), snow_at: new Date(at).toISOString() };
   }
   function epic(feed, snow) {
     const now = new Map(), clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Denver", hour: "2-digit", minute: "2-digit" }).format(new Date());
@@ -158,13 +155,6 @@ const Direct = (() => {
         .filter((x) => hourOf(x.t) + HOUR * x.h > now) };
   }
 
-  /* Snow depth of each hour at the sensor nearby (SNOTEL, US Department of Agriculture; its clock is always winter time) -> [[time, inches], ...] of 2 days */
-  async function depth(id, get) {
-    const day = (t) => new Date(t - 7 * HOUR).toISOString().slice(0, 10), now = Date.now();
-    const [s] = await get(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?stationTriplets=${id}:CO:SNTL&elements=SNWD&duration=HOURLY&beginDate=${day(now - 48 * HOUR)}&endDate=${day(now + 24 * HOUR)}`);
-    return (s?.data?.[0]?.values || []).filter((v) => v.value != null).map((v) => [Date.parse(`${v.date.replace(" ", "T")}:00-07:00`), v.value]).filter(([t]) => t <= now);
-  }
-
   /* ---------- both together ---------- */
   const FIELDS = ["status", "night", "hours", "groomed", "moguls", "note"], pick = (x) => Object.fromEntries(FIELDS.map((k) => [k, x[k]]));
   let server = true;                                   // false: our small server is not there
@@ -186,13 +176,11 @@ const Direct = (() => {
       n = await together(d.key, all, get) || await get(`now/${d.key}`);
       if (n.items && d.items) gotStatus({ now: new Map(n.items.map((x) => [key(x.kind, x.area, x.name), pick(x)])), summary: n.summary }, n.fetched);
       if (n.weather && d.weather) gotWeather(n.weather, n.wx_fetched);
-      if (n.depth) out.depth = n.depth;
     } catch (e) { if (/: 404$/.test(e.message)) server = false; warn(e); }
     const stamp = new Date().toISOString();
     await Promise.all([
       (d.feed || relay) && d.items && !(n && fresh(out.fetched)) && status(d, get, ask).then((x) => gotStatus(x, stamp)),
       d.weather?.grid && !(n && fresh(out.wx_fetched)) && weather(d.weather, get).then((w) => gotWeather(w, stamp)),
-      d.sensor && !n?.depth && Promise.race([depth(d.sensor.id, get), new Promise((_, no) => setTimeout(no, 5e3, new Error("snow sensor: too slow")))]).then((x) => { if (x.length) out.depth = x; }),       // an extra: the weather does not wait for it
     ].map((p) => p && p.catch(warn)));
     return out;
   }
@@ -201,7 +189,6 @@ const Direct = (() => {
     const n = await newest(d, { get, ask: false }), out = {};
     if (n.fetched !== d.fetched) Object.assign(out, { fetched: n.fetched, summary: n.summary, items: n.items.map((x) => ({ kind: x.kind, area: x.area, name: x.name, ...pick(x) })) });
     if (n.wx_fetched !== d.wx_fetched) Object.assign(out, { wx_fetched: n.wx_fetched, weather: n.weather });
-    if (n.depth && n.depth !== d.depth) out.depth = n.depth;
     return out;
   }
   return { newest, news };

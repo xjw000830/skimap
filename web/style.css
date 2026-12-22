@@ -427,14 +427,14 @@ main { flex: 1; min-height: 0; }
   #weather { overscroll-behavior: contain; } .wxhead { left: 0; width: calc(100vw - 20px); }
   .wxt { width: 860px; min-width: 0; }
   .keep { width: calc(100vw - 20px); }
-  .wxr .det, .own, .wxr .inf { position: sticky; left: 0; width: calc(100vw - 22px); } .wxr .inf { grid-template-columns: 1fr 87px 102px; }
+  .wxr .det, .own, .wxr .inf { position: sticky; left: 0; width: calc(100vw - 22px); } .wxr .inf { grid-template-columns: 1fr 100px 102px; }
 }
 @media (max-width: 860px) { .wxhead .swb em { display: none; } .wxhead .swb, .wxhead .rf { white-space: nowrap; } }
 @media (max-width: 700px) and (display-mode: standalone) { html, body { background-color: var(--bar); } }
 /* small phones: smaller logo */
 @media (max-width: 380px) { #pass button { width: 50px; } }
 @media (max-width: 350px) { #pass button { width: 45px; } #pass { gap: 4px; } .brand { font-size: 28px; } .wxhead .swb { font-size: 12px; gap: 4px; }
-  .wxr .inf { grid-template-columns: 1fr 78px 88px; gap: 4px; padding-right: 4px; } .wxr .inf b, .wxr .rn { font-size: 13px; } .wxr .inf small { font-size: 10.5px; } }
+  .wxr .inf { grid-template-columns: 1fr 94px 90px; gap: 4px; padding-right: 4px; } .wxr .inf b, .wxr .rn { font-size: 13px; } .wxr .inf small { font-size: 10.5px; } }
 /* a phone held sideways: little height, so everything is in one row */
 @media (min-width: 701px) and (max-height: 500px) {
   .top { grid-template: 44px / auto minmax(0, 1fr) auto; } .top::before { display: none; }

@@ -42,7 +42,6 @@ async function loadLive(key, refresh = false) {
     Object.assign(d, { summary: old.summary, fetched: old.fetched });
   }
   if (old?.weather && new Date(old.wx_fetched) > new Date(d.wx_fetched)) Object.assign(d, { weather: old.weather, wx_fetched: old.wx_fetched });
-  if (old?.depth && (old.depth.at(-1)?.[0] || 0) > (d.depth?.at(-1)?.[0] || 0)) d.depth = old.depth;
   FILE.add(key);
   return (S.live[key] = d);
 }
@@ -189,14 +188,13 @@ const sym = (it) => `<i class="sym ${it.kind === "lift" ? "lift" : it.difficulty
 /* ================= right panel ================= */
 function renderStats(key) {
   const d = S.live[key], its = d?.items || [], sm = d?.summary || {};
-  const lifts = its.filter((i) => i.kind === "lift"), runs = its.filter((i) => i.kind === "run"), more = sensorSnow(key);
+  const lifts = its.filter((i) => i.kind === "lift"), runs = its.filter((i) => i.kind === "run");
   const open = (a) => a.filter((i) => i.status === "open").length, epic = S.resorts[key].pass === "epic", snow = (v) => (v == null ? "–" : `${v}"`);
   $("#stats").innerHTML = `<div class="stats">
     <div><b>${open(lifts)}<small>/${lifts.length}</small></b><span>lifts open</span></div>
     <div><b>${open(runs)}<small>/${runs.length}</small></b><span>runs open</span></div>
-    <div><b>${snow(newSnow(key))}</b><span>past 24hr</span></div>
+    <div><b>${snow(newSnow(key))}</b><span>24hr to 5 AM</span></div>
     <div><b>${snow(sm.base_depth_in)}</b><span>base</span></div></div>` +
-    (more && newSnow(key) !== resortSnow(key) ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Snow: about ${more}", from a sensor ${d.sensor.miles < 1 ? "at the resort" : `${Math.round(d.sensor.miles)} mi away`}. The resort measures only at 5 AM.</div>` : "") +
     (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = ${epic ? "planned for the next ski day" : "runs today"}.</div>` : "") +
     (key === "aspen" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Aspen Mountain, Highlands and Buttermilk. Snow = the highest number of the three.</div>` : "") +
     (key === "loveland" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Loveland's report does not show short stops (wind, repairs) during the day.</div>` : "");
@@ -407,7 +405,7 @@ function fillWxRow(row, k, sc) {
   const d = S.live[k], w = d?.weather, plot = row.querySelector(".plot"), ok = w?.hourly?.length;
   const tot = ok ? snowTotal(w, sc.t0) : 0, past = newSnow(k);
   row.querySelector(".inf").innerHTML = `<button class="rn" title="Open the map">${esc(shortName(k))}<i>›</i></button>` +
-    `<div title="New snow in the past 24 hours: the resort's own report of about 5 AM, or a snow sensor nearby when more fell since then"><b class="${past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>past 24hr</small></div>` +
+    `<div title="New snow in the 24 hours up to the resort's own report of about 5 AM; snow after that is in the next report"><b class="${past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>24hr to 5 AM</small></div>` +
     (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small>next 7 days</small></div>` : "");
   row.querySelector(".rn").onclick = () => show(k);
   if (!ok) {
@@ -640,21 +638,11 @@ function update() {
 
 /* ================= view switching ================= */
 /* The places: one row of buttons. A phone shows the open lifts under each name; the row slides sideways there */
-/* New snow of the past 24 hours: ONE number. A resort measures once a day, about 5 AM, so snow of the afternoon and the evening is not in its report.
-   A snow sensor of the government (SNOTEL) near the resort gives the depth each hour. When it gained 2" or more since 5 AM on the day of the report, the
-   number is what it gained in the past 24 hours, or the report if that is more. Below 2" only the report counts: 1" is often noise (30 days, 9 sensors:
-   2" or more was wrong once in 57 times). Depth = the middle of 3 hourly values, rounded down */
-const resortSnow = (k) => { const s = S.live[k]?.summary; return s?.new_24h_in == null || (s.snow_at && Date.now() - new Date(s.snow_at) > 36 * HR) ? null : s.new_24h_in; };      // a report older than 36 h says nothing about today
-function sensorSnow(k) {                                    // -> inches in the past 24 h, or null: the report is enough
-  const d = S.live[k], day = d?.summary?.snow_day, now = Date.now(); if (!d?.depth?.length || !day) return null;
-  let at = Date.parse(`${day}T05:00:00-07:00`); if (localHour(at) !== 5) at -= HR;        // summer time
-  if (at > now) at -= 24 * HR;
-  const mid = (end) => { const l = d.depth.filter(([t]) => t > end - 3 * HR && t <= end).map((x) => x[1]).sort((a, b) => a - b); return l.length < 2 ? null : l.length === 2 ? (l[0] + l[1]) / 2 : l[1]; };
-  const last = d.depth.at(-1)[0]; if (now - at > 36 * HR || now - last > 5 * HR || last <= at) return null;
-  const gain = (from) => { const a = mid(from), b = mid(last); return a == null || b == null ? 0 : Math.floor(b - a); }, since = gain(at);
-  return since < 2 ? null : now - at > 24 * HR ? gain(last - 24 * HR) || null : Math.max(since, gain(last - 24 * HR));
+/* new snow from the resort's own report: the 24 h up to about 5 AM, when the resort measures; a report older than 36 h says nothing about today */
+function newSnow(k) {
+  const s = S.live[k]?.summary;
+  return s?.new_24h_in == null || (s.snow_at && Date.now() - new Date(s.snow_at) > 36 * HR) ? null : s.new_24h_in;
 }
-function newSnow(k) { const a = resortSnow(k), b = sensorSnow(k); return b == null ? a : Math.max(a ?? 0, b); }
 let tabsHTML = "";
 function renderTabs() {
   const line = (k) => {

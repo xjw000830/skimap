@@ -21,7 +21,7 @@ from urllib.parse import urlparse, parse_qs
 
 from matcher import match
 from resorts import RESORTS
-from sources import depth, resort_status, weather
+from sources import resort_status, weather
 
 ROOT = Path(__file__).parent
 DATA = ROOT / "data"
@@ -56,14 +56,12 @@ def live(key, refresh=False):
     cfg = RESORTS[key]
     f_status = _pool.submit(_part, resort_status, cfg)
     f_wx = _pool.submit(_part, weather, *cfg["wx"])
-    f_depth = _pool.submit(_part, depth, cfg["sensor"]["id"]) if "sensor" in cfg else None
     (status, err_s), (wx, err_w) = f_status.result(), f_wx.result()
 
     kind, arg = cfg["feed"]
     now = datetime.now().astimezone().isoformat(timespec="seconds")
     out = {"key": key, "feed": arg if kind in ("mtnpowder", "epic") else None,      # web/direct.js asks this feed itself
-           "fetched": now, "wx_fetched": now, "errors": {},
-           **({"sensor": cfg["sensor"]} if "sensor" in cfg else {})}      # the snow sensor nearby
+           "fetched": now, "wx_fetched": now, "errors": {}}
     if status:
         items, summary = status
         out.update(items=items, summary=summary)
@@ -73,10 +71,6 @@ def live(key, refresh=False):
         out["weather"] = wx
     else:
         out["errors"]["weather"] = err_w
-
-    snow = f_depth and f_depth.result()[0] or (c or {}).get("depth")       # an extra: without it the page shows only the resort's report
-    if snow:
-        out["depth"] = snow
 
     # If one part failed, keep the last good copy of that part, with its own time (so the page asks again at once).
     if c:

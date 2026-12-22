@@ -20,8 +20,8 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
   (numbers at its tops and bottoms: where it turns by 2 °F or more), wind = purple band (lower edge steady wind, upper edge gusts; bold number = day's top gust from
   15 mph, thin number = steady wind in the same hour), clouds = grey area (higher = more cloud). Buttons at the top switch each one on or off (remembered); they and the date row stay at the top while scrolling.
   Night hours are shaded in the time header. Snow: weather.gov gives 6-hour blocks; each number is the TOTAL for its
-  block, not per hour. The line above each graph has the new snow of the past 24 h (the resort's own report of about 5 AM, or a snow sensor nearby when 2" or more fell since then; see Data sources;
-  "–" when there is no report or it is older than 36 h) and the forecast total of the next 7 days. Hover = all values for one hour; click = weather.gov text for that day or night.
+  block, not per hour. The line above each graph has the new snow of the 24 h up to about 5 AM (the resort's own report, once a day; "–" when there is none
+  or it is older than 36 h) and the forecast total of the next 7 days. Hover = all values for one hour; click = weather.gov text for that day or night.
 - **Map** of each resort: drawn from data in 3D (see "The map" below). Open runs are colored by difficulty, closed runs
   and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll to
   zoom, Cmd + drag (or right-drag) to turn and tilt, Q / E to turn.
@@ -179,7 +179,6 @@ on this computer and on the test page.
 | Forest | Eldora, Winter Park, Copper: OpenStreetMap; all others: ESA WorldCover 2021 (satellite, 10 m) |
 | Elevation | AWS Terrain Tiles |
 | Weather | `api.weather.gov` points → forecast (day/night text), hourly (short text), grid data (hourly temperature, feels-like, wind, gusts, sky cover, snowfall blocks) |
-| Snow after the morning report | SNOTEL snow sensors of the US Department of Agriculture (`wcc.sc.egov.usda.gov`), depth of each hour; `sensor` in `resorts.py`. A resort measures once a day, about 5 AM; when the sensor nearby gained 2" or more since then, the page shows what it gained in the past 24 h, or the report if that is more (`sensorSnow` in `web/app.js`). Not for Loveland, Snowmass and Aspen |
 
 ## Files
 
