@@ -14,6 +14,7 @@ MIRRORS = ["https://overpass.kumi.systems/api/interpreter",
            "https://overpass-api.de/api/interpreter"]
 UA = "SkiPrepPage/0.1 (personal use)"
 OUT = Path(__file__).parent / "data"
+MAX_AGE = 14          # days: an answer with older map data is not used
 
 
 def overpass(query):
@@ -23,7 +24,11 @@ def overpass(query):
         try:
             req = urllib.request.Request(url, data=body, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=180) as r:
-                return json.load(r)
+                d = json.load(r)
+            made = d.get("osm3s", {}).get("timestamp_osm_base", "")[:10]        # some mirrors stand still for months
+            if made < time.strftime("%Y-%m-%d", time.gmtime(time.time() - MAX_AGE * 86400)):
+                raise RuntimeError(f"{url} has old data ({made or 'no date'})")
+            return d
         except Exception as e:  # busy mirror: try the next one
             last = e
             time.sleep(10)

@@ -118,7 +118,7 @@ function popHTML(idx) {
   const its = items();
   return `<div class="pop">` + idx.map((i, k) => {
     const it = its[i];
-    const d = it.kind === "lift" ? liftSign(it) : (DIFF_NAME[it.difficulty] || "Run");
+    const d = it.kind === "lift" ? liftWords(it) : (DIFF_NAME[it.difficulty] || "Run");
     // one row under the name, wrapped only when the card is full: kind · area · hours, then the icons
     const parts = [d, it.area && esc(it.area), it.hours && esc(it.hours), it.night && "Stopped for the night"].filter(Boolean);
     return `<div class="${k ? "multi" : ""}"><h4>${sym(it)} ${esc(it.name)} <span class="pill ${it.status}">${it.status}</span></h4>` +
@@ -136,29 +136,28 @@ const has = (it, k) => it[k] || (k === "glades" && it.kind !== "lift" && (/\bgla
 const feats = (it, words) => FEAT.filter(([k]) => has(it, k)).map(([, t, d]) =>
   `<span class="ft" title="${t}"><svg viewBox="0 0 16 12" aria-hidden="true">${d}</svg>${words ? t : ""}</span>`).join("");
 
-/* what kind of lift, as a small sign and in words ("High-speed quad chair"), like the legend of a resort's trail map.
+/* what kind of lift, as a small sign (sym) and in words (liftWords) ("High-speed quad chair"), like the legend of a resort's trail map.
    From the resort's own word for it (e.g. "High-Speed 6 Chair", "quad", "conveyor"), else from OpenStreetMap (type and seats).
    High-speed: when the resort or OpenStreetMap says so, the name has "Express" (not for doubles and triples: "Pony Express" is a slow double),
    or the chair has 6 or more seats (those are all detachable). Aspen, Snowmass and Loveland give no type and OpenStreetMap has no seats there: "Chairlift" */
-/* Lift signs drawn after the trail map of Copper: a red badge with a thin white line inside, white pictures. A chair shows one seat for each
-   seat (the bar above them hangs from the cable); a gondola its cabin; a surface lift its cable and bar; a carpet its belt. Units: the badge is 16 high */
-const badge = (w, inner) => `<svg viewBox="0 0 ${w} 16" width="${(w * 1.4).toFixed(1)}" height="22.4" aria-hidden="true"><rect x=".5" y=".5" width="${w - 1}" height="15" rx="3" class="bg"/>` +
-  `<rect x="1.35" y="1.35" width="${w - 2.7}" height="13.3" rx="2.3" class="ln"/>${inner}</svg>`;
-const seat = (x) => `<path d="M${x.toFixed(2)} 7.4h1.3v3.4h1.1v1.3H${x.toFixed(2)}z" class="f"/>`;       // a back and a seat, 2.4 wide
-function chairs(n) {                             // n seats (unknown: one chair)
-  const step = 3.4, k = n || 1, w = Math.max(16, k * step + 6.4), x0 = (w - (k - 1) * step - 2.4) / 2, mid = w / 2, a = x0 - .4, b = x0 + (k - 1) * step + 2.8;
-  return badge(w, `<path d="M${mid} 1.4v2.6M${a.toFixed(2)} 6.4Q${mid} 2.4 ${b.toFixed(2)} 6.4" class="w"/>` + [...Array(k)].map((_, i) => seat(x0 + i * step)).join(""));
-}
+/* Lift signs drawn after the trail map of Copper: a white box with a red edge and simple red people. A chair hangs from a hook and has one person
+   for each seat; on a carpet one person stands on the sloping belt; a T-bar and a platter are only the bar; a cabin has windows. Units: 16 high */
+const signBox = (w, inner) => `<svg viewBox="0 0 ${w} 16" width="${(w * 1.3).toFixed(1)}" height="20.8" aria-hidden="true">${inner}</svg>`;
+const frame = (w, y) => `<rect x=".8" y="${y}" width="${(w - 1.6).toFixed(1)}" height="${(15.2 - y).toFixed(1)}" rx="2.4" class="bx"/>`;
+const hook = (x) => `<path d="M${x} 3V1h2.4" class="l"/>`;
+const person = (x, y) => `<circle cx="${x.toFixed(1)}" cy="${(y - 6.9).toFixed(1)}" r="1.5" class="f"/><path d="M${(x - 1.75).toFixed(2)} ${(y - 3.1).toFixed(1)}a1.75 1.75 0 0 1 3.5 0l-.75 3.1h-2z" class="f"/>`;       // y: the feet
+const cabin = (w, n) => signBox(w, `${hook(w / 2)}<rect x=".8" y="3" width="${w - 1.6}" height="12.4" rx="3" class="f"/>` +
+  [...Array(n)].map((_, i) => `<rect x="${(2.6 + i * (w - 4) / n).toFixed(1)}" y="5.2" width="${((w - 4) / n - 1.2).toFixed(1)}" height="4.6" rx=".8" class="h"/>`).join(""));
 const LIFT = {
-  chair: chairs,
-  gondola: () => badge(18, '<path d="M2.5 3.6h13" class="c"/><path d="M9 3.6v1.6" class="w"/><rect x="5" y="5.2" width="8" height="7.6" rx="2" class="f"/><path d="M6.2 7.2h5.6v2.4H6.2z" class="r"/>'),
-  tram: () => badge(20, '<path d="M2.5 3h15M2.5 4.4h15" class="c"/><path d="M10 4.4v1.2" class="w"/><rect x="4.6" y="5.6" width="10.8" height="7.4" rx="1.6" class="f"/><path d="M6 7.4h8v2.4H6z" class="r"/>'),
-  mixed: (n) => chairs(n) + LIFT.gondola(),
-  tbar: () => badge(16, '<path d="M3 12.6 13.4 3.4" class="c"/><path d="M8.2 8v4.4M6.2 12.4h4" class="w"/>'),
-  platter: () => badge(16, '<path d="M3 12.6 13.4 3.4" class="c"/><path d="M8.2 8v3" class="w"/><circle cx="8.2" cy="11.9" r="1.6" class="f"/>'),
+  chair: (n) => { const k = n || 1, w = Math.max(14, k * 4.3 + 4); return signBox(w, hook(w / 2) + frame(w, 3) + [...Array(k)].map((_, i) => person(w / 2 + (i - (k - 1) / 2) * 4.3, 13.4)).join("")); },
+  gondola: () => cabin(16, 2),
+  tram: () => cabin(23, 3),
+  mixed: (n) => LIFT.chair(n) + LIFT.gondola(),
+  tbar: () => signBox(16, frame(16, .8) + '<path d="M8 3.6v8.4M4.4 12h7.2" class="l b"/>'),
+  platter: () => signBox(16, frame(16, .8) + '<path d="M8 3.6v7" class="l b"/><ellipse cx="8" cy="11.7" rx="3.4" ry="1.5" class="f"/>'),
   surface: () => LIFT.tbar(),
-  rope: () => badge(16, '<path d="M3 12.6 13.4 3.4" class="w"/><circle cx="6" cy="9.9" r="1.1" class="f"/><circle cx="10.4" cy="6" r="1.1" class="f"/>'),
-  carpet: () => badge(16, '<rect x="3" y="10" width="10" height="2.6" rx="1.3" class="f"/><path d="M5 5l1.8 2L5 9M9.4 5l1.8 2-1.8 2" class="w"/>'),
+  rope: () => signBox(16, frame(16, .8) + '<path d="M2.6 10.6 13.4 7.2" class="l"/>' + person(8, 13.4)),
+  carpet: () => signBox(16, frame(16, .8) + '<path d="M1.6 13.3 14.4 10.9" class="l b"/>' + person(8, 11.6)),
 };
 const SEATS = { 1: "single", 2: "double", 3: "triple", 4: "quad", 6: "six-seat", 8: "eight-seat" };
 const OSM_LIFT = { chair_lift: "chair", gondola: "gondola", mixed_lift: "mixed", cable_car: "tram", "t-bar": "tbar", "j-bar": "tbar", platter: "platter", drag_lift: "surface", rope_tow: "rope", magic_carpet: "carpet" };
@@ -174,16 +173,20 @@ function liftKind(it) {
   const fast = kind === "chair" && (/high[- ]?speed|express|detach/.test(w) || o.fast === true || /\bexpress\b/i.test(it.name) && !(seats <= 3) || seats >= 6);
   return { kind, seats, fast, word: /cabriolet/.test(w) ? "Cabriolet" : /\bsled\b/.test(w) ? "Sled lift" : null };
 }
-function liftSign(it) {                          // -> html: the sign and the words, or the resort's own word when the kind is not known
+function liftWords(it) {                          // -> the words, or the resort's own word when the kind is not known
   const k = liftKind(it);
   if (!k.kind) return it.type ? esc(it.type) : "Lift";
   const say = k.word || { chair: [k.fast && "high-speed", SEATS[k.seats], "chair"].filter(Boolean).join(" "), gondola: "Gondola", mixed: "Chairs and gondola cabins", tram: "Tram",
     tbar: "T-bar", platter: "Platter lift", surface: "Surface lift", rope: "Rope tow", carpet: "Magic carpet" }[k.kind];
   const text = say === "chair" ? "Chairlift" : say[0].toUpperCase() + say.slice(1);       // "High-speed quad chair", "Triple chair", "Gondola"
-  return `<span class="lt">${LIFT[k.kind](k.seats)}${text}</span>`;
+  return esc(text);
 }
 
-const sym = (it) => `<i class="sym ${it.kind === "lift" ? "lift" : it.difficulty || "none"}"></i>`;
+/* the sign in front of a name: the difficulty of a run, the kind of a lift */
+function sym(it) {
+  const k = it.kind === "lift" ? liftKind(it) : {};
+  return k.kind ? `<span class="lt">${LIFT[k.kind](k.seats)}</span>` : `<i class="sym ${it.kind === "lift" ? "lift" : it.difficulty || "none"}"></i>`;
+}
 
 /* ================= right panel ================= */
 function renderStats(key) {

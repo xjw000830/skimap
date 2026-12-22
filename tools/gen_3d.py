@@ -159,7 +159,7 @@ def cover_map(key, g, feats, base):
             if f["kind"] == "lift": dl.line(px(p), fill=255, width=int(12 / COVER_STEP))
             elif f["area"]: dg.polygon(px(p), fill=255)                  # glade: trees stay, fewer of them
             else: dc.line(px(p), fill=255, width=int(RUN_W.get(f["difficulty"], 28) / COVER_STEP), joint="curve")
-    for ring in [p["p"] for p in base["parking"]] + [b[2] for b in base["buildings"]] if base else []:
+    for ring in [p["p"] for p in base["parking"]] + [b["p"] for b in base["buildings"]] if base else []:
         dc.polygon(px(ring), fill=255, outline=255)
     for p in base["roads"] if base else []:
         dc.line(px(p), fill=255, width=int(10 / COVER_STEP))
@@ -181,6 +181,15 @@ def coded(H):
     d = q - p; z = np.where(d >= 0, 2 * d, -2 * d - 1)
     assert z.max() < 65536
     return (z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes()
+
+
+def house(b):
+    """[lowest ground, middle ground, height, kind, outline, angle, wings, courtyards]; a wing is [x, y, half length, half width, turned],
+    0.1 m, x and y from the first point of the outline; or one number instead of the wings: the roof slopes inward that far (m). Empty parts at the end are left out."""
+    p0 = b["p"][0]; w = b["w"] if len(b["w"]) == 1 and not isinstance(b["w"][0], list) else [int(round(v)) for x, y, l, s, t in b["w"] for v in ((x - p0[0]) * 10, (y - p0[1]) * 10, l * 10, s * 10, t)]
+    out = [b["h0"], b["hm"], b["h"], b["k"], dm(b["p"]), b["a"], w, [dm(q) for q in b["holes"]]]
+    while len(out) > 5 and not out[-1]: out.pop()
+    return out
 
 
 def dm(p):
@@ -215,7 +224,8 @@ def main(key):
             "base": base and {"boundary": [dm(p) for p in base["boundary"]], "roads": [dm(p) for p in base["roads"]], "road_class": base["road_class"],
                               "tunnels": [{**t, "p": dm(t["p"])} for t in base["tunnels"]],
                               "parking": [{**p, "p": dm(p["p"]), "rows": [dm(r) for r in p["rows"]]} for p in base["parking"]],
-                              "buildings": [[h0, h, dm(p)] for h0, h, p in base["buildings"]]}}
+                              "houses": [house(b) for b in base["buildings"]],
+                              "buildings": []}}         # the name before Dec 2026: a page that is still open with the old program needs it
     text = json.dumps(head, separators=(",", ":"), ensure_ascii=False).encode()
     dst = ROOT / "web" / "gen" / f"{key}.bin"; dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(gzip.compress(struct.pack("<I", len(text)) + text + coded(mesh.H) + cover.tobytes(), 9, mtime=0))

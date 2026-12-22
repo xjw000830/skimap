@@ -147,6 +147,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   const DARK = matchMedia("(prefers-color-scheme: dark)"), setPaper = () => EDGE_U.paper.value.set(...(DARK.matches ? [0.102, 0.141, 0.2] : [0.933, 0.949, 0.973]));
   setPaper(); DARK.addEventListener("change", () => { setPaper(); S.dirty = true; });
   const DEPTH_U = { look: { value: new THREE.Vector3(0, -1, 0) }, dr: { value: new THREE.Vector2(0, 1) } };  // shared by terrain and trees
+  const FAR_U = { far: { value: 0 } };                                                                        // 0 = close, 1 = far away: houses
   const JUMP = 1.2;
   let depthRT = null, liftMats = [], terrainMesh = null, treeMesh = null, coverMap = null, glowMat = null;
 
@@ -275,22 +276,23 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   }
   function trees(cover) {
     const mat = new THREE.ShaderMaterial({
-      uniforms: { right: { value: new THREE.Vector3(1, 0, 0) }, ...DEPTH_U },
+      uniforms: { right: { value: new THREE.Vector3(1, 0, 0) }, paper: EDGE_U.paper, box: { value: new THREE.Vector4(M.x0, M.x1, -M.y1, -M.y0) }, ...DEPTH_U },
       vertexShader: `
-        attribute vec3 offset; attribute float rnd; uniform vec3 right; uniform vec3 look; uniform vec2 dr;
-        varying vec2 vUv; varying float vR; varying float vD;
-        void main() { vUv = position.xy; vR = rnd; float s = 0.8 + 0.45 * rnd;
+        attribute vec3 offset; attribute float rnd; uniform vec3 right; uniform vec3 look; uniform vec2 dr; uniform vec4 box;
+        varying vec2 vUv; varying float vR; varying float vD; varying float vE;
+        void main() { vUv = position.xy; vE = min(min(offset.x - box.x, box.y - offset.x), min(offset.z - box.z, box.w - offset.z)); vR = rnd; float s = 0.8 + 0.45 * rnd;
           vD = clamp((dot(offset, look) - dr.x) / (dr.y - dr.x), 0.0, 1.0);
           vec3 p = offset + right * (position.x - 0.5) * 9.0 * s + vec3(0.0, 1.0, 0.0) * (position.y * 17.0 * s - 1.0);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
       fragmentShader: `
-        varying vec2 vUv; varying float vR; varying float vD;
+        varying vec2 vUv; varying float vR; varying float vD; varying float vE; uniform vec3 paper;
         void main() { float half_ = (1.0 - vUv.y) * 0.5; float dx = vUv.x - 0.5;
           if (abs(dx) > half_) discard;
           vec3 body = mix(vec3(0.141, 0.369, 0.392), vec3(0.18, 0.42, 0.40), vR);
           vec3 lit = mix(vec3(0.275, 0.518, 0.494), vec3(0.36, 0.61, 0.54), vR);
           vec3 c = dx < -half_ * 0.15 ? lit : body;
-          gl_FragColor = vec4(mix(c, vec3(0.80, 0.85, 0.92), 0.38 * smoothstep(0.15, 1.0, vD)), 1.0); }`,
+          c = mix(c, vec3(0.80, 0.85, 0.92), 0.38 * smoothstep(0.15, 1.0, vD));
+          gl_FragColor = vec4(mix(paper, c, smoothstep(0.0, 300.0, vE)), 1.0); }`,      // soft fade at the edges, as the terrain
     });
     const out = Object.assign(new THREE.Group(), { material: mat }), size = TILE / M.cstep;
     const shape = new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3), index = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1);
@@ -1320,16 +1322,18 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   loop();
 
   /* ---------------- base areas: ski area boundary, roads, parking lots, buildings ---------------- */
-  let baseObjs = [], baseMats = [], roadMats = [];
+  let baseObjs = [], baseMats = [], roadMats = [], houseMat = null;
   /* roads by class (see tools/gen_base.py): [fill, edge, width (m), least width (px)]. The width follows the zoom, as a
      real road does, but never under the least width; highways warm yellow, other roads white with a grey edge */
   const ROAD = [[0xf6d07a, 0xc4913c, 12, 3.2], [0xfbe6ad, 0xc6a565, 8.5, 2.6], [0xffffff, 0xa3acb7, 5.5, 2], [0xf9fafb, 0xb5bcc5, 3.5, 1.4]];
   function roadWidths() {
-    for (const [m, metres, least, most] of roadMats) m.linewidth = Math.min(most, Math.max(least, metres / V.mpp));
+    // from far away (4 to 8 m a pixel) the small streets get thinner and the snow roofs browner: else a town is one white spot
+    const far = FAR_U.far.value = Math.max(0, Math.min(1, (V.mpp - 4) / 4));
+    for (const [m, metres, least, most, small] of roadMats) m.linewidth = Math.min(most, Math.max(least * (small ? 1 - 0.55 * far : 1), metres / V.mpp));
   }
   function buildBase(b) {
     baseObjs = drop(baseObjs);
-    for (const m of baseMats) m.dispose();
+    for (const m of baseMats) m.dispose(); houseMat?.dispose(); houseMat = null;
     baseMats = []; roadMats = []; lots = [];
     if (!b) return;
     const add = (o, layer) => { if (layer) o.layers.set(layer); scene.add(o); baseObjs.push(o); return o; };
@@ -1343,8 +1347,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       if (m.dashed) o.computeLineDistances(); return add(o, layer);
     };
     // roads: an edge under a fill, both under the runs; the edge is 1.2 m (at least 0.8 px) wider on each side
-    const rm = ROAD.map(([fill, edge, w, least]) => {
-      const e = mat(edge, 1), f = mat(fill, 1); roadMats.push([e, w + 2.4, least + 1.6, 19], [f, w, least, 16]);      // not wider: the slope beside a road in a cut bites into it
+    const rm = ROAD.map(([fill, edge, w, least], cls) => {
+      const e = mat(edge, 1), f = mat(fill, 1); roadMats.push([e, w + 2.4, least + 1.6, 19, cls > 1], [f, w, least, 16, cls > 1]);      // not wider: the slope beside a road in a cut bites into it
       return [e, f];
     });
     b.roads.forEach((p, i) => { const [e, f] = rm[b.road_class?.[i] ?? 2]; line(p, 1.5, e, 2); line(p, 1.5, f, 3); });
@@ -1360,6 +1364,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     const pos = [], idx = []; const pEdge = mat(0xffffff, 2.2), pRow = mat(0xffffff, 1.1);
     lots = b.parking.sort((a, c) => c.area - a.area);
     for (const lot of lots) {
+      if (lot.deck) continue;                                        // a garage: one of the buildings
       const p = onGround(lot.p, 1.5);
       for (const r of lot.rows || []) line(r, 3.3, pRow, 4);       // above the lot surface (it is pulled forward by polygonOffset)
       const n = p.length / 3, base = pos.length / 3, c = [];
@@ -1374,32 +1379,99 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       const o = add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xaeb6bf, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
       o.renderOrder = 1;
     }
-    // buildings: blocks 1.5x their real height (as painted maps draw them), cream walls lit from the west, brown roofs
-    const P = [], C = [], I = [], L = new THREE.Vector2(-0.8, 0.6).normalize();
-    const roof = new THREE.Color(0x8f7769), wall = new THREE.Color(0xf3ede3), shade = new THREE.Color(0xb9ae9f);
-    for (const bd of b.buildings) {
-      const [h0, h, p] = bd, H = h * 1.5, xy = [];
-      for (let k = 0, x = 0, y = 0; k < p.length; k += 2) xy.push(new THREE.Vector2(x += p[k] / 10, y += p[k + 1] / 10));
-      if (xy.length < 3) continue;
-      const ccw = THREE.ShapeUtils.area(xy) > 0, y0 = wy(h0 - 2), y1 = wy(h0) + H;
-      for (let k = 0; k < xy.length; k++) {                  // walls
-        const a = xy[k], c = xy[(k + 1) % xy.length], d = c.clone().sub(a);
-        const nrm = (ccw ? new THREE.Vector2(d.y, -d.x) : new THREE.Vector2(-d.y, d.x)).normalize();
-        const col = shade.clone().lerp(wall, 0.5 + 0.5 * nrm.dot(L)), v = P.length / 3;
-        P.push(a.x, y0, -a.y, c.x, y0, -c.y, c.x, y1, -c.y, a.x, y1, -a.y);
-        for (let j = 0; j < 4; j++) C.push(col.r, col.g, col.b);
-        I.push(v, v + 1, v + 2, v, v + 2, v + 3);
-      }
-      const v = P.length / 3;                                  // roof
-      for (const q of xy) { P.push(q.x, y1, -q.y); C.push(roof.r, roof.g, roof.b); }
-      for (const t of THREE.ShapeUtils.triangulateShape(xy, [])) I.push(v + t[0], v + t[1], v + t[2]);
-    }
-    if (P.length) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
-      add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
-    }
+    if (b.houses?.length) add(houses(b.houses));
     S.dirty = true;
+  }
+
+  /* The houses, as one mesh. A building is [lowest ground, middle ground, height, kind, outline, angle, wings, courtyards] (tools/houses.py).
+     Walls stand on the outline, 1.5x their real height (as painted maps draw them). Every wing has a pitched roof with snow:
+     two slopes over its long side, a little wider than the walls, on a dark board that shows as the edge of the roof.
+     Corner data: pos; nrm (direction of the face x 127); col; win = place on the wall in windows and floors (x < 0: no windows). */
+  const rgb = (hex) => [hex >> 16, hex >> 8 & 255, hex & 255, 255];
+  const WALLS = [0xb07a52, 0x96674a, 0xc79f72, 0xa58c72, 0xbfa88c, 0x8d7763, 0xad6250, 0x8b999c].map(rgb);        // houses: wood, a few red and grey ones
+  const LODGE = [0xc09668, 0xb08a68, 0xcdb48f, 0xa88c70].map(rgb), PLAIN = [0xdccdb4, 0xcfbfa8, 0xc7b8a6].map(rgb);
+  const SNOW = rgb(0xffffff), BOARD = rgb(0x7a5844), DECK = rgb(0xaeb6bf), CONCRETE = rgb(0xd2cfc9);
+  function houses(list) {
+    const pos = [], nrm = [], col = [], win = [], idx = [], UP = 1.5, OUT = 0.7;
+    // a flat face; its direction comes from its corners (counter-clockwise from outside)
+    const face = (pts, c, w) => {
+      const v = pos.length / 3, [a, b2, d] = pts, ux = b2[0] - a[0], uy = b2[1] - a[1], uz = b2[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = 127 / (Math.hypot(nx, ny, nz) || 1);
+      pts.forEach((p, k) => { pos.push(p[0], p[1], p[2]); nrm.push(nx * L, ny * L, nz * L, 0); col.push(...c); win.push(w ? w[k * 2] : -9, w ? w[k * 2 + 1] : 0); });
+      for (let k = 2; k < pts.length; k++) idx.push(v, v + k - 1, v + k);
+    };
+    const flat = (ring, holes, y, c) => {                      // a level face over an outline with courtyards
+      const v = pos.length / 3;
+      for (const q of [ring, ...holes].flat()) { pos.push(q.x, y, -q.y); nrm.push(0, 127, 0, 0); col.push(...c); win.push(-9, 0); }
+      for (const f of THREE.ShapeUtils.triangulateShape(ring, holes)) idx.push(v + f[0], v + f[1], v + f[2]);
+    };
+    const ringOf = (p) => { const o = []; for (let k = 0, x = 0, y = 0; k < p.length; k += 2) o.push(new THREE.Vector2(x += p[k] / 10, y += p[k + 1] / 10)); return o; };
+    list.forEach(([h0, hm, h, kind, outline, angle = 0, wings = [], yards = []], n) => {
+      const ring = ringOf(outline), holes = yards.map(ringOf); if (ring.length < 3) return;
+      if (THREE.ShapeUtils.area(ring) < 0) ring.reverse();
+      for (const q of holes) if (THREE.ShapeUtils.area(q) > 0) q.reverse();
+      const luck = (n * 7919 + ring.length * 31) % 97, wall = kind === 0 ? WALLS[luck % WALLS.length] : kind === 1 ? LODGE[luck % LODGE.length] : kind === 3 ? CONCRETE : PLAIN[luck % PLAIN.length];
+      const y0 = wy(h0 - 2), floors = Math.max(1, Math.round(h / 3.2)), y1 = wy(hm) + h * UP, fl = h * UP / floors;
+      for (const q of [ring, ...holes]) q.forEach((a, k) => {
+        const c = q[(k + 1) % q.length], L = Math.hypot(c.x - a.x, c.y - a.y), m = Math.floor(L / 3.4), low = (y0 - y1) / fl;
+        const w = kind === 3 ? [0.5, low, 0.5, low, 0.5, 0, 0.5, 0] : [0, low, m, low, m, 0, 0, 0];      // garage: one long opening on every floor
+        face([[a.x, y0, -a.y], [c.x, y0, -c.y], [c.x, y1, -c.y], [a.x, y1, -a.y]], wall, w);
+      });
+      if (kind === 3) { flat(ring, holes, y1, DECK); return; }
+      if (kind === 4) {                                          // a yurt: a tent roof
+        const cx = ring.reduce((s, q) => s + q.x, 0) / ring.length, cy = ring.reduce((s, q) => s + q.y, 0) / ring.length, top = y1 + Math.min(5, Math.sqrt(THREE.ShapeUtils.area(ring)) * 0.28) * UP;
+        ring.forEach((a, k) => { const c = ring[(k + 1) % ring.length]; face([[a.x, y1, -a.y], [c.x, y1, -c.y], [cx, top, -cy]], SNOW); });
+        return;
+      }
+      if (wings.length === 1) {                                 // the roof slopes inward on all sides and is flat in the middle
+        const t = wings[0], y2 = y1 + t * 0.6 * UP, N = ring.length, nn = ring.map((a, k) => { const c = ring[(k + 1) % N], L = Math.hypot(c.x - a.x, c.y - a.y); return [-(c.y - a.y) / L, (c.x - a.x) / L]; });
+        const inner = ring.map((a, k) => { const n1 = nn[k], n0 = nn[(k + N - 1) % N], f = t / (1 + n1[0] * n0[0] + n1[1] * n0[1]); return new THREE.Vector2(a.x + (n1[0] + n0[0]) * f, a.y + (n1[1] + n0[1]) * f); });
+        ring.forEach((a, k) => { const c = ring[(k + 1) % N], i0 = inner[k], i1 = inner[(k + 1) % N]; face([[a.x, y1, -a.y], [c.x, y1, -c.y], [i1.x, y2, -i1.y], [i0.x, y2, -i0.y]], SNOW); });
+        flat(inner, [], y2, SNOW); return;
+      }
+      flat(ring, holes, y1, SNOW);
+      for (let k = 0; k < wings.length; k += 5) {
+        const a = angle + (wings[k + 4] ? Math.PI / 2 : 0), ux = Math.cos(a), uy = Math.sin(a), cx = (outline[0] + wings[k]) / 10, cy = (outline[1] + wings[k + 1]) / 10, l = wings[k + 2] / 10, s = wings[k + 3] / 10;
+        const rise = Math.min(s * 0.62, 6) * UP, drop = rise / s * OUT, ridge = y1 + rise;       // 6 m: a wide lodge has a flatter roof
+        const at = (t, w2, y) => [cx + ux * t - uy * w2, y, -(cy + uy * t + ux * w2)];
+        face([at(l, -s, y1), at(l, s, y1), at(l, 0, ridge)], wall); face([at(-l, s, y1), at(-l, -s, y1), at(-l, 0, ridge)], wall);      // gables
+        for (const [c, e, up] of [[BOARD, 0.35, 0], [SNOW, 0, 0.75]]) {                                           // the board, then the snow on it
+          const L = l + OUT + e, w2 = s + OUT + e, y = y1 - drop - e * rise / s + up, top = ridge + up;
+          face([at(-L, -w2, y), at(L, -w2, y), at(L, 0, top), at(-L, 0, top)], c); face([at(L, w2, y), at(-L, w2, y), at(-L, 0, top), at(L, 0, top)], c);
+        }
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("nrm", new THREE.BufferAttribute(new Int8Array(nrm), 4, true));
+    g.setAttribute("col", new THREE.BufferAttribute(new Uint8Array(col), 4, true)); g.setAttribute("win", new THREE.Float32BufferAttribute(win, 2)); g.setIndex(idx);
+    return new THREE.Mesh(g, houseMat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      uniforms: { L: terrainMesh.material.uniforms.L, paper: EDGE_U.paper, box: { value: new THREE.Vector4(M.x0, M.x1, -M.y1, -M.y0) }, ...FAR_U, ...DEPTH_U },
+      vertexShader: `
+        attribute vec4 nrm; attribute vec4 col; attribute vec2 win; uniform vec3 look; uniform vec2 dr;
+        varying vec3 vN; varying vec3 vC; varying vec2 vW; varying vec2 vP; varying float vD;
+        void main() { vN = nrm.xyz; vC = col.rgb; vW = win; vP = position.xz;
+          vD = clamp((dot(position, look) - dr.x) / (dr.y - dr.x), 0.0, 1.0);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform vec3 L; uniform vec3 paper; uniform vec4 box; uniform float far;
+        varying vec3 vN; varying vec3 vC; varying vec2 vW; varying vec2 vP; varying float vD;
+        void main() {
+          float t = smoothstep(-0.35, 0.85, dot(normalize(vN), L));
+          vec3 c = vC * mix(vec3(0.62, 0.68, 0.84), vec3(1.0), t);                       // the side away from the sun is bluer and darker
+          if (vW.x > -1.0) {                                                                // windows; from far away only their mean colour
+            vec2 f = fract(vW), w = fwidth(vW) + 1e-4;
+            vec2 q = smoothstep(vec2(0.27, 0.25) - w, vec2(0.27, 0.25) + w, f) * (1.0 - smoothstep(vec2(0.73, 0.75) - w, vec2(0.73, 0.75) + w, f));
+            float on = mix(q.x * q.y, 0.23, smoothstep(0.25, 0.6, max(w.x, w.y)));
+            c = mix(c, vec3(0.27, 0.34, 0.43), 0.8 * on);
+            c = mix(c, vec3(0.48, 0.35, 0.27), 0.7 * smoothstep(-0.16 - w.y, -0.16, vW.y));      // a dark board under the roof
+          }
+          c = mix(c, vec3(0.62, 0.50, 0.42), 0.6 * far);
+          c = mix(c, vec3(0.80, 0.85, 0.92), 0.38 * smoothstep(0.15, 1.0, vD));             // haze, as the trees
+          float e = min(min(vP.x - box.x, box.y - vP.x), min(vP.y - box.z, box.w - vP.y));    // soft fade at the edges, as the terrain
+          gl_FragColor = vec4(mix(paper, c, smoothstep(0.0, 300.0, e)), 1.0);
+        }`,
+    }));
   }
 
   /* a tunnel portal: a concrete wall across the road with a dark arch, set into the slope; a long tunnel (over 1 km,

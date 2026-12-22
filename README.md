@@ -233,7 +233,7 @@ WebGL (three.js): flat snow shading with the sun at the viewer's front-left, fai
 (thinner in glades; trees appear when zoomed in), run lines with a white edge, names with the resort's difficulty sign
 placed in the straightest free stretch of each line, and red blocks for lifts. An arrow beside each name shows the way:
 lifts go up, runs go down (from the heights of the two ends; on flat lines, the direction in which OpenStreetMap draws them).
-The lift card has a sign for the kind of lift, drawn after Copper's trail map (a red badge; a chair shows one seat for each seat, a gondola its cabin), and words ("High-speed quad chair"); from
+The lift card has a sign for the kind of lift, drawn after Copper's trail map (a white box with a red edge; a chair hangs from a hook and has one person for each seat, a magic carpet one person on a sloping belt, a gondola is a cabin with windows), and words ("High-speed quad chair"); from
 the resort's own word, else from OpenStreetMap (type and seats). Only runs and lifts on the resort's own
 list are drawn.
 
@@ -307,10 +307,13 @@ Notes:
   point to read an hour, click for the forecast text.
 - Phone list: a sheet over the map. Its low part (grip, lifts and runs open, new snow, base) is always visible; pull it up to half or
   full height, push it down, or tap the grip. At half and full height the list scrolls; the grip and the rows above the list move the sheet. While you type a search, the sheet shows only the box and the results, above the keyboard. The map does not move while the sheet does.
-- Parking lots: grey with a dark edge and white rows of cars; a blue "P" sign with the OSM name when zoomed in.
+- Parking lots: grey with a white curb and white lines, no cars; a blue "P" sign with the OSM name when zoomed in. The map area of each resort (`resorts.py`)
+  reaches into the village, so that the main lots lie inside the 300 m at the edge where the map fades out.
 - Copper's Upper/Lower Enchanted Forest follow the painted map (one above the other between Hallelujah Ridge and
   Wheeler Creek), not OSM: the "region" placement in data/trace_spec.json.
-- Base areas: buildings are drawn 1.5x their real height (painted maps also enlarge them); the boundary is the
+- Houses (`tools/houses.py`): OpenStreetMap has their outlines, but seldom a height (2%) or a roof. The height comes from the ground area; the outline is cut
+  into rectangular wings, and each wing gets a pitched roof with snow. Shops get flat roofs, garages open decks. They are drawn 1.5x their real height
+  (painted maps also enlarge them), as one mesh. Buildings and small streets over 500 m from every run and lift are left out. The boundary is the
   OSM `landuse=winter_sports` outline.
 - `aliases.json` may name OpenStreetMap ids ("way/123") when the resort splits one long OSM run into parts
   (Winter Park's Village Way: Bowl, Switchyard, Switchyard to Mountain Road, Mountain Road, Tunnel to Parkway,

@@ -3,6 +3,7 @@
 pass = the season pass that the resort belongs to ("ikon", "epic" or "other"); the page sorts the resorts by it.
 
 bbox = (south, west, north, east), from the OSM ski-area outline plus a small margin.
+       It reaches into the ski village: the main parking lots lie 300 m or more inside, because the map fades out over the last 300 m.
 wx = a point near the upper mountain, used for the weather.gov forecast.
 bearing = compass direction shown as "up" on the map at the start, so it faces like the resort's trail map.
           Set from the average uphill direction of the lifts in OpenStreetMap (lifts are drawn bottom -> top),
@@ -31,12 +32,12 @@ RESORTS = {
     },
     "steamboat": {
         "name": "Steamboat", "pass": "ikon", "feed": ("mtnpowder", 6),
-        "bbox": (40.425, -106.810, 40.487, -106.730),
+        "bbox": (40.425, -106.820, 40.487, -106.730),
         "wx": (40.453, -106.770), "bearing": 100,
     },
     "snowmass": {
         "name": "Snowmass", "pass": "ikon", "feed": ("aspen", {"Snowmass": None}),
-        "bbox": (39.153, -106.992, 39.219, -106.909),
+        "bbox": (39.153, -106.992, 39.227, -106.909),
         "wx": (39.172, -106.966), "bearing": 190,
     },
     "aspen": {                          # three mountains close together; Snowmass is 5 km further west
@@ -46,7 +47,7 @@ RESORTS = {
     },
     "vail": {
         "name": "Vail", "pass": "epic", "feed": ("epic", "vail"),
-        "bbox": (39.555, -106.404, 39.646, -106.290),
+        "bbox": (39.555, -106.4125, 39.6495, -106.290),
         "wx": (39.605, -106.357), "bearing": 180,
     },
     "beavercreek": {
@@ -56,12 +57,12 @@ RESORTS = {
     },
     "breckenridge": {
         "name": "Breckenridge", "pass": "epic", "feed": ("epic", "breckenridge"),
-        "bbox": (39.447, -106.117, 39.503, -106.045),
+        "bbox": (39.447, -106.117, 39.503, -106.038),
         "wx": (39.470, -106.084), "bearing": 245,
     },
     "keystone": {
         "name": "Keystone", "pass": "epic", "feed": ("epic", "keystone"),
-        "bbox": (39.535, -105.966, 39.609, -105.901),
+        "bbox": (39.535, -105.9755, 39.613, -105.901),
         "wx": (39.5797, -105.9415), "bearing": 180,
     },
     "crestedbutte": {
