@@ -41,6 +41,11 @@ ask("a", "create", { name: "A" }); ask("a", "leave"); assert.equal(g, null);    
 assert.equal(ask("", "create", { name: "A" }).status, 400);
 for (let i = 0; i < 1e4; i++) assert.equal(cleanCode(newCode())?.length, 6);
 assert.equal(cleanCode(" 427 183"), "427183"); assert.equal(cleanCode("042-917"), "042917"); assert.equal(cleanCode("42718A"), null); assert.equal(cleanCode("42718"), null);
+// the same name twice: the page asks; "yes" = the same person in another window (one dot), "no" = another one
+g = null; ask("a", "create", { name: "Ben" }); r = ask("b", "join", { name: "ben", twin: "ask" }); assert.equal(r.status, 409); assert.equal(r.reply.why, "twin"); assert.equal(g.people.length, 1);
+r = ask("b", "join", { name: "Ben", twin: "yes", pos: pos(0, 39.4) }); assert.equal(r.reply.people.length, 1); assert.equal(r.reply.you, 1); assert.equal(ask("a", "sync").reply.people[0].lat, 39.4); assert.ok(!JSON.stringify(r.reply).includes(key("b")));
+assert.equal(ask("b", "sync", { twin: "ask" }).reply.people[0].name, "Ben"); r = ask("c", "join", { name: "Ben", twin: "no" }); assert.equal(r.reply.people[1].name, "Ben 2");
+assert.equal(ask("d", "join", { name: "Cy", twin: "ask" }).reply.people.length, 3); ask("b", "leave"); assert.equal(ask("a", "sync").status, 404);       // left in one window = left
 // the helper app (a locked phone): only the position of its person
 const L = "0a".repeat(18); g = null; ask("a", "create", { name: "A", live: L }); ask("b", "join", { name: "B" });
 r = answer(structuredClone(g), { do: "live", live: L, pos: pos(0, 39.3) }, T + MIN, "427183"); assert.equal(r.status, 200); assert.deepEqual(r.reply, {}); assert.equal(r.group.people[0].pos.lat, 39.3); g = r.group;

@@ -97,7 +97,7 @@ export function answer(group, q, now, code) {
     group = { code, made: now, ends: endOf(now), next: 1, people: [] };
   }
   if (!group) return no(404, "gone");
-  let me = group.people.find((p) => p.key === q.key);
+  let me = group.people.find((p) => p.key === q.key || p.more?.includes(q.key));       // more: the same person in another window
   if (q.do === "leave") {
     group.people = group.people.filter((p) => p !== me);
     return { group: tidy(group, now), status: 200, reply: {} };
@@ -106,8 +106,13 @@ export function answer(group, q, now, code) {
     if (q.do === "sync") return no(404, "gone");
     const name = cleanName(q.name);
     if (!name) return no(400, "name");
-    if (group.people.length >= RULE.people) return no(403, "full");
-    group.people.push(me = { n: group.next++, key: q.key, name: freeName(group.people, name), pos: null });
+    /* The name is in the group already: Safari and the Home Screen app of one iPhone do not know of each other, so somebody can join twice and
+     * then has two dots. The page asks (twin: "ask"), and says "yes" = the same person, or "no" = another Ben. Pages from before Dec 22, 2026 do not say twin */
+    const twin = group.people.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (twin && q.twin === "ask") return no(409, "twin");
+    if (twin && q.twin === "yes") { twin.more = [...(twin.more || []), q.key].slice(-4); me = twin; }
+    else if (group.people.length >= RULE.people) return no(403, "full");
+    else group.people.push(me = { n: group.next++, key: q.key, name: freeName(group.people, name), pos: null });
   } else if (cleanName(q.name)) me.name = freeName(group.people, cleanName(q.name), me);
   if (cleanLive(q.live)) me.live = q.live;
   if (take(me) && !home(me, now)) me.page = now;

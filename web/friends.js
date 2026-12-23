@@ -36,12 +36,12 @@ const Friends = (() => {
   const secret = () => [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
   /* ---------- the server ---------- */
-  async function ask(what, code, name) {
+  async function ask(what, code, name, twin) {
     if (!me.key) { me.key = secret(); save(); }
     const live = me.app && (what === "leave" || what === "create" || me.app.code !== code) ? me.app.key : undefined;       // once in each group
     const pos = F.pos && what !== "leave" ? { ...F.pos, age: Math.max(0, Date.now() - F.posAt) } : undefined;
     let r; try {
-      r = await fetch("group", { method: "POST", body: JSON.stringify({ do: what, code, key: me.key, live, name, pos }), signal: AbortSignal.timeout(10e3) });
+      r = await fetch("group", { method: "POST", body: JSON.stringify({ do: what, code, key: me.key, live, name, pos, twin }), signal: AbortSignal.timeout(10e3) });
     } catch { throw new Error("net"); }
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.why || "net");
@@ -78,7 +78,7 @@ const Friends = (() => {
     F.busy = false; draw();
   }
   function enter(d) {                                                   // created or joined
-    me.code = d.code; save(); forget(); F.at = 0; F.form = "start"; F.err = ""; take(d); locate(); render(); renderButton(); putUp();
+    me.code = d.code; save(); forget(); F.at = 0; F.form = "start"; F.twin = false; F.err = ""; take(d); locate(); render(); renderButton(); putUp();
   }
   function reset() { delete me.code; delete me.ends; delete me.app?.code; save(); Object.assign(F, { people: [], at: 0, form: "start", lost: false, sure: false, edit: false, sel: null, heard: null }); locate(); draw(); render(); if (opened()) fit(); }
   /* The helper app after the end: the server told it to stop when it can; else the sheet opens with the red button */
@@ -97,8 +97,8 @@ const Friends = (() => {
   }
   const WHY = { gone: "No group has this code. Groups end at 5 PM.", full: "This group is full (12 people).", name: "Type your name first.",
     net: "No connection. Try again.", code: "A code has 6 digits.", wait: "Too many wrong codes. Try again in 1 hour." };
-  async function go(what) {                                             // the buttons "Create a group" and "Join"
-    const name = $("#friends [name=who]").value.trim(), typed = $("#friends [name=code]"), code = what === "create" ? undefined : F.form === "code" ? cleanCode(typed.value) : F.invite.code;
+  async function go(what, twin = "ask") {                                             // the buttons "Create a group" and "Join"
+    const typed = $("#friends [name=code]"), name = F.twin ? me.name : $("#friends [name=who]").value.trim(), code = what === "create" ? undefined : F.form === "code" ? cleanCode(typed ? typed.value : F.typed) : F.invite.code;
     const show = (why) => {                                             // the form stays as it is, so the keyboard stays open
       F.err = why; const p = $("#friends .bad"); if (!p) return; p.textContent = why && (WHY[why] || WHY.net); p.hidden = !why;
       $("#friends").querySelectorAll(".big").forEach((b) => { b.disabled = !!F.wait; }); $("#friends .six")?.classList.toggle("wrong", why === "code" || why === "gone");
@@ -114,11 +114,11 @@ const Friends = (() => {
     if (F.wait) return; F.wait = true; show("");
     const before = me.code; if (code) told(code);                       // back to a group that I left: no late goodbye
     try {
-      const d = await ask(what, code, name); F.wait = false;
+      const d = await ask(what, code, name, twin); F.wait = false;
       if (before && before !== d.code) me.left = [...(me.left || []), before];       // only one group at a time
       enter(d); sync();
     }
-    catch (e) { F.wait = false; bad(e.message); }
+    catch (e) { F.wait = false; if (e.message !== "twin") return bad(e.message); F.twin = true; document.activeElement?.blur?.(); render(); fit(); }
   }
   function boxes() {                                                    // the code as 6 boxes: one real field lies on them, so paste, delete and the number keys work as usual
     const q = $("#friends [name=code]"); if (!q) return;
@@ -253,7 +253,7 @@ const Friends = (() => {
   /* The card is as high as what is in it (at most nearly the whole screen; then the list of people scrolls). style.css: --up = how far down its upper edge stands */
   function measure() {
     const p = $("#panel"), el = $("#friends"), css = getComputedStyle(el), gap = parseFloat(css.rowGap) || 0;
-    const parts = [...el.children].filter((x) => x.offsetParent), foot = parseFloat(css.getPropertyValue("--edge")) || 0;
+    const parts = [...el.children].filter((x) => x.offsetParent), foot = parseFloat(css.getPropertyValue("--low")) || 0;
     const need = $("#grip").offsetHeight + parseFloat(css.paddingTop) + 14 + foot + parts.reduce((h, x) => h + (x.id === "people" ? x.scrollHeight : x.offsetHeight) + gap, -gap);
     const up = Math.max(90, Math.round(p.offsetHeight - need));       // 90: a strip of the map stays free, for messages (placeToast)
      if (+p.dataset.up === up) return false;
@@ -262,7 +262,7 @@ const Friends = (() => {
   const refit = () => { const c = $("#panel").classList; if (sheet() && opened() && !c.contains("typing") && !c.contains("drag") && measure()) fitList(); };       // somebody joined, or a line came or went
   const fit = () => { if (!$("#panel").classList.contains("typing")) putUp(); };        // another form: another height
   function open() { $("#panel").classList.add("fr"); render(); if (sheet()) putUp(); else showPanel(true); if (Date.now() - F.asked > EVERY) sync(); }
-  function close() { $("#panel").classList.remove("fr"); F.sure = F.edit = false; F.err = ""; F.form = "start"; if (sheet()) showPanel(false); else renderList(); }
+  function close() { $("#panel").classList.remove("fr"); F.sure = F.edit = F.twin = false; F.err = ""; F.form = "start"; if (sheet()) showPanel(false); else renderList(); }
   const nameBox = () => `<label>Your name<input name="who" maxlength="20" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="go" value="${esc(me.name)}"></label>`;
   const note = (kind, text) => `<p class="note ${kind}">${SIGNS[kind]}<span>${text}</span></p>`;       // a line in the card, with the same signs as toast()
   const error = () => `<p class="bad" role="alert"${F.err ? "" : " hidden"}>${F.err ? SIGNS.bad + (WHY[F.err] || WHY.net) : ""}</p>`;
@@ -273,7 +273,10 @@ const Friends = (() => {
   function render() {
     const el = $("#friends"); if (!el || !$("#panel").classList.contains("fr")) return;
     const wait = F.wait ? " disabled" : "";
-    if (F.invite && F.invite.code !== me.code) {
+    if (F.twin) {                                                       // Safari and the Home Screen app count as two people: else two dots for one person
+      el.innerHTML = head("Is that you?") + `<p><b>${esc(me.name)}</b> is already in this group.</p>${error()}
+        <button class="big" data-do="twinYes"${wait}>Yes, that's me</button><button class="big two" data-do="twinNo"${wait}>No, I'm another ${esc(me.name)}</button>`;
+    } else if (F.invite && F.invite.code !== me.code) {
       el.innerHTML = head(F.invite.by ? `${esc(F.invite.by)} invites you` : "Join the ski group") + `${me.code ? "<p>You leave your other group.</p>" : ""}${nameBox()}${error()}
         <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="no">Not now</button>${PRIVATE()}`;
     } else if (me.code && F.form === "app") {
@@ -334,7 +337,7 @@ const Friends = (() => {
 
   const invite = () => share(new URL(`?go=${S.cur}#g=${me.code}&by=${encodeURIComponent(me.name || "")}`, location.href).href);
   const DO = { close, setUpApp, startApp, stopApp, app: () => { me.app ||= { key: secret() }; save(); F.form = "app"; render(); fit(); sync(); },       // the group must know the app before its first position
-    create: () => go("create"), join: () => go("join"), invite, leave, code: () => { F.form = "code"; F.err = F.typed = ""; keepName(); render(); startTyping($(`#friends [name=${me.name ? "code" : "who"}]`)); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); fit(); },
+    create: () => go("create"), join: () => go("join"), twinYes: () => go("join", "yes"), twinNo: () => go("join", "no"), invite, leave, code: () => { F.form = "code"; F.err = F.typed = ""; keepName(); render(); startTyping($(`#friends [name=${me.name ? "code" : "who"}]`)); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); fit(); },
     no: () => { forget(); if (me.code) render(); else close(); }, sure: () => { F.sure = true; render(); refit(); }, stay: () => { F.sure = false; render(); refit(); },
     edit: () => { F.edit = true; renderPeople(); const b = $("#people input"); startTyping(b); b.select(); },
     copy: () => navigator.clipboard?.writeText(nice(me.code)).then(() => toast("Code copied", 2000, "ok"), () => {}) };

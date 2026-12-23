@@ -767,7 +767,7 @@ function placeToast(el) {
   const map = $(".mapwrap").getBoundingClientRect(), p = $("#panel"), here = $("#here"), wx = S.cur === "weather", high = sheet() && p.dataset.at !== "low";
   const up = !high ? 1e4 : p.classList.contains("typing") ? 0 : p.classList.contains("fr") ? +p.dataset.up || 0 : p.dataset.at === "half" ? p.offsetHeight * .46 : 0;
   const end = Math.min(map.bottom - 60, sheet() ? p.parentElement.getBoundingClientRect().top + p.offsetTop + up : 1e4);
-  const x0 = wx ? 12 : map.left + (sheet() ? 12 : 72), x1 = wx ? innerWidth - 12 : map.right - (high ? 12 : 72);
+  const free = wx ? 12 : sheet() && high ? 12 : 72, x0 = (wx ? 0 : map.left) + free, x1 = (wx ? innerWidth : map.right) - free;       // the same space left and right (72: the round buttons), so the message stands in the middle
   el.style.maxWidth = `${x1 - x0}px`; el.style.left = `${(x0 + x1) / 2}px`;
   const h = el.offsetHeight, y = [...(here.hidden ? [] : [here.getBoundingClientRect().bottom + 8]), map.top + 12].find((v) => v + h + 4 < end);       // no place under the GPS box: over it
   el.style.top = `${wx ? innerHeight - 74 - h : y ?? Math.max(4, $(".brand").getBoundingClientRect().top + ($(".brand").offsetHeight - h) / 2)}px`;

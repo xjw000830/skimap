@@ -409,7 +409,7 @@ main { flex: 1; min-height: 0; }
   .card.grow { flex: 1; height: auto; min-height: 0; padding-top: 6px !important; }
   .panel[data-at="half"] #list { padding-bottom: calc(var(--foot) + 10px); }
   #list { overflow: hidden; } .panel:not([data-at="low"]) #list { overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
-  .panel #friends { padding: 2px 16px calc(14px + var(--foot)); --edge: var(--foot); } .panel[data-at="half"] #friends { padding-bottom: calc(14px + var(--foot)); }
+  .panel #friends { padding: 2px 16px calc(14px + var(--foot)); --low: var(--foot); } .panel[data-at="half"] #friends { padding-bottom: calc(14px + var(--foot)); }
   #people { touch-action: pan-y; overscroll-behavior: contain; }
   #offline { flex: none; padding: 6px 0 calc(8px + var(--foot) * .7); }
   .panel[data-at="low"]:not(.drag) :is(#stats > .muted, .grow, #offline) { opacity: 0; } .panel :is(#stats > .muted, .grow, #offline) { transition: opacity .2s; }      /* only the numbers while it is low */
