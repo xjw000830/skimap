@@ -329,8 +329,8 @@ function renderWeatherTab() {
       <div class="sws">${WX_PARTS.map(([p, n, u]) => `<button class="swb ${p}" data-p="${p}" aria-pressed="${wxOn[p]}"><i></i><span>${n}</span> <small>${u === unit ? u() : u}</small></button>`).join("")}</div>
       <button class="rf" title="Get the newest data now (R)"></button></div>
     <div class="wxt"><div class="wxr hd"><div class="plot"></div></div>
-    ${PASSES.map(([p]) => [p, keys.filter((k) => passOf(k) === p)]).filter(([, ks]) => ks.length).map(([p, ks]) => `<section class="wxp ${p}">${S.pass.size > 1 ? `<h3 class="wxg"><span aria-label="${PASS_HEAD[p]}"><svg><use href="#p-${p}"/></svg></span></h3>` : ""}${ks.map((k) => `<div class="wxr" data-k="${k}"><div class="inf"></div><div class="plot"></div><div class="det" hidden></div></div>`).join("")}</section>`).join("")}</div>`;
-  el.insertAdjacentHTML("beforeend", `<div class="own muted"><b>Snow:</b> total for each 6 hours<br><b>Wind:</b> steady (thin number) to gusts (bold number)<br><b>Dark blue:</b> night<br><span class="cam">${CAM}</span><b>Snow stake:</b> picture of the new snow, from the resort</div>`);
+    ${PASSES.map(([p]) => [p, keys.filter((k) => passOf(k) === p)]).filter(([, ks]) => ks.length).map(([p, ks]) => `<section class="wxp ${p}" aria-label="${PASS_HEAD[p]}">${S.pass.size > 1 ? `<span class="bar"><i></i></span>` : ""}${ks.map((k) => `<div class="wxr" data-k="${k}"><div class="inf"></div><div class="plot"></div><div class="det" hidden></div></div>`).join("")}</section>`).join("")}</div>`;
+  el.insertAdjacentHTML("beforeend", `<div class="own muted"><b>Snow:</b> total for each 6 hours<br><b>Wind:</b> steady (thin number) to gusts (bold number)<br><b>Dark blue:</b> night<br>${S.pass.size > 1 ? "<b>Stripe at the left:</b> blue Ikon, orange Epic, grey other<br>" : ""}<span class="cam">${CAM}</span><b>Snow stake:</b> picture of the new snow, from the resort</div>`);
   if (S.card) el.insertAdjacentHTML("afterbegin", cardHTML());
   el.querySelector(".sws").onclick = (e) => {
     const b = e.target.closest(".swb"); if (!b) return;
@@ -343,9 +343,6 @@ function renderWeatherTab() {
   sc.W = hd.clientWidth; sc.x = (t) => (t - t0) / (t1 - t0) * sc.W;
   hd.innerHTML = axisSVG(sc, ws[0].lat, ws[0].lon); wxScale = sc;
   for (const k of keys) fillWxRow(el.querySelector(`.wxr[data-k="${k}"]`), k, sc);
-  // the bar of a pass is sticky only while its group reaches the upper half: Safari paints its own lower bar in the colour of a sticky element that passes there
-  passBars?.disconnect(); passBars = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("up", e.isIntersecting)), { root: el, rootMargin: "0px 0px -50% 0px" });
-  el.querySelectorAll(".wxp").forEach((g) => passBars.observe(g));
   renderRefresh();
   el.style.setProperty("--wxhead", `${el.querySelector(".wxhead").offsetHeight}px`);       // the date row stays right under the buttons
   el.scrollTo(...at);                                       // a phone scrolls the graphs sideways and down: stay there
@@ -405,7 +402,7 @@ function pinch(pic) {
   pic.addEventListener("touchend", off); pic.addEventListener("touchcancel", off);
   pic.addEventListener("click", (e) => { if (Date.now() < until) e.preventDefault(); });      // letting go is not a tap on the link
 }
-let wxScale = null, passBars = null;
+let wxScale = null;
 function wxRow(k) {                                        // only this resort has new data: draw its graph again, with the scale of the others
   const row = $(`#weather .wxr[data-k="${k}"]`);
   if (S.cur !== "weather") return;
