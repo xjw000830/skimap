@@ -172,11 +172,13 @@ on this computer and on the test page.
   - Set-up on the page: 1 get the app, 2 "Connect", 3 "Go live", then allow location (next point).
   - **Permissions** (source of Traccar Client 10.3.1, `IosLocationSource.kt`, `Permissions.kt`; the iPhone part also tested on 2026-12-23 in the simulator with a small app
     that has the same settings, phone locked):
-    - iPhone: it asks **twice**. After "Allow While Using App" iOS holds back every position from the background ("ProvisionalIntermediation" in its log) until the second question
-      is answered, and that comes only on the Home Screen, not over Safari or a locked screen. Until then friends see this person grey. "Change to Always Allow": sends at once, also locked.
-      "Keep Only While Using": sends only after Traccar was opened once more, then also locked. "Allow Once": works that day, then asks again. So the page asks for "Always"; Traccar can then
-      also start again by itself after a restart of the phone. iOS may ask from time to time if "Always" is still wanted.
-    - The first time, the page says "Live with Traccar" only after a position that was sent while this page was open again, so from the background (`again` in `web/friends.js`).
+    - iPhone: Traccar asks iOS for "Always" (`requestAlwaysAuthorization`). iOS then shows a first question without "Always", and our page cannot change that:
+      - "Allow Once": sends at once, also locked, until sharing stops (tested: 6 minutes locked, never older than 57 s). iOS asks again at the next "Go live", so about once a ski day. The page asks for this one.
+      - "Allow While Using App": iOS holds back every position from the background ("ProvisionalIntermediation" in its log) until a second question is answered. In the simulator that came only on the
+        Home Screen, not over Safari or a locked screen; on the user's iPhone it did not come at all while they went between the page and Traccar (recording of 2026-12-23). Until then friends see this person grey.
+      - Settings › Apps › Traccar Client › Location › Always: never asks at "Go live", and Traccar can also start again by itself after a restart of the phone.
+    - The test after each "Go live" (`testing`, `again` in `web/friends.js`): for up to 90 s the card counts down, and it says "Live with Traccar" only after a position that was sent while this page was
+      open again, so from the background. Else it is yellow and says which setting to change.
     - Android: needs all four: precise location, location "all the time", physical activity, notifications. If one is missing, Traccar asks again at each start, and without
       "all the time" it does not start. Without notifications Android may stop it.
     - The page itself: Safari asks again after each reload (tested in the simulator), unless Settings › Apps › Safari › Location is "Allow". When Traccar is live and the page has no permission yet, the page does not ask (`locate` in `web/friends.js`).

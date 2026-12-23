@@ -362,6 +362,8 @@ main { flex: 1; min-height: 0; }
 #app li > b.done { background: #16a34a; } #friends svg[viewBox="0 0 16 16"]:not(.sg) { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 #app li > b.done svg { margin-top: 5px; } #friends .okay { display: flex; align-items: center; gap: 7px; color: #15803d; font-weight: 650; font-size: 14px; }
 #friends .okay svg { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #16a34a; padding: 2px; box-sizing: border-box; }
+#friends .testing { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 14px; font-variant-numeric: tabular-nums; } #friends .testing i { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2.5px solid var(--accent); border-right-color: transparent; animation: turn 1s linear infinite; }
+#friends .once { margin: 6px 0 10px; font-size: 13.5px; }
 @media (prefers-color-scheme: dark) { #friends .okay { color: #4ade80; } }
 #friends .appbox { display: flex; gap: 12px; align-items: center; } #friends .appbox img { flex: none; border-radius: 10px; } #friends .appbox p { font-size: 14px; } #friends .red { background: var(--lift); color: #fff; }
 #friends .pair { flex: none; display: flex; gap: 10px; } #friends .pair .big { flex: 1; }
