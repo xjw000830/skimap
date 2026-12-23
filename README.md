@@ -19,9 +19,12 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
   forecast (about 7 days). Parameters overlap in the graph: snow = blue bars, temperature = orange line with dots
   (numbers at its tops and bottoms: where it turns by 2 °F or more), wind = purple band (lower edge steady wind, upper edge gusts; bold number = day's top gust from
   15 mph, thin number = steady wind in the same hour), clouds = grey area (higher = more cloud). Buttons at the top switch each one on or off (remembered); they and the date row stay at the top while scrolling.
-  Night hours are shaded in the time header. Snow: weather.gov gives 6-hour blocks; each number is the TOTAL for its
+  Night hours are shaded blue in the date row and through every graph. The resorts of one pass stand under a bar in the colour of that pass. Snow: weather.gov gives 6-hour blocks; each number is the TOTAL for its
   block, not per hour. The line above each graph has the new snow of the 24 h up to about 5 AM (the resort's own report, once a day; "–" when there is none
-  or it is older than 36 h) and the forecast total of the next 7 days. Hover = all values for one hour; click = weather.gov text for that day or night.
+  or it is older than 36 h) and the forecast total of the next 7 days. From 2 AM until the report of the new
+  morning is there, the number is grey and carries its day ("to Tue 5 AM"), so nobody takes it for this morning's; `snow_at` in the data is the time of
+  the report. The camera button opens the **snow stake** below the graph: the resort's own live picture, loaded only on a tap and linked to its page. It shows
+  the snow since the resort last swept the stake (`stake` in resorts.py: picture, usual clearing time, page). Winter Park and Steamboat have only the link. Hover = all values for one hour; click = weather.gov text for that day or night.
 - **Map** of each resort: drawn from data in 3D (see "The map" below). Open runs are colored by difficulty, closed runs
   and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll to
   zoom, Cmd + drag (or right-drag) to turn and tilt, Q / E to turn.

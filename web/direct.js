@@ -20,6 +20,15 @@ const Direct = (() => {
   }
   const num = (x) => (x == null || x === "" || isNaN(x) ? null : +x);
 
+  const MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  /* when the resort made its snow report (snow_at): Colorado time -> ISO; null when it does not say. (month: "Dec", "December" or 12) */
+  function at(y, month, d, h, min, sec = 0, half = "") {
+    const mo = isNaN(month) ? MONTHS.indexOf(String(month).slice(0, 3)) / 3 : month - 1, hour = half ? h % 12 + (half === "P" ? 12 : 0) : +h;
+    const t = new Date(Date.UTC(+y, mo, +d, hour + 7, +min, +sec)); if (isNaN(t)) return null;
+    if (+new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", hour: "numeric", hourCycle: "h23" }).format(t) % 24 !== hour) t.setTime(+t - 36e5);       // summer time
+    return t.toISOString();
+  }
+
   /* ---------- lifts and runs ---------- */
   function word(s) {
     s = (s || "").toLowerCase();
@@ -33,6 +42,7 @@ const Direct = (() => {
   }
   // Each feed -> { now: new status of each lift and run, by kind, area and name; summary }
   const key = (kind, area, name) => [kind, (area || "").trim(), name.trim()].join("|");
+  const zoned = (s) => { const t = new Date(String(s || "").replace(/([+-]\d\d)(\d\d)$/, "$1:$2")); return isNaN(t) ? null : t.toISOString(); };       // "2026-12-23T06:17:42-0700": Safari wants "-07:00"
   function mtnpowder(feed) {
     const now = new Map(), day = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", weekday: "long" }).format(new Date());
     for (const a of feed.MountainAreas || []) {
@@ -44,7 +54,7 @@ const Direct = (() => {
       for (const t of a.Trails || []) now.set(key("run", a.Name, t.Name), { status: word(t.StatusEnglish || t.Status), groomed: t.Grooming === "Yes", moguls: t.Moguls === "Yes", note: noteOf(t.Status) });
     }
     const snow = (f) => ["SummitArea", "MidMountainArea", "BaseArea"].map((a) => num(feed.SnowReport?.[a]?.[f])).find((v) => v != null) ?? null;
-    return { now, summary: { new_24h_in: snow("Last24HoursIn"), base_depth_in: snow("BaseIn") } };
+    return { now, summary: { new_24h_in: snow("Last24HoursIn"), base_depth_in: snow("BaseIn"), snow_at: zoned(feed.SnowReport?.LastUpdate) } };
   }
   function powdr({ lifts, trails, snow }) {
     const now = new Map(), winter = (x) => x.season == null || x.season === "winter" || x.season === "all";
@@ -52,13 +62,11 @@ const Direct = (() => {
     for (const t of trails) if (winter(t) && t.include !== false && [undefined, null, "alpine_trail", "terrain_park", "terrain_park_trail"].includes(t.type))
       now.set(key("run", t.sector?.name, t.name), { status: word(t.status), groomed: !["not_groomed", "", null, undefined].includes(t.groom_status), note: noteOf(t.notes) });
     const last = snow.reduce((a, b) => (!a || (b.date || "") >= (a.date || "") ? b : a), null);
-    return { now, summary: last ? { new_24h_in: num(last.computed?.["24_hour"]), base_depth_in: num(last.base_depth) } : null };
+    return { now, summary: last ? { new_24h_in: num(last.computed?.["24_hour"]), base_depth_in: num(last.base_depth), snow_at: at(...(/^(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)/.exec(last.date || "") || []).slice(1)) } : null };
   }
-  const MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec";
   function epicSnow(r) {                               // "Updated December 15, 2026 at 5:33 AM MST": one report a day
-    const m = /(\w{3})\w* (\d+), (\d{4}) at (\d+):(\d+) ([AP])M (M[SD]T)?/.exec(r.lastUpdated);
-    const at = Date.UTC(+m[3], MONTHS.indexOf(m[1]) / 3, +m[2], +m[4] % 12 + (m[6] === "P" ? 12 : 0) + (m[7] === "MDT" ? 6 : 7), +m[5]);
-    return { new_24h_in: num(r.snowfall["24hour_inches"]), base_depth_in: num(r.baseDepth?.inches), snow_at: new Date(at).toISOString() };
+    const m = /(\w{3})\w* (\d+), (\d{4}) at (\d+):(\d+) ([AP])M/.exec(r.lastUpdated);
+    return { new_24h_in: num(r.snowfall["24hour_inches"]), base_depth_in: num(r.baseDepth?.inches), snow_at: at(m[3], m[1], m[2], m[4], m[5], 0, m[6]) };
   }
   function epic(feed, snow) {
     const now = new Map(), clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Denver", hour: "2-digit", minute: "2-digit" }).format(new Date());
@@ -71,7 +79,7 @@ const Direct = (() => {
     }
     return { now, summary: { ...snow, as_of: feed.Date.replace(/\.\d+/, "") } };
   }
-  function loveland({ page }) {                        // for each lift a heading "Lift 2 - OPEN", then a table of its runs
+  function loveland({ page, when }) {                        // for each lift a heading "Lift 2 - OPEN", then a table of its runs
     const now = new Map(), s = page.replace(/\s+/g, " ");
     const text = (h) => letters(h.replace(/<[^>]+>/g, "")).trim();
     const parts = (h, tag) => [...h.matchAll(new RegExp(`<${tag}[^>]*>(.*?)</${tag}>`, "g"))].map((m) => m[1]);
@@ -87,8 +95,9 @@ const Direct = (() => {
       const name = /[a-z]/.test(m[1]) ? m[1] : m[1].toLowerCase().replace(/(^|[^a-z])[a-z]/g, (x) => x.toUpperCase());
       now.set(key("lift", area, name), { status: word(m[2]), hours: null });
     }
+    const w = /(\d+):(\d\d) ([AP])M REPORT\W+(?:#8211;\s*)?(\w+) (\d+),? (\d{4})/.exec(when || "");
     const snow = /<table id="tablepress-1".*?<tbody[^>]*>.*?<td[^>]*>.*?<\/td>\s*<td[^>]*>(.*?)<\/td>/.exec(s);
-    return { now, summary: { new_24h_in: snow ? num(text(snow[1]).replace(/["”″]+$/, "")) : null, base_depth_in: null } };
+    return { now, summary: { new_24h_in: snow ? num(text(snow[1]).replace(/["”″]+$/, "")) : null, base_depth_in: null, snow_at: w ? at(w[6], w[4], w[5], w[1], w[2], 0, w[3]) : null } };
   }
   function aspen({ mountains }) {                      // Aspen Snowmass: [{ label, lifts, runs, snow }], one for each mountain
     const now = new Map(), clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Denver", hour: "2-digit", minute: "2-digit" }).format(new Date()), all = [];
@@ -112,7 +121,9 @@ const Direct = (() => {
       all.push(snow);
     }
     const most = (f) => all.map((s) => num(s[f]?.inches)).reduce((a, b) => (a == null || b > a ? b : a), null);
-    return { now, summary: { new_24h_in: most("snow24Hours"), base_depth_in: most("snowBase") } };
+    const top = most("snow24Hours"), when = all.filter((s) => num(s.snow24Hours?.inches) === top)       // the time of the mountain with that number
+      .map((s) => { const m = /(\d+):(\d\d) ([AP])M (\w+) (\d+), (\d{4})/.exec(s.lastUpdated || ""); return m && at(m[6], m[4], m[5], m[1], m[2], 0, m[3]); }).filter(Boolean).sort().at(-1) || null;
+    return { now, summary: { new_24h_in: top, base_depth_in: most("snowBase"), snow_at: when } };
   }
   const READ = { loveland, snowmass: aspen, aspen };   // the others at relay/: powdr
   function applyStatus(d, { now, summary }) {          // new status for the lifts and runs that we know

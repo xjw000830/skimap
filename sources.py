@@ -11,6 +11,15 @@ from zoneinfo import ZoneInfo
 UA = "SkiPrepPage/0.1 (personal use)"
 
 
+def _report_time(s, form):
+    """When the resort made its snow report (snow_at). Times without a zone are Colorado time. None when it does not say."""
+    try:
+        at = datetime.strptime(s, form)
+    except (TypeError, ValueError):
+        return None
+    return (at if at.tzinfo else at.replace(tzinfo=ZoneInfo("America/Denver"))).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
 def get_text(url, accept="text/html", timeout=30):
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept}), timeout=timeout) as r:
         return r.read().decode()
@@ -97,7 +106,7 @@ def mtnpowder(resort_id):
         return None
 
     summary = {"night": any(x.get("night") for x in out),
-               "new_24h_in": pick("Last24HoursIn"), "base_depth_in": pick("BaseIn")}
+               "new_24h_in": pick("Last24HoursIn"), "base_depth_in": pick("BaseIn"), "snow_at": _report_time(snow.get("LastUpdate"), "%Y-%m-%dT%H:%M:%S%z")}
     return out, summary
 
 
@@ -141,7 +150,7 @@ def powdr(base):
     try:  # newest snow report (inches)
         r = sorted(get_json(f"{base}/snow-reports"), key=lambda x: x.get("date", ""))[-1]
         c = r.get("computed") or {}
-        summary = {"new_24h_in": _num(c.get("24_hour")), "base_depth_in": _num(r.get("base_depth"))}
+        summary = {"new_24h_in": _num(c.get("24_hour")), "base_depth_in": _num(r.get("base_depth")), "snow_at": _report_time(r.get("date"), "%Y-%m-%d %H:%M:%S")}
     except Exception:
         pass
     return out, summary
@@ -158,8 +167,7 @@ def epic(name):
     try:
         r = get_json(EPIC.format(name, "snow"))
         m = re.search(r"(\w+ \d+, \d{4}) at (\d+:\d+ [AP]M)", r["lastUpdated"])
-        at = datetime.strptime(" ".join(m.groups()), "%B %d, %Y %I:%M %p").replace(tzinfo=ZoneInfo("America/Denver"))
-        snow = {"new_24h_in": _num(r["snowfall"]["24hour_inches"]), "base_depth_in": _num(r["baseDepth"]["inches"]), "snow_at": at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")}
+        snow = {"new_24h_in": _num(r["snowfall"]["24hour_inches"]), "base_depth_in": _num(r["baseDepth"]["inches"]), "snow_at": _report_time(" ".join(m.groups()), "%B %d, %Y %I:%M %p")}
     except Exception:                                   # no snow report: the lifts and runs still count
         snow = {}
     now, out = datetime.now(ZoneInfo("America/Denver")).strftime("%H:%M"), []
@@ -210,8 +218,13 @@ def loveland(page):
                       "difficulty": None, "hours": None})
     if not lifts or not runs:
         raise ValueError("the report page has changed")
+    try:                                                # the heading of the snow report: "6:00 AM REPORT – December 23 2026"
+        m = re.search(r"(\d+:\d\d [AP]M) REPORT\W+(?:#8211;\s*)?(\w+) (\d+),? (\d{4})", get_text("https://skiloveland.com/snow-report/"))
+        at = _report_time(" ".join(m.groups()), "%I:%M %p %B %d %Y")
+    except Exception:
+        at = None
     snow = re.search(r'<table id="tablepress-1".*?<tbody[^>]*>.*?<td[^>]*>.*?</td>\s*<td[^>]*>(.*?)</td>', s)      # row: time, 24 h, ...
-    return lifts + list(runs.values()), {"new_24h_in": _num(text(snow.group(1)).rstrip('"”″')) if snow else None, "base_depth_in": None}
+    return lifts + list(runs.values()), {"new_24h_in": _num(text(snow.group(1)).rstrip('"”″')) if snow else None, "base_depth_in": None, "snow_at": at}
 
 
 ASPEN = "https://www.aspensnowmass.com/AspenSnowmass/{}/Feed?mountain={}"
@@ -249,9 +262,10 @@ def aspen(mountains):
                 for l in ran:
                     l["status"] = "open"
         lifts += [{**{k: v for k, v in l.items() if k != "off"}, **({"night": True} if l["off"] and l["status"] == "open" else {})} for l in mine]
-        snow.append([_num((rep.get(k) or {}).get("inches")) for k in ("snow24Hours", "snowBase")])
+        snow.append([_num((rep.get(k) or {}).get("inches")) for k in ("snow24Hours", "snowBase")] + [_report_time(rep.get("lastUpdated"), "%I:%M %p %b %d, %Y")])
     most = lambda i: max((s[i] for s in snow if s[i] is not None), default=None)      # of several mountains: the highest number
-    return lifts + list(runs.values()), {"night": any(x.get("night") for x in lifts), "new_24h_in": most(0), "base_depth_in": most(1)}
+    return lifts + list(runs.values()), {"night": any(x.get("night") for x in lifts), "new_24h_in": most(0), "base_depth_in": most(1),
+                                          "snow_at": max((s[2] for s in snow if s[2] and s[0] == most(0)), default=None)}      # of the mountain with that number
 
 
 def resort_status(cfg):

@@ -32,7 +32,7 @@ _pool = ThreadPoolExecutor(8)
 
 
 def resorts():
-    return {k: {"name": r["name"], "pass": r["pass"]} for k, r in RESORTS.items()}
+    return {k: {"name": r["name"], "pass": r["pass"], "stake": r["stake"]} for k, r in RESORTS.items()}
 
 
 def public(d):

@@ -253,7 +253,7 @@ const Friends = (() => {
   /* The card is as high as what is in it (at most nearly the whole screen; then the list of people scrolls). style.css: --up = how far down its upper edge stands */
   function measure() {
     const p = $("#panel"), el = $("#friends"), css = getComputedStyle(el), gap = parseFloat(css.rowGap) || 0;
-    const parts = [...el.children].filter((x) => x.offsetParent), foot = parseFloat(css.getPropertyValue("--low")) || 0;
+    const parts = [...el.children].filter((x) => x.offsetParent), foot = parseFloat(css.getPropertyValue("--under")) || 0;
     const need = $("#grip").offsetHeight + parseFloat(css.paddingTop) + 14 + foot + parts.reduce((h, x) => h + (x.id === "people" ? x.scrollHeight : x.offsetHeight) + gap, -gap);
     const up = Math.max(90, Math.round(p.offsetHeight - need));       // 90: a strip of the map stays free, for messages (placeToast)
      if (+p.dataset.up === up) return false;

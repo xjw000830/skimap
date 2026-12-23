@@ -27,7 +27,10 @@ async function read(url, good = /^\s*\[/) {
   return text;
 }
 async function relay(key) {                                            // -> JSON text, or null when this resort needs no relay
-  if (key === "loveland") return JSON.stringify({ page: await read(LOVELAND, /id="tablepress-\d+-name"/) });
+  if (key === "loveland") {                                            // the snow report has the date in its heading: "6:00 AM REPORT – December 23 2026"
+    const [page, snow] = await Promise.all([read(LOVELAND, /id="tablepress-\d+-name"/), read("https://skiloveland.com/snow-report/", /REPORT/).catch(() => "")]);
+    return JSON.stringify({ page, when: /\d+:\d\d [AP]M REPORT[^<]{0,40}/.exec(snow)?.[0] || "" });
+  }
   if (ASPEN[key]) {
     const feed = (kind, m, more = "") => read(`https://www.aspensnowmass.com/AspenSnowmass/${kind}/Feed?mountain=${m}${more}`, /^\s*{/);
     const all = await Promise.all(Object.entries(ASPEN[key]).map(async ([m, label]) => {
