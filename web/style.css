@@ -272,13 +272,14 @@ main { flex: 1; min-height: 0; }
 .wxg span { position: sticky; left: 0; display: inline-flex; align-items: center; height: 26px; padding: 0 9px; } .wxg svg { display: block; width: 48px; height: 15px; } .wxp.epic .wxg svg { width: 45px; height: 19px; margin-top: 3px; } .wxp.other .wxg svg { height: 11.5px; }
 .wxg + .wxr { border-top: 0; } .wxp + .wxp { border-top: 14px solid var(--wxbg); }
 .wxr.hd { border-top: 0; position: sticky; top: calc(var(--wxhead) - var(--pad) - 1px); background: var(--head); border-radius: 12px 12px 0 0; z-index: 4; }
+.wxr.hd::before, .wxr.hd::after { content: ""; position: absolute; top: 0; left: -1px; width: 12px; height: 12px; background: radial-gradient(circle at 100% 100%, #0000 11.5px, var(--wxbg) 12px); } .wxr.hd::after { left: auto; right: -1px; transform: scaleX(-1); }      /* nothing shines through beside the round corners */
 .wxr .plot { position: relative; min-width: 0; }
 .wxr .plot svg { display: block; }
 .wxr.hd .dn { font-size: 13px; font-weight: 650; fill: var(--ink); }
 .wxr.hd .dn .muted { fill: var(--muted); font-weight: 500; }
 .wxr.hd .tk { font-size: 10px; fill: var(--ink2); }
 /* line above the graph: name, past and coming snow in columns; it stays in view when a phone scrolls sideways */
-.wxr .inf { position: sticky; left: 0; z-index: 1; box-sizing: border-box; width: 520px; height: 27px; padding: 0 10px 0 8px; display: grid; grid-template-columns: 1fr 200px 112px; align-items: baseline; gap: 6px; white-space: nowrap; line-height: 27px; }
+.wxr .inf { position: sticky; left: 0; z-index: 1; box-sizing: border-box; width: 540px; height: 27px; padding: 0 10px 0 8px; display: grid; grid-template-columns: 1fr 96px 108px 104px; align-items: baseline; gap: 6px; white-space: nowrap; line-height: 27px; }
 .wxr .inf b { font-size: 14px; } .wxr .inf small { font-size: 12px; color: var(--muted); }
 .wxr .rn { border: 0; background: none; padding: 0; font-size: 14px; font-weight: 700; color: var(--ink); text-align: left; }
 .wxr .rn i { font-style: normal; color: var(--accent); margin-left: 4px; }
@@ -310,9 +311,11 @@ main { flex: 1; min-height: 0; }
 .wxr .det .nums i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 .wxr .inf, .wxr .plot svg { transition: opacity .25s; } .wxr.old .inf, .wxr.old .plot svg { opacity: .45; transition-delay: .4s; }      /* refresh: not here yet; a fast answer shows no change */
 .wxr .det a { color: var(--accent); }
-.wxr .sk { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 22px; margin-left: 5px; padding: 0 5px; border: 0; border-radius: 7px; background: var(--on); color: var(--accent); font-size: 11.5px; font-weight: 650; vertical-align: middle; top: -1.5px; }
-.wxr .sk::after { content: ""; position: absolute; inset: -8px -4px -12px -10px; } .wxr .sk:hover, .wxr .sk[aria-expanded="true"] { background: var(--accent); color: var(--panel); } :is(.sk, .cam) svg { width: 21px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; } .sk .fl, .cam .fl { stroke-width: 1.7; } .cam { color: var(--accent); margin-right: 4px; } .cam svg { vertical-align: -5px; }
-.stake .pic { display: block; margin: 6px 0; max-width: 520px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #0f1622; } .stake img { display: block; width: 100%; height: 100%; object-fit: contain; } .stake .late { color: var(--warn); font-weight: 650; }
+.wxr .sk { position: relative; grid-column: 4; align-self: center; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 23px; padding: 0 3px; border: 0; border-radius: 7px; background: none; color: var(--accent); font-size: 11.5px; font-weight: 650; }
+.wxr .sk::after { content: ""; position: absolute; inset: -8px -8px -12px; } .wxr .sk[aria-expanded="true"] { background: var(--on); box-shadow: 0 0 0 1.5px var(--accent); } @media (hover: hover) { .wxr .sk:hover { background: var(--on); } }      /* a finger leaves "hover" behind, so that is only for a mouse */
+:is(.sk, .cam) svg { width: 25px; height: 23.3px; flex: none; } .bd { fill: currentColor; } .fl { fill: none; stroke: var(--panel); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; } .cam { color: var(--accent); margin-right: 4px; } .cam svg { width: 19px; height: 17.7px; vertical-align: -5px; }
+.stake .pic { display: block; margin: 6px 0; max-width: 720px; touch-action: pan-x pan-y; -webkit-touch-callout: none; } .stake img { display: block; width: 100%; height: auto; border-radius: 10px; background: #8883; transform-origin: 0 0; transition: transform .18s ease-out; } .wxr .det.zoom { z-index: 6; }
+.stake .late { color: var(--warn); font-weight: 650; }
 .past { color: var(--closed) !important; }
 .wxr .det .x { position: absolute; right: 10px; top: 4px; border: 0; background: none; font-size: 18px; color: var(--muted); }
 
@@ -433,15 +436,15 @@ main { flex: 1; min-height: 0; }
   .wxhead { left: 0; width: calc(100vw - 20px); }
   .wxt { width: 860px; min-width: 0; }
   .keep { width: calc(100vw - 20px); }
-  .wxr .sk { padding: 0 3px; } .wxr .sk span { display: none; } .wxr .det:has(.stake) { padding-right: 14px; }
-  .wxr .det, .own, .wxr .inf { position: sticky; left: 0; width: calc(100vw - 22px); } .wxr .inf { grid-template-columns: 1fr 130px 100px; }
+  .wxr .sk { padding: 0; width: 29px; } .wxr .sk span { display: none; } .wxr .det:has(.stake) { padding-right: 14px; scroll-margin-bottom: calc(var(--foot, 0px) + 54px); } .stake .pic { margin: 6px -14px; } .stake img { border-radius: 0; }
+  .wxr .det, .own, .wxr .inf { position: sticky; left: 0; width: calc(100vw - 22px); } .wxr .inf { grid-template-columns: 1fr 98px 100px 29px; }
 }
 @media (max-width: 860px) { .wxhead .swb em { display: none; } .wxhead .swb, .wxhead .rf { white-space: nowrap; } }
 @media (max-width: 700px) and (display-mode: standalone) { html, body { background-color: var(--bar); } }
 /* small phones: smaller logo */
-@media (max-width: 389px) { .wxr .inf { grid-template-columns: 1fr 119px 90px; gap: 4px; padding-right: 4px; } .wxr .inf b, .wxr .rn { font-size: 13px; } .wxr .inf small { font-size: 10.5px; } }
+@media (max-width: 389px) { .wxr .inf { grid-template-columns: 1fr 88px 88px 29px; gap: 4px; padding-right: 4px; } .wxr .inf b, .wxr .rn { font-size: 13px; } .wxr .inf small { font-size: 10.5px; } }
 @media (max-width: 380px) { #pass button { width: 50px; } }
-@media (max-width: 350px) { #pass button { width: 45px; } #pass { gap: 4px; } .brand { font-size: 28px; } .wxhead .swb { font-size: 12px; gap: 4px; } .wxr .rn i { display: none; } .wxr .inf { grid-template-columns: 1fr 104px 79px; } .wxr .inf small { font-size: 9.5px; } .wxr .sk { padding: 0 1px; margin-left: 2px; } }
+@media (max-width: 350px) { #pass button { width: 45px; } #pass { gap: 4px; } .brand { font-size: 28px; } .wxhead .swb { font-size: 12px; gap: 4px; } .wxr .rn i { display: none; } .wxr .inf { grid-template-columns: 1fr 78px 77px 27px; gap: 3px; } .wxr .inf small { font-size: 9.5px; } .wxr .sk { width: 27px; } }
 /* a phone held sideways: little height, so everything is in one row */
 @media (min-width: 701px) and (max-height: 500px) {
   .top { grid-template: 44px / auto minmax(0, 1fr) auto; } .top::before { display: none; }

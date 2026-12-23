@@ -14,6 +14,7 @@ stake = the snow stake: img = its newest picture at the resort's own camera serv
         (Winter Park, Loveland, Eldora, Aspen Snowmass, Crested Butte, Breckenridge) or from the camera names at opensnow.com (Dec 2026).
         The page loads a picture straight from there and only on a tap; nothing is copied.
         light = how much brighter the page shows it: the camera of A-Basin is set too dark (white snow = 115 of 255).
+        shape = width/height when it is not 16/9, so the page keeps the right space free before the picture is there.
 """
 RESORTS = {
     "eldora": {
@@ -34,7 +35,7 @@ RESORTS = {
         "name": "Copper Mountain", "pass": "ikon", "feed": ("powdr", "https://api.coppercolorado.com/api/v1/dor/drupal"),
         "bbox": (39.449, -106.196, 39.506, -106.130),
         "wx": (39.470, -106.168), "bearing": 205,
-        "stake": {"img": "https://img.hdrelay.com/frames/fb469125-f1f3-459f-aeb4-98cb674e395f/default/last.jpg", "cleared": "4 AM",
+        "stake": {"img": "https://img.hdrelay.com/frames/fb469125-f1f3-459f-aeb4-98cb674e395f/default/last.jpg", "cleared": "4 AM", "shape": "4/3",
                   "page": "https://www.coppercolorado.com/the-mountain/webcams/"},
     },
     "abasin": {
@@ -104,7 +105,7 @@ RESORTS = {
         "name": "Loveland", "pass": "other", "feed": ("loveland", "https://skiloveland.com/trail-lift-report/"),
         "bbox": (39.660, -105.929, 39.697, -105.871),
         "wx": (39.6797, -105.9057), "bearing": 230,
-        "stake": {"img": "https://cams.skiloveland.com/snowcam/snowcam.jpg", "cleared": "4 PM",
+        "stake": {"img": "https://cams.skiloveland.com/snowcam/snowcam.jpg", "cleared": "4 PM", "shape": "4/3",
                   "page": "https://skiloveland.com/webcams/"},
     },
 }

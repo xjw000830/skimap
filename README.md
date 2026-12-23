@@ -24,7 +24,7 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
   or it is older than 36 h) and the forecast total of the next 7 days. From 2 AM until the report of the new
   morning is there, the number is grey and carries its day ("to Tue 5 AM"), so nobody takes it for this morning's; `snow_at` in the data is the time of
   the report. The camera button opens the **snow stake** below the graph: the resort's own live picture, loaded only on a tap and linked to its page. It shows
-  the snow since the resort last swept the stake (`stake` in resorts.py: picture, usual clearing time, page). Steamboat and Winter Park stream on YouTube, so theirs is the still of the live stream. Below it stands the time of the picture, or of loading when the camera tells none. Hover = all values for one hour; click = weather.gov text for that day or night.
+  the snow since the resort last swept the stake (`stake` in resorts.py: picture, usual clearing time, page). Steamboat and Winter Park stream on YouTube, so theirs is the still of the live stream. Below it stands the time of the picture, or of loading when the camera tells none. Two fingers make the picture larger; it goes back when they let go. Hover = all values for one hour; click = weather.gov text for that day or night.
 - **Map** of each resort: drawn from data in 3D (see "The map" below). Open runs are colored by difficulty, closed runs
   and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll to
   zoom, Cmd + drag (or right-drag) to turn and tilt, Q / E to turn.

@@ -359,7 +359,7 @@ const withUnits = (text) => text.replace(/\b(?:high|low|temperatures?|wind chill
 /* The snow stake under the graph: the newest picture, loaded from the resort's own camera service, only after a tap. It shows the snow
    since the stake was swept off, so it says since when. Time of the picture: two services tell it to any page, two only to a server
    (relay/stake,<resort> of worker.js); the others tell none, so there it is the time of loading (measured: each has a new picture about every 5 minutes or sooner) */
-const CAM = '<svg viewBox="0 0 28 24"><path d="M4.5 5.5h4.3L10.6 2.5h6.8l1.8 3h4.3A2.5 2.5 0 0 1 26 8v11a2.5 2.5 0 0 1-2.5 2.5h-19A2.5 2.5 0 0 1 2 19V8a2.5 2.5 0 0 1 2.5-2.5z"/><path class="fl" d="M14 7.8v10.4M9.5 10.4l9 5.2M9.5 15.6l9-5.2"/></svg>';      // a camera with a snowflake as its lens
+const CAM = '<svg viewBox="0 0 30 28"><path class="bd" d="M5 7h4.6l1.9-3h7l1.9 3H25a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V10a3 3 0 0 1 3-3z"/><path class="fl" d="M15 16.3L15 9.3M13 10.9L15 12.9L17 10.9M15 16.3L21.1 12.8M18.7 11.9L17.9 14.6L20.7 15.3M15 16.3L21.1 19.8M20.7 17.3L17.9 18L18.7 20.7M15 16.3L15 23.3M17 21.7L15 19.7L13 21.7M15 16.3L8.9 19.8M11.3 20.7L12.1 18L9.3 17.3M15 16.3L8.9 12.8M9.3 15.3L12.1 14.6L11.3 11.9"/></svg>';      // a camera with a snowflake on it
 const stakes = {};                                         // resort -> { box, n }: the same picture for 5 minutes, also when the row is drawn again
 function stakeBox(k) {
   const s = S.resorts[k].stake, n = Math.floor(Date.now() / 3e5); if (stakes[k]?.n === n) return stakes[k].box;
@@ -367,7 +367,7 @@ function stakeBox(k) {
   const clock = (x) => fmt(x, { hour: "numeric", minute: "2-digit" }), link = `href="${s.page}" target="_blank" rel="noopener"`, url = `${s.img}${s.img.includes("?") ? "&" : "?"}t=${n}`;
   const box = document.createElement("div"); box.className = "stake";
   box.innerHTML = `<div class="hr"><b>Snow stake</b> · snow since ${day(t) === day(Date.now()) ? "" : "yesterday, "}about ${s.cleared}</div>
-    <a class="pic" ${link}><img alt="Snow stake at ${esc(shortName(k))}" src="${url}"${s.light ? ` style="filter:brightness(${s.light})"` : ""}></a>
+    <a class="pic" ${link}><img alt="Snow stake at ${esc(shortName(k))}" src="${url}" style="aspect-ratio:auto ${s.shape || "16/9"}${s.light ? `;filter:brightness(${s.light})` : ""}"></a>
     <div class="txt"><span class="when">Loading…</span> · <a ${link}>${esc(shortName(k))} cameras ↗</a></div><button class="x" title="Close">×</button>`;
   const when = box.querySelector(".when"), img = box.querySelector("img");
   const time = /ipcamlive|cache\.snow\.com/.test(url) ? fetch(url, { method: "HEAD" }).then((r) => r.headers.get("last-modified"))
@@ -377,7 +377,32 @@ function stakeBox(k) {
     when.textContent = !at ? `Live picture, loaded ${clock(now)}` : old >= 1 ? `Old picture: ${fmt(at, { weekday: "short", hour: "numeric", minute: "2-digit" })}` : `Picture from ${clock(at)}`; when.classList.toggle("late", old >= 1);
   };
   img.onerror = () => { box.querySelector(".pic").remove(); when.textContent = "No picture at the moment"; delete stakes[k]; };
+  pinch(box.querySelector(".pic"));
   stakes[k] = { box, n }; return box;
+}
+/* Two fingers make the picture larger, over everything around it, and it follows them; when they let go it goes back to its place at once */
+function pinch(pic) {
+  const img = pic.firstElementChild; let from = null, until = 0;
+  const at = ({ touches: [a, b] }) => ({ d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+  pic.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 2 || !e.cancelable) return;
+    e.preventDefault(); const r = pic.getBoundingClientRect(); from = { ...at(e), left: r.left, top: r.top };
+    img.style.transition = "none"; pic.closest(".det")?.classList.add("zoom");
+  }, { passive: false });
+  pic.addEventListener("touchmove", (e) => {
+    if (!from) return;
+    if (e.cancelable) e.preventDefault();
+    if (e.touches.length < 2) return;
+    const now = at(e), s = Math.min(6, Math.max(1, now.d / from.d));      // the spot between the fingers stays between them
+    img.style.transform = `translate(${now.x - from.left - (from.x - from.left) * s}px, ${now.y - from.top - (from.y - from.top) * s}px) scale(${s})`;
+  }, { passive: false });
+  const back = (e) => {
+    if (!from || e.touches.length > 1) return;
+    from = null; until = Date.now() + 400; img.style.transition = ""; img.style.transform = "";
+    setTimeout(() => { if (!from) pic.closest(".det")?.classList.remove("zoom"); }, 200);
+  };
+  pic.addEventListener("touchend", back); pic.addEventListener("touchcancel", back);
+  pic.addEventListener("click", (e) => { if (Date.now() < until) e.preventDefault(); });      // letting go is not a tap on the link
 }
 let wxScale = null, passBars = null;
 function wxRow(k) {                                        // only this resort has new data: draw its graph again, with the scale of the others
@@ -439,8 +464,9 @@ function fillWxRow(row, k, sc) {
   const d = S.live[k], w = d?.weather, plot = row.querySelector(".plot"), ok = w?.hourly?.length;
   const tot = ok ? snowTotal(w, sc.t0) : 0, past = newSnow(k), day = snowDay(k);
   row.querySelector(".inf").innerHTML = `<button class="rn" title="Open the map">${esc(shortName(k))}<i>›</i></button>` +
-    `<div title="New snow in the 24 hours up to the resort's own report of about 5 AM; snow after that is in the next report"><b class="${day ? "past" : past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>${day ? `to ${day} 5 AM` : "24hr to 5 AM"}</small>${S.resorts[k].stake ? `<button class="sk" title="Snow stake: picture" aria-label="Snow stake, ${esc(shortName(k))}">${CAM}<span>Snow stake</span></button>` : ""}</div>` +
-    (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small>next 7 days</small></div>` : "");
+    `<div title="New snow in the 24 hours up to the resort's own report of about 5 AM; snow after that is in the next report"><b class="${day ? "past" : past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>${day ? `to ${day} 5 AM` : "24hr to 5 AM"}</small></div>` +
+    (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small>next 7 days</small></div>` : "") +
+    (S.resorts[k].stake ? `<button class="sk" title="Snow stake: picture" aria-label="Snow stake, ${esc(shortName(k))}">${CAM}<span>Snow stake</span></button>` : "");
   row.querySelector(".rn").onclick = () => show(k);
   row.querySelector(".sk")?.addEventListener("click", (e) => { e.hour = true; openHour(S.hour?.stake && S.hour.k === k ? null : { k, stake: true, touch }); });
   const drawStake = () => { const on = !!S.hour?.stake && S.hour.k === k, det = row.querySelector(".det"); row.querySelector(".sk")?.setAttribute("aria-expanded", on); if (on) { det.replaceChildren(stakeBox(k)); det.hidden = false; } return on; };
