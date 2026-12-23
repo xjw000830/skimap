@@ -712,9 +712,11 @@ function lastAt(h, min = 0) {
 }
 /* Who looks early must not take yesterday's number for the new one. From 2 AM until the report of this morning is there, the number is
    grey with its day: "Tue". New = made after 4 AM: some resorts change small things on their report page at night. "" = up to date, or no time known. Aspen Snowmass
-   gives only the time of the last change of any kind, all day long, so there nothing counts as new before 6 AM */
+   gives only the time of the last change of any kind, all day long, so there nothing counts as new before 6 AM. This time also jumps back to 1 AM
+   in the middle of the day, so from 8 AM every report of today is good there */
 function snowDay(k) {
-  const at = Date.parse(S.live[k]?.summary?.snow_at || ""), h = localHour(Date.now()), from = k === "aspen" || k === "snowmass" ? 6 : 4;
+  const at = Date.parse(S.live[k]?.summary?.snow_at || ""), h = localHour(Date.now()), aspen = k === "aspen" || k === "snowmass", from = aspen ? 6 : 4;
+  if (aspen && h >= 8 && at >= lastAt(0)) return "";
   return at && ((h >= 2 && h < from) || at < lastAt(from)) ? fmt(at - from * HR, { weekday: "short" }) : "";      // made at 1 AM on Thursday = still the number of Wednesday
 }
 let tabsHTML = "";

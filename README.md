@@ -39,8 +39,8 @@ A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mou
   "Data & safety": the warning (signs, ropes and ski patrol count, not this page), "not connected to the passes or resorts", and all data
   sources with links and licenses. `×`, `Esc` or a tap outside closes it. The small © notes stay on the maps.
 
-- **⋮** (top right): menu with Share, Add to Home Screen (phones, until it is added), Temperature in °F or °C (kept on the device; snow stays in inches) and the version, for example "1.30".
-  When a newer version is saved on the device, a dot shows on ⋮ and the menu offers "Update to 1.31": one tap loads it.
+- **⋮** (top right): menu with Share, Add to Home Screen (phones, until it is added), Temperature in °F or °C (kept on the device; snow stays in inches) and the version, for example "5.3" (main numbers: `versions.json`; the second number counts the saved changes).
+  When a newer version is saved on the device, a dot shows on ⋮ and the menu offers "Update to 5.4": one tap loads it.
   The second number counts the commits, `build_site.py` writes it by itself; the 1 is changed by hand (`number()`) for a big step.
 - **⋮ › Share**: on a phone it opens the share menu (Copy, WhatsApp, WeChat, ...), elsewhere it copies
   the link. The address always names the page on the screen: `?go=vail` opens Vail, `?pass=ikon` the Weather tab of one pass.

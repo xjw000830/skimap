@@ -29,12 +29,15 @@ def version(folder, files):
 
 
 def number():
-    """Version of the page, shown in its menu: "1.30" = 30th saved change (commit), so it counts by itself. The 1 is set here."""
+    """Version of the page, shown in its menu: "5.3" = the 3rd saved change (commit) after 5.0. The small number counts by itself; a new
+    main number is a line in versions.json, for something big and new: "after" = the last commit before it. "Visitor numbers.html" counts the same way."""
     git = lambda *a: subprocess.run(["git", *a], cwd=server.ROOT, capture_output=True, text=True, timeout=60, check=True).stdout.strip()
     try:
         if git("rev-parse", "--is-shallow-repository") == "true":       # only the newest changes were copied: get all, to count them
             git("fetch", "--unshallow", "--filter=blob:none")
-        return f"1.{git('rev-list', '--count', 'HEAD')}"
+        done = git("rev-list", "HEAD").split()
+        big = [b for b in json.loads((server.ROOT / "versions.json").read_text()) if b["after"] is None or b["after"] in done[1:]][-1]
+        return f"{big['main']}.{(done.index(big['after']) if big['after'] else len(done)) - 1}"
     except Exception as e:
         print(f"no version number ({e})")
         return "unknown"
