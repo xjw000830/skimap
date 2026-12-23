@@ -304,7 +304,7 @@ const Friends = (() => {
         <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="back">Back</button>`;
       boxes();
     } else {
-      el.innerHTML = head("Find friends") + `${LIVELINE}${me.app?.on ? `${STILL()}<button class="big red" data-do="stopApp">Stop Traccar</button>` : ""}${nameBox()}${error()}
+      el.innerHTML = head("Share location with friends") + `${LIVELINE}${me.app?.on ? `${STILL()}<button class="big red" data-do="stopApp">Stop Traccar</button>` : ""}${nameBox()}${error()}
         <button class="big" data-do="create"${wait}>Create a group</button><button class="big two" data-do="code">Join with a code</button>${PRIVATE()}`;
     }
   }
@@ -322,9 +322,9 @@ const Friends = (() => {
   }
   function renderButton() {
     const b = $("#pals"); b.hidden = !on;
-    b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : "") + `<i>${appQuiet() ? "Check" : me.code ? "Sharing" : "Friends"}</i>`; b.classList.toggle("quiet", appQuiet());
-    b.classList.toggle("on", !!me.code); b.classList.toggle("stop", !me.code && !!me.app?.on);       // off: the word "Friends", because the picture alone does not say it; on: green, a slow ring and the word "Sharing", so nobody forgets it; quiet: yellow and "Check", the helper app does not send; stop: red, the helper app is still on
-    b.setAttribute("aria-label", me.code ? `Sharing your location with your group, ${F.people.length} people` : "Find friends");
+    b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : "") + (me.code ? `<i>${appQuiet() ? "Check" : "Sharing"}</i>` : ""); b.classList.toggle("quiet", appQuiet());
+    b.classList.toggle("on", !!me.code); b.classList.toggle("stop", !me.code && !!me.app?.on);       // off: only the picture; on: green, a slow ring and the word "Sharing", so nobody forgets it; quiet: yellow and "Check", the helper app does not send; stop: red, the helper app is still on
+    b.setAttribute("aria-label", me.code ? `Sharing your location with your group, ${F.people.length} people` : "Share location with friends");
   }
 
   /* ---------- the map ---------- */
@@ -358,8 +358,8 @@ const Friends = (() => {
   /* the secret switch: a double tap on the logo of the info page. On: the button appears. Off again only when not in a group */
   function toggle() {
     if (me.code) return toast("Leave the group first", 3500, "warn");
-    if (!on || !me.on && local) { me.on = true; save(); on = true; wire(); draw(); return toast("Find friends is on", 3500, "ok"); }
-    delete me.on; save(); on = local; if (opened()) close(); renderButton(); toast(local ? "Find friends stays on here (test page)." : "Find friends is off.");
+    if (!on || !me.on && local) { me.on = true; save(); on = true; wire(); draw(); return toast("Friends button is on", 3500, "ok"); }
+    delete me.on; save(); on = local; if (opened()) close(); renderButton(); toast(local ? "Friends button stays on here (test page)." : "Friends button is off.");
   }
   function wire() {
     if (wired) return; wired = true;

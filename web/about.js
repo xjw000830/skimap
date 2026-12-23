@@ -98,7 +98,7 @@
   box.addEventListener("click", (e) => {
     e.stopPropagation();                                    // the app behind does not react to taps and keys in here
     const t = e.target.closest("[role=tab]");
-    if (e.target.closest(".mark")) {                       // the secret switch for "Find friends": two taps on the logo within 0.4 s
+    if (e.target.closest(".mark")) {                       // the secret switch for "Share location with friends": two taps on the logo within 0.4 s
       if (e.timeStamp - lastTap < 400) { lastTap = 0; box.close(); Friends.toggle(); } else lastTap = e.timeStamp;
     }
     if (t) pick(t.id.slice(2)); else if (e.target.closest(".x") || (e.target === box && down === box)) box.close();

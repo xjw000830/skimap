@@ -334,7 +334,7 @@ main { flex: 1; min-height: 0; }
 /* in a group: green with a slow ring and the word "Sharing" under it */
 #pals.on { background: #16a34a; } #pals.on svg { stroke: #fff; } #pals.on b { background: #fff; color: #15803d; box-shadow: 0 0 0 1.5px #16a34a; }
 #pals.on::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #16a34a; animation: share 2.4s ease-out infinite; }
-#pals:not(.on) i { background: var(--raised); color: var(--ink2); box-shadow: 0 1px 4px #0003; } #friends .live { margin: 2px 0 10px; font-size: 15px; color: var(--ink2); }
+#friends .live { margin: 2px 0 10px; font-size: 15px; color: var(--ink2); }
 #pals i { position: absolute; top: 100%; margin-top: 4px; left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: 8px; background: #16a34a; color: #fff;
   font: 700 10.5px/15px -apple-system, "Segoe UI", sans-serif; font-style: normal; letter-spacing: .02em; white-space: nowrap; box-shadow: 0 1px 4px #0003; }
 #pals.quiet, #pals.quiet i { background: #ffd43b; color: #2b2100; } #pals.quiet svg { stroke: #2b2100; } #pals.quiet b { color: #2b2100; box-shadow: 0 0 0 1.5px #b08900; } #pals.quiet::before { display: none; }       /* Traccar does not send */
