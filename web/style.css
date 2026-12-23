@@ -267,11 +267,10 @@ main { flex: 1; min-height: 0; }
 .swb[aria-pressed="false"] i { opacity: .3; }
 .wxt { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 760px; }
 .wxr { border-top: 1px solid var(--edge); }
-/* the resorts of one pass: one stripe in its colour at the left, over all lines, so nothing cuts it; it stays there when the graphs move sideways */
-.wxp { position: relative; --c: #4b5a6e; } .wxp.ikon { --c: #092340; } .wxp.epic { --c: #ee6b0a; } @media (prefers-color-scheme: dark) { .wxp { --c: #66778d; } .wxp.ikon { --c: #3f6a99; } }
+/* the resorts of one pass: a short mark in its colour beside each name, as high as the text; the graphs and the date row stay free up to the edge of the screen */
+.wxp { --c: #4b5a6e; } .wxp.ikon { --c: #092340; } .wxp.epic { --c: #ee6b0a; } @media (prefers-color-scheme: dark) { .wxp { --c: #66778d; } .wxp.ikon { --c: #3f6a99; } }
 .wxp + .wxp { border-top: 10px solid var(--wxbg); } .wxp + .wxp .wxr:first-of-type { border-top: 0; }
-:is(.wxp, .hd) .bar { position: absolute; inset: 0; z-index: 2; pointer-events: none; } .bar i { display: block; position: sticky; left: 0; width: 5px; height: 100%; background: var(--c); box-shadow: -4px 0 var(--wxbg), -8px 0 var(--wxbg), -11px 0 var(--wxbg); } .hd .bar i { background: none; box-shadow: -6px 0 var(--wxbg), -8px 0 var(--wxbg), -11px 0 var(--wxbg); }      /* its shadow hides what moves out at the left, in the date row too */
-.wxp .bar ~ .wxr .inf { padding-left: 12px; } .wxp .bar ~ .wxr .det { padding-left: 17px; }
+.many .wxp .inf { padding-left: 13px; } .many .wxp .inf::before { content: ""; position: absolute; left: 4px; top: 6px; width: 4px; height: 15px; border-radius: 2px; background: var(--c); }
 .wxr.hd { border-top: 0; position: sticky; top: calc(var(--wxhead) - var(--pad) - 1px); background: var(--head); z-index: 4; }
 .wxr.hd::before, .wxr.hd::after { content: ""; position: absolute; top: -1px; left: -1px; width: 12px; height: 12px; background: radial-gradient(circle at 100% 100%, #0000 10.8px, var(--line) 11.2px 11.8px, var(--wxbg) 12.2px); } .wxr.hd::after { left: auto; right: -1px; transform: scaleX(-1); }      /* the round corners are painted on top, so nothing shines through them */
 .wxr .plot { position: relative; min-width: 0; }
@@ -439,7 +438,7 @@ main { flex: 1; min-height: 0; }
   .wxhead { left: 0; width: calc(100vw - 20px); }
   .wxt { width: 860px; min-width: 0; }
   .keep { width: calc(100vw - 20px); }
-  .wxr .sk { padding: 0; width: 29px; } .wxr .sk span { display: none; } .wxr .det:has(.stake) { padding-right: 14px; scroll-margin-bottom: calc(var(--foot, 0px) + 54px); } .stake .pic { margin: 6px -14px; border-radius: 0; } .wxp .bar ~ .wxr .stake .pic { margin-left: -12px; }
+  .wxr .sk { padding: 0; width: 29px; } .wxr .sk span { display: none; } .wxr .det:has(.stake) { padding-right: 14px; scroll-margin-bottom: calc(var(--foot, 0px) + 54px); } .stake .pic { margin: 6px -14px; border-radius: 0; }
   .wxr .det, .own, .wxr .inf { position: sticky; left: 0; width: calc(100vw - 22px); } .wxr .inf { grid-template-columns: 1fr 98px 100px 29px; }
 }
 @media (max-width: 860px) { .wxhead .swb em { display: none; } .wxhead .swb, .wxhead .rf { white-space: nowrap; } }
