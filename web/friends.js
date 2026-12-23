@@ -15,7 +15,7 @@ const Friends = (() => {
      app = the helper app: key = its secret, m = its settings (setup below), code = the group that knows it, on = started, ok = a position came through, remote = the server can stop it */
   const me = (() => { try { return JSON.parse(localStorage.getItem("skiprep.friends")) || {}; } catch { return {}; } })();
   const save = () => localStorage.setItem("skiprep.friends", JSON.stringify(me));
-  const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0, metres: 100, minute: 60, android: 30, heard: null, tapped: 0, fresh: true, due: 0, last: false, back: false };
+  const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0, metres: 100, minute: 60, android: 30, heard: null, tapped: 0, fresh: true, due: 0, ready: 0, last: false, back: false };
 
   /* an invitation: ...#g=427183&by=Ben. The part after # is never sent to a server */
   function readLink() {
@@ -156,7 +156,7 @@ const Friends = (() => {
   /* The last step on an iPhone, as a moving picture, because nobody reads: swipe up, answer the question. No choice matters (README.md, "Permissions") */
   const SWIPE = Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height) > 2;       // else a phone with a Home button
   const LAST = `<div class="laststep"><div class="phone" aria-hidden="true"><i class="grid"></i><i class="page"></i><div class="ask"><u></u><u></u><b>Keep Only While Using</b><b>Change to Always Allow</b></div><i class="bar"></i><i class="finger"></i></div>
-    <h3>Last step: ${SWIPE ? "swipe up" : "press the Home button"}</h3><p>Go to your Home Screen and wait 5 seconds. iPhone asks one more question. Then open this page again.</p><button class="big two" data-do="skipLast">I did it</button></div>`;
+    <h3>Last step: ${SWIPE ? "swipe up" : "press the Home button"}</h3><p>On your Home Screen, iPhone asks one last question. Answer it, then open this page again.</p><button class="big two" data-do="skipLast">I did it</button></div>`;
   const STORE = IPHONE ? "https://apps.apple.com/app/id843156974" : "https://play.google.com/store/apps/details?id=org.traccar.client";
   /* Open Traccar. A web page cannot ask whether an app is installed; it only sees whether it went away. Still here after 2.5 s: Traccar is
    * not on this phone (Safari says "cannot open the page"), and `gone` runs. If the page goes away a little later (a slow tap on "Open in
@@ -189,11 +189,13 @@ const Friends = (() => {
     openApp("config?" + new URLSearchParams({ url: `${location.origin}/live`, id: me.app.key, accuracy: "high", ...rule(), heartbeat: 0, stop_detection: false, buffer: false }), () => { undo = noApp(); }, () => undo?.());
   }
   /* The test after each "Go live": a position counts only when it was sent after this page came back, so while Traccar is in the background. Why: README.md, "Permissions".
-   * me.app.test = when "Go live" was tapped, until a position passed the test; me.app.home = the last step (LAST) was done, 2 = and "Go live" was tapped once more; F.due = until when a position may still come */
+   * me.app.test = when "Go live" was tapped, until a position passed the test; me.app.home = the last step (LAST) was done, 2 = and "Go live" was tapped once more; F.due = until when a position may still come;
+   * F.ready = when the iPhone can ask its last question: 10 s after Traccar left the screen, and a new position. It asks only at the moment somebody arrives on the Home Screen, so nobody may go there too early */
   const testing = () => !!me.app?.on && (!!me.app.test || !me.app.ok);
   const again = () => {
     if (document.hidden) { if (F.last && opened()) { me.app.home = true; F.back = true; save(); } return; }       // away from the last step: on the Home Screen
     if (F.back) { F.back = false; F.due = Math.max(Date.now() + 15e3, (F.heard || F.tapped) + 75e3); render(); fit(); }       // Traccar sends 60 s after its last position, or at once when that is over
+    if (testing() && !me.app.home) F.ready = Date.now() + 13e3;
     if (!F.fresh || !testing()) return; F.fresh = false; F.tapped = Date.now(); F.due = F.tapped + 90e3; if (F.form === "app") { F.form = "start"; render(); fit(); }       // once after "Go live", not at each look at the page
   };
   const waiting = () => Date.now() < F.due && !(F.heard > F.tapped);       // just tapped "Go live", and no position since: an older one does not count
@@ -201,7 +203,7 @@ const Friends = (() => {
     const wait = `<p class="testing"><i></i>Almost done: testing… up to ${Math.ceil((F.due - Date.now()) / 1e3)} s</p>`;
     if (!IPHONE) return waiting() ? wait : note("warn", "Not live yet. Set Traccar’s location to “Allow all the time”. Then tap Go live.") + GO;
     if (F.at && !F.lost && Date.now() - F.tapped > 20e3 && !(F.heard > me.app.test - 75e3)) return note("warn", "Traccar gets no position. Turn it on: Settings › Apps › Traccar Client › Location. Then tap Go live.") + GO;       // "Don't Allow"; 75 s: Traccar leaves out a position within 60 s of its last one
-    if (!me.app.home && (!me.app.ok || !waiting())) return LAST;
+    if (!me.app.home && (!me.app.ok || !waiting())) return Date.now() < F.ready ? `<p class="testing"><i></i>Stay here ${Math.ceil((F.ready - Date.now()) / 1e3)} s, then one last step</p>` : LAST;
     return waiting() ? wait : note("warn", me.app.home === 2 ? "Not live yet. Open Settings › Apps › Traccar Client › Location and tap “Always”. Then tap Go live." : "Almost done. Tap Go live one more time.") + GO;       // "Keep Only While Using" works after Traccar was opened again
   }
   function startApp() { let undo; me.app.on = true; me.app.test = Date.now(); if (me.app.home === true) me.app.home = 2; else delete me.app.home; save(); F.tapped = Date.now(); F.due = F.tapped + 90e3; F.fresh = true; F.heard = null; F.gone = false; renderApp(); openApp("action/start", () => { undo = noApp(); }, () => undo?.()); }

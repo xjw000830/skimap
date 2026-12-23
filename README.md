@@ -180,11 +180,13 @@ on this computer and on the test page.
       - The second question: "Change to Always Allow" sends at once, also locked. "Keep Only While Using" sends only after Traccar was opened once more, so one more "Go live", then also locked.
       - A page cannot make the second question come, and Safari opens no link to the Settings app ("address is invalid"; `App-prefs:`, `settings-navigation:` and `app-settings:` tried, simulator, iOS 27.3).
     - So the page asks nobody to choose an answer (users do not read that). After "Go live" it shows one thing to do, until a position came from the background (`testing`, `again`, `testView` in `web/friends.js`):
-      1. First time on an iPhone: a moving picture "Last step: swipe up" (`LAST`): go to the Home Screen, where the second question comes. After "Allow Once" it is not needed: the card turns green by itself within about a minute.
+      1. First time on an iPhone: "Stay here 13 s", then a moving picture "Last step: swipe up" (`LAST`): go to the Home Screen, where the second question comes. After "Allow Once" it is not needed: the card turns
+         green by itself within about a minute. Why 13 s (log of `locationd` in the simulator, and the recording of 2026-12-23): iOS counts Traccar as "in use" for 10 s after it left the screen; after that it
+         needs one new position; and it asks only at the moment somebody arrives on the Home Screen. Who arrives too early waits there for nothing (8 s after Traccar: no question in 16 s; the next arrival: at once).
       2. Back on the page: a countdown (75 s after the last position, because Traccar leaves out positions within 60 s), then "Live with Traccar".
       3. Still nothing ("Keep Only While Using"): "Tap Go live one more time". After that: Settings › Apps › Traccar Client › Location › Always.
       4. No position at all, not even while Traccar was open ("Don't Allow"): the page says so after 20 s and names the setting.
-      Once it worked, later "Go live" taps show only the countdown. Not tested yet: a real iPhone, where the second question on the Home Screen may take longer.
+      Once it worked, later "Go live" taps show only the countdown. The whole way was green on a real iPhone on 2026-12-23, still without the 13 s.
     - Android: needs all four: precise location, location "all the time", physical activity, notifications. If one is missing, Traccar asks again at each start, and without
       "all the time" it does not start. Without notifications Android may stop it.
     - The page itself: Safari asks again after each reload (tested in the simulator), unless Settings › Apps › Safari › Location is "Allow". When Traccar is live and the page has no permission yet, the page does not ask (`locate` in `web/friends.js`).
