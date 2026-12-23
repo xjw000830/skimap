@@ -169,8 +169,18 @@ on this computer and on the test page.
     The app cannot be slowed down by the server, so these values decide the load. A new value in `groups.js` makes the page ask each phone to connect again.
   - Links: `org.traccar.client://config?...` (Traccar asks "change the settings?", OK), `org.traccar.client://action/start` and `.../action/stop`.
     It posts a form to `/live`: id, lat, lon, timestamp (seconds), accuracy, speed (knots), bearing, battery.
-  - Set-up on the page: 1 get the app, 2 "Connect it", 3 "Go live", then allow location: iPhone "Always" (Settings › Apps › Traccar › Location) with
-    Precise Location; Android "Allow all the time" and battery Unrestricted.
+  - Set-up on the page: 1 get the app, 2 "Connect", 3 "Go live", then allow location (next point).
+  - **Permissions** (source of Traccar Client 10.3.1, `IosLocationSource.kt`, `Permissions.kt`; the iPhone part also tested on 2026-12-23 in the simulator with a small app
+    that has the same settings, phone locked):
+    - iPhone: it asks **twice**. After "Allow While Using App" iOS holds back every position from the background ("ProvisionalIntermediation" in its log) until the second question
+      is answered, and that comes only on the Home Screen, not over Safari or a locked screen. Until then friends see this person grey. "Change to Always Allow": sends at once, also locked.
+      "Keep Only While Using": sends only after Traccar was opened once more, then also locked. "Allow Once": works that day, then asks again. So the page asks for "Always"; Traccar can then
+      also start again by itself after a restart of the phone. iOS may ask from time to time if "Always" is still wanted.
+    - The first time, the page says "Live with Traccar" only after a position that was sent while this page was open again, so from the background (`again` in `web/friends.js`).
+    - Android: needs all four: precise location, location "all the time", physical activity, notifications. If one is missing, Traccar asks again at each start, and without
+      "all the time" it does not start. Without notifications Android may stop it.
+    - The page itself: Safari asks again after each reload (tested in the simulator), unless Settings › Apps › Safari › Location is "Allow". When Traccar is live and the page has no permission yet, the page does not ask (`locate` in `web/friends.js`).
+  - Traccar on, but no position for 3 minutes: the button on the map is yellow with the word "Check", and the card says since when, with "Go live" below.
   - **Stop and ask from outside** (off until the key is there): with the owner's key of traccar.org as the secret `TRACCAR_KEY` at Cloudflare, the server tells the app "stop" when the
     person leaves, drives home, or the group ends, again after 15 minutes if it still sends; and "send your position now" when somebody looks at a friend whose app is silent for 3 minutes, at most every 15 minutes.
     Open: may other servers use this message service, its price, and how an iPhone treats the messages (it allows only a few an hour, none after the app was swiped away).
