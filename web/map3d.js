@@ -93,6 +93,7 @@ const CSS = `
 .m3d .me { pointer-events: none; }
 .m3d .me .acc { fill: #1a73e8; fill-opacity: .16; stroke: #1a73e8; stroke-opacity: .45; }
 .m3d .me .dot { fill: #1a73e8; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 1px 2px #0007); }
+.m3d .me.named .dot { display: none; }       /* in a group my icon stands there */
 .m3d .me .face { fill: #1a73e8; stroke: #fff; stroke-width: 1.5; }
 .m3d .me.old .dot, .m3d .me.old .face { fill: #868e96; }
 .m3d .me.hid .dot, .m3d .me.hid .face, .m3d .pal.hid { opacity: .45; }       /* behind a mountain */
@@ -684,7 +685,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     const [x, y] = toScreen(...l.at);
     l.node.setAttribute("transform", `translate(${x.toFixed(2)},${y.toFixed(2)})` + (l.from ? ` rotate(${angleOf(l).toFixed(2)})` : "") + ` scale(${size().toFixed(3)})`);
   }
-  function follow() { drawFriends(); drawHere(); for (const l of labels.values()) moveLabel(l); for (const l of leaving) moveLabel(l); }
+  function follow() { drawHere(); drawFriends(); for (const l of labels.values()) moveLabel(l); for (const l of leaving) moveLabel(l); }
   function leave(l) {
     l.node.classList.add("out"); leaving.add(l);
     setTimeout(() => { l.node.remove(); leaving.delete(l); }, 220);
@@ -715,19 +716,22 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   function glideOn() {
     const now = performance.now();
     for (const o of gliding) { const f = Math.min(1, (now - o.t0) / o.ms); o.at = o.from.map((a, i) => a + (o.to[i] - a) * f); if (f === 1) gliding.delete(o); }
-    glideT = gliding.size ? setTimeout(glideOn, 80) : 0; drawFriends(); drawHere(); if (!glideT) veil();
+    glideT = gliding.size ? setTimeout(glideOn, 80) : 0; drawHere(); drawFriends(); if (!glideT) veil();
   }
   const behind = (at) => !isSeen(at[0], at[1] + 8, at[2]);
   function veil() {                                      // pale when a mountain is in front: after a move of the dot or of the map
     if (here && here.at[1] > -1e8) hereEl.classList.toggle("hid", here.hid = behind(here.at));
-    for (const p of friends) p.node.classList.toggle("hid", behind(p.at));
+    for (const p of friends) p.node.classList.toggle("hid", behind(placeOf(p)));
   }
   /* ---------------- friends (web/friends.js) ---------------- */
   let friends = [];                                      // { n, at: ground point, node }
   const friendsEl = el("g", {}, ovEl);
   let palsOf = "";
+  /* In a group I have the same icon as my friends (mine), also with the position button on: it then stands on the exact place of "here", which
+   * adds the circle of the accuracy and the arrow of the direction. The blue dot is only for who is in no group. */
+  const placeOf = (p) => p.mine && here && here.at[1] > -1e8 ? here.at : p.at;
   function setFriends(list) {                            // [{ n, name, letter, color, lat, lon, acc, v, h, t, sec: since the last news, most, look: live | old | gone, on }]
-    list = !M ? [] : list.map((p) => ({ ...p, to: spot(track(p.n, p), p.sec, p.most) })).filter((p) => p.to[1] > -1e8).sort((a, b) => a.n - b.n);      // only those on this map
+    list = !M ? [] : list.map((p) => ({ ...p, to: spot(track(p.n, p), p.sec, p.most) })).filter((p) => p.to[1] > -1e8).sort((a, b) => !!b.mine - !!a.mine || a.n - b.n);      // only those on this map
     const same = JSON.stringify(list.map((p) => [p.n, p.name, p.letter, p.color, p.look, p.on]));
     if (same === palsOf) { list.forEach((p, i) => glide(friends[i], p.to)); if (!gliding.size) { drawFriends(); veil(); } return; }       // only new places
     palsOf = same; const old = new Map(friends.map((p) => [p.n, p])); for (const p of friends) gliding.delete(p);
@@ -739,26 +743,31 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       p.node.addEventListener("click", (e) => { e.stopPropagation(); onFriend(p.n); });
       glide(p, p.to);
     }
+    const mine = friends.some((p) => p.mine); hereEl.classList.toggle("named", mine); faceEl.setAttribute("d", mine ? "M0,-27 L8,-13 L-8,-13Z" : FACE);      // the icon is larger than the dot
     drawFriends(); veil();
   }
   function drawFriends() {
     const done = [];
     for (const p of friends) {
-      let [x, y] = toScreen(...p.at);
+      let [x, y] = toScreen(...placeOf(p));
       while (done.some(([a, b]) => Math.hypot(a - x, b - y) < 21.5)) y += 22;      // on the same chair: one under the other
       done.push([x, y]); p.node.setAttribute("transform", `translate(${x.toFixed(1)},${y.toFixed(1)})`);
     }
     const hit = (i, s) => done.some(([a, b], j) => j !== i && Math.abs(b - done[i][1]) < 19 && (a - done[i][0]) * s > 0 && (a - done[i][0]) * s < friends[i].w + 9);      // another dot in the way of the name
     friends.forEach((p, i) => {                            // the name is at the right; at the left when only that side is free, or at the edge of the screen
-      const full = done[i][0] + p.w > E.w - 4, side = (hit(i, 1) || full) && !hit(i, -1) ? -1 : 1; if (side === p.side) return;
+      const full = done[i][0] + p.w > E.w - 4;
+      let side = (hit(i, 1) || full) && !hit(i, -1) ? -1 : 1;
+      if (p.mine && here?.face != null && !full) side = Math.abs(here.turn) < .5 ? p.side || side : here.turn > 0 ? -1 : 1;      // my arrow points to one side: my name stands at the other
+      if (side === p.side) return;
       p.side = side; p.tag.firstChild.setAttribute("x", side > 0 ? 0 : -p.w); p.tag.lastChild.setAttribute("x", side > 0 ? 14 : 9 - p.w);
     });
   }
   function goTo(lat, lon, n) { const [x, y, z] = friends.find((p) => p.n === n)?.at || ground(lat, lon); if (y > -1e8) flyTo(x, z, Math.min(V.mpp, 2.4)); }
   /* ---------------- "you are here" ---------------- */
   let here = null;                                       // { at: the dot now (it glides), to: its place, acc: metres, face: compass degrees or null, hid: behind a mountain }
-  const hereEl = el("g", { class: "me", visibility: "hidden" }, ovEl);
-  const accEl = el("ellipse", { class: "acc" }, hereEl), faceEl = el("path", { class: "face", d: "M0,-21 L6.5,-11 L-6.5,-11Z" }, hereEl);
+  const FACE = "M0,-21 L6.5,-11 L-6.5,-11Z";
+  const hereEl = el("g", { class: "me", visibility: "hidden" }); ovEl.insertBefore(hereEl, friendsEl);      // under the icons
+  const accEl = el("ellipse", { class: "acc" }, hereEl), faceEl = el("path", { class: "face", d: FACE }, hereEl);
   el("circle", { class: "dot", r: 7.5 }, hereEl);
   const flat = (lat, lon) => [(lon - M.center[1]) * 111320 * Math.cos(M.center[0] * R), -(lat - M.center[0]) * 110540];   // lat, lon -> world x, z
   const back = (x, z) => [M.center[0] - z / 110540, M.center[1] + x / (111320 * Math.cos(M.center[0] * R))];
@@ -773,14 +782,15 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     faceEl.setAttribute("visibility", here.face == null ? "hidden" : "inherit");
     if (here.face != null) {
       const a = here.face * R, p = toScreen(x + 100 * Math.sin(a), y, z - 100 * Math.cos(a));
-      faceEl.setAttribute("transform", `rotate(${(Math.atan2(p[0] - sx, sy - p[1]) / R).toFixed(1)})`);
+      const turn = Math.atan2(p[0] - sx, sy - p[1]); here.turn = Math.sin(turn);
+      faceEl.setAttribute("transform", `rotate(${(turn / R).toFixed(1)})`);
     }
   }
   /* p: { lat, lon, acc, v, h, t, face, old } or null; returns the height of the ground there (m), or null outside this map */
   function setHere(p) {
     if (!M || !p) { if (here) gliding.delete(here); here = null; people.delete("me"); }
     else { const to = spot(track("me", p), 0); here = Object.assign(here || {}, { acc: p.acc, face: p.face }); if (to[1] > -1e8) glide(here, to); else { gliding.delete(here); here.at = to; } }
-    hereEl.classList.toggle("old", !!p?.old); drawHere(); if (here && !gliding.size) veil();
+    hereEl.classList.toggle("old", !!p?.old); drawHere(); if (friends.some((p) => p.mine)) drawFriends(); if (here && !gliding.size) veil();
     const y = here && groundY(here.at[0], here.at[2]); return here && y > -1e8 ? y / EXAG + M.hmin : null;
   }
   const hereHidden = () => !!here?.hid;

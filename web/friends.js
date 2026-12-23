@@ -317,8 +317,8 @@ const Friends = (() => {
   }
 
   /* ---------- the map ---------- */
-  const drawMap = () => onMap() && M3.setFriends(F.people.filter((p) => p.lat != null && !(p.me && ME.watch != null))       // my blue dot is there already
-    .map((p) => { const f = fix(p); return { ...f, n: p.n, name: p.me ? "You" : p.name, letter: letter(p), color: p.color, sec: p.me || look(p) === "old" ? 0 : Math.max(0, (Date.now() - f.t) / 1e3), most: F.metres * .9, look: look(p), on: p.n === F.sel }; }));
+  const drawMap = () => onMap() && M3.setFriends(F.people.filter((p) => p.lat != null)      // I look like my friends, also with the position button on
+    .map((p) => { const f = fix(p); return { ...f, n: p.n, mine: p.me, name: p.me ? "You" : p.name, letter: letter(p), color: p.color, sec: p.me || look(p) === "old" ? 0 : Math.max(0, (Date.now() - f.t) / 1e3), most: F.metres * .9, look: look(p), on: p.n === F.sel }; }));
   function draw() {                                                     // after news, and when a map is loaded
     if (!on) return;
     renderButton(); renderPeople(); renderApp(); refit(); drawMap();
