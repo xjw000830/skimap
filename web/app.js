@@ -343,6 +343,9 @@ function renderWeatherTab() {
   sc.W = hd.clientWidth; sc.x = (t) => (t - t0) / (t1 - t0) * sc.W;
   hd.innerHTML = axisSVG(sc, ws[0].lat, ws[0].lon); wxScale = sc;
   for (const k of keys) fillWxRow(el.querySelector(`.wxr[data-k="${k}"]`), k, sc);
+  // the bar of a pass is sticky only while its group reaches the upper half: Safari paints its own lower bar in the colour of a sticky element that passes there
+  passBars?.disconnect(); passBars = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("up", e.isIntersecting)), { root: el, rootMargin: "0px 0px -50% 0px" });
+  el.querySelectorAll(".wxp").forEach((g) => passBars.observe(g));
   renderRefresh();
   el.style.setProperty("--wxhead", `${el.querySelector(".wxhead").offsetHeight}px`);       // the date row stays right under the buttons
   el.scrollTo(...at);                                       // a phone scrolls the graphs sideways and down: stay there
@@ -354,27 +357,29 @@ const withUnits = (text) => text.replace(/\b(?:high|low|temperatures?|wind chill
   part.replace(/(^|[^\d.:-])(-?\d+)(?![\d:]|\s?(?:mph|%|percent|inch|feet|ft|am\b|pm\b))/g, (_, before, n) => before + deg(+n) + (celsius ? "C" : "F")))
   .replace(/\b(?:a )?half (?:an |a )?inch\b/gi, '0.5"').replace(/\b(?:one|an) inch\b/gi, '1"').replace(/(\d) ?inch(?:es)?\b/gi, '$1"');
 /* The snow stake under the graph: the newest picture, loaded from the resort's own camera service, only after a tap. It shows the snow
-   since the stake was swept off, so it says since when. HEAD asks for the time of the picture; only two of the services tell it to another site */
-const CAM = '<svg viewBox="0 0 24 24"><path d="M4 7.5h3.6L9.2 5h5.6l1.6 2.5H20A1.5 1.5 0 0 1 21.5 9v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5z"/><circle cx="12" cy="13.3" r="3.6"/></svg>';
+   since the stake was swept off, so it says since when. Time of the picture: two services tell it to any page, two only to a server
+   (relay/stake,<resort> of worker.js); the others tell none, so there it is the time of loading (measured: each has a new picture about every 5 minutes or sooner) */
+const CAM = '<svg viewBox="0 0 28 24"><path d="M4.5 5.5h4.3L10.6 2.5h6.8l1.8 3h4.3A2.5 2.5 0 0 1 26 8v11a2.5 2.5 0 0 1-2.5 2.5h-19A2.5 2.5 0 0 1 2 19V8a2.5 2.5 0 0 1 2.5-2.5z"/><path class="fl" d="M14 7.8v10.4M9.5 10.4l9 5.2M9.5 15.6l9-5.2"/></svg>';      // a camera with a snowflake as its lens
 const stakes = {};                                         // resort -> { box, n }: the same picture for 5 minutes, also when the row is drawn again
 function stakeBox(k) {
   const s = S.resorts[k].stake, n = Math.floor(Date.now() / 3e5); if (stakes[k]?.n === n) return stakes[k].box;
   const [, h, m, half] = /(\d+):?(\d*) ([AP])M/.exec(s.cleared), t = lastAt(h % 12 + (half === "P" ? 12 : 0), +m || 0), day = (x) => fmt(x, { day: "numeric" });
-  const box = document.createElement("div"), link = `href="${s.page}" target="_blank" rel="noopener"`, url = s.img && `${s.img}${s.img.includes("?") ? "&" : "?"}t=${n}`;
-  box.className = "stake";
-  box.innerHTML = `<div class="hr"><b>Snow stake</b> · snow since ${day(t) === day(Date.now()) ? "" : "yesterday, "}about ${s.cleared}</div>` + (url ? `<a class="pic" ${link}><img alt="Snow stake at ${esc(shortName(k))}" src="${url}"></a>` : "") +
-    `<div class="txt"><span class="when">${url ? "" : "This resort shows the picture only on its own page. "}</span><a ${link}>${esc(shortName(k))} cameras ↗</a></div><button class="x" title="Close">×</button>`;
+  const clock = (x) => fmt(x, { hour: "numeric", minute: "2-digit" }), link = `href="${s.page}" target="_blank" rel="noopener"`, url = `${s.img}${s.img.includes("?") ? "&" : "?"}t=${n}`;
+  const box = document.createElement("div"); box.className = "stake";
+  box.innerHTML = `<div class="hr"><b>Snow stake</b> · snow since ${day(t) === day(Date.now()) ? "" : "yesterday, "}about ${s.cleared}</div>
+    <a class="pic" ${link}><img alt="Snow stake at ${esc(shortName(k))}" src="${url}"${s.light ? ` style="filter:brightness(${s.light})"` : ""}></a>
+    <div class="txt"><span class="when">Loading…</span> · <a ${link}>${esc(shortName(k))} cameras ↗</a></div><button class="x" title="Close">×</button>`;
   const when = box.querySelector(".when"), img = box.querySelector("img");
-  if (img) {
-    img.onerror = () => { box.querySelector(".pic").remove(); when.textContent = "No picture at the moment. "; delete stakes[k]; };
-    if (/ipcamlive|cache\.snow\.com/.test(url)) fetch(url, { method: "HEAD" }).then((r) => {
-      const at = Date.parse(r.headers.get("last-modified") || ""), old = Math.floor((Date.now() - at) / HR); if (!at || !box.contains(img)) return;
-      when.textContent = `Picture: ${old >= 1 ? `${old} h old` : fmt(at, { hour: "numeric", minute: "2-digit" })} · `; when.classList.toggle("late", old >= 1);
-    }).catch(() => { /* no answer: the picture without its time */ });
-  }
+  const time = /ipcamlive|cache\.snow\.com/.test(url) ? fetch(url, { method: "HEAD" }).then((r) => r.headers.get("last-modified"))
+    : k === "copper" || k === "loveland" ? fetch(`relay/stake,${k}`).then((r) => (r.ok ? r.json() : {})).then((a) => a.at) : Promise.resolve();
+  img.onload = async () => {
+    const now = Date.now(), at = Date.parse(await time.catch(() => "") || ""), old = Math.floor((now - at) / HR);
+    when.textContent = !at ? `Live picture, loaded ${clock(now)}` : old >= 1 ? `Old picture: ${fmt(at, { weekday: "short", hour: "numeric", minute: "2-digit" })}` : `Picture from ${clock(at)}`; when.classList.toggle("late", old >= 1);
+  };
+  img.onerror = () => { box.querySelector(".pic").remove(); when.textContent = "No picture at the moment"; delete stakes[k]; };
   stakes[k] = { box, n }; return box;
 }
-let wxScale = null;
+let wxScale = null, passBars = null;
 function wxRow(k) {                                        // only this resort has new data: draw its graph again, with the scale of the others
   const row = $(`#weather .wxr[data-k="${k}"]`);
   if (S.cur !== "weather") return;
@@ -433,8 +438,8 @@ function axisSVG(sc, lat, lon) {                          // day names, hours, n
 function fillWxRow(row, k, sc) {
   const d = S.live[k], w = d?.weather, plot = row.querySelector(".plot"), ok = w?.hourly?.length;
   const tot = ok ? snowTotal(w, sc.t0) : 0, past = newSnow(k), day = snowDay(k);
-  row.querySelector(".inf").innerHTML = `<span class="who"><button class="rn" title="Open the map">${esc(shortName(k))}<i>›</i></button>${S.resorts[k].stake ? `<button class="sk" title="Snow stake: picture" aria-label="Snow stake, ${esc(shortName(k))}">${CAM}<span>Snow stake</span></button>` : ""}</span>` +
-    `<div title="New snow in the 24 hours up to the resort's own report of about 5 AM; snow after that is in the next report"><b class="${day ? "past" : past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>${day ? `to ${day} 5 AM` : "24hr to 5 AM"}</small></div>` +
+  row.querySelector(".inf").innerHTML = `<button class="rn" title="Open the map">${esc(shortName(k))}<i>›</i></button>` +
+    `<div title="New snow in the 24 hours up to the resort's own report of about 5 AM; snow after that is in the next report"><b class="${day ? "past" : past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>${day ? `to ${day} 5 AM` : "24hr to 5 AM"}</small>${S.resorts[k].stake ? `<button class="sk" title="Snow stake: picture" aria-label="Snow stake, ${esc(shortName(k))}">${CAM}<span>Snow stake</span></button>` : ""}</div>` +
     (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small>next 7 days</small></div>` : "");
   row.querySelector(".rn").onclick = () => show(k);
   row.querySelector(".sk")?.addEventListener("click", (e) => { e.hour = true; openHour(S.hour?.stake && S.hour.k === k ? null : { k, stake: true, touch }); });

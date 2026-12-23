@@ -8,10 +8,12 @@ wx = a point near the upper mountain, used for the weather.gov forecast.
 bearing = compass direction shown as "up" on the map at the start, so it faces like the resort's trail map.
           Set from the average uphill direction of the lifts in OpenStreetMap (lifts are drawn bottom -> top),
           rounded to 5 degrees.
-stake = the snow stake: img = its newest picture at the resort's own camera service (None: there is no open one, only the page), cleared = when
+stake = the snow stake: img = its newest picture at the resort's own camera service, or the still that YouTube makes of the resort's live stream
+        (Steamboat, Winter Park; a new stream has a new id: Winter Park's page has the current one), cleared = when
         the snow is swept off, so the picture shows the snow since then; page = the resort's page with the camera. The times are from the resorts
         (Winter Park, Loveland, Eldora, Aspen Snowmass, Crested Butte, Breckenridge) or from the camera names at opensnow.com (Dec 2026).
         The page loads a picture straight from there and only on a tap; nothing is copied.
+        light = how much brighter the page shows it: the camera of A-Basin is set too dark (white snow = 115 of 255).
 """
 RESORTS = {
     "eldora": {
@@ -25,7 +27,7 @@ RESORTS = {
         "name": "Winter Park", "pass": "ikon", "feed": ("mtnpowder", 5),
         "bbox": (39.828, -105.820, 39.914, -105.745),
         "wx": (39.865, -105.785), "bearing": 195,
-        "stake": {"img": None, "cleared": "4 PM",
+        "stake": {"img": "https://i.ytimg.com/vi/yj-5Q1vBMaA/maxresdefault_live.jpg", "cleared": "4 PM",
                   "page": "https://www.winterparkresort.com/the-mountain/mountain-cams"},
     },
     "copper": {
@@ -39,14 +41,14 @@ RESORTS = {
         "name": "Arapahoe Basin", "pass": "ikon", "feed": ("mtnpowder", 93),
         "bbox": (39.6085, -105.897, 39.651, -105.852),
         "wx": (39.628, -105.879), "bearing": 155,
-        "stake": {"img": "https://watch.hdrelay.io/api/public/poster/cam_arapahoe_basin_snow_stake_camera_1790623452872", "cleared": "5 AM",
+        "stake": {"img": "https://watch.hdrelay.io/api/public/poster/cam_arapahoe_basin_snow_stake_camera_1790623452872", "cleared": "5 AM", "light": 1.7,
                   "page": "https://www.arapahoebasin.com/mountain-cams/"},
     },
     "steamboat": {
         "name": "Steamboat", "pass": "ikon", "feed": ("mtnpowder", 6),
         "bbox": (40.425, -106.820, 40.487, -106.730),
         "wx": (40.453, -106.770), "bearing": 100,
-        "stake": {"img": None, "cleared": "5 AM",
+        "stake": {"img": "https://i.ytimg.com/vi/lKc9xwndUK4/maxresdefault_live.jpg", "cleared": "5 AM",
                   "page": "https://www.steamboat.com/the-mountain/mountain-cams"},
     },
     "snowmass": {

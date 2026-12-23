@@ -26,7 +26,14 @@ async function read(url, good = /^\s*\[/) {
   if (!r.ok || !good.test(text)) throw new Error(`${new URL(url).host}: answer ${r.status}`);
   return text;
 }
+// the snow stake cameras that tell the time of their picture only to a server: relay/stake,<resort> -> {"at": time}. The picture itself goes straight to the page
+const STAKE = { copper: "https://img.hdrelay.com/frames/fb469125-f1f3-459f-aeb4-98cb674e395f/default/last.jpg", loveland: "https://cams.skiloveland.com/snowcam/snowcam.jpg" };
 async function relay(key) {                                            // -> JSON text, or null when this resort needs no relay
+  const cam = key.startsWith("stake,") && STAKE[key.slice(6)];
+  if (cam) {
+    const r = await fetch(cam, { signal: AbortSignal.timeout(8000) }); r.body?.cancel();
+    return JSON.stringify({ at: r.ok ? r.headers.get("last-modified") : null });
+  }
   if (key === "loveland") {                                            // the snow report has the date in its heading: "6:00 AM REPORT – December 23 2026"
     const [page, snow] = await Promise.all([read(LOVELAND, /id="tablepress-\d+-name"/), read("https://skiloveland.com/snow-report/", /REPORT/).catch(() => "")]);
     return JSON.stringify({ page, when: /\d+:\d\d [AP]M REPORT[^<]{0,40}/.exec(snow)?.[0] || "" });
