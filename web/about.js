@@ -42,6 +42,8 @@
         If you connect the free app Traccar Client, it also sends your position while your phone is locked, until you leave the group, drive home or stop the app. Without a group, our server throws these positions away at once.
         To stop the app for you, our server may keep the message address of your phone (for up to 30 days) and send “stop” through Traccar's own message service.
         They are deleted when you leave the group, or 10 minutes after you leave the resort; a position at the latest after 2 hours, the group with everything in it at 5 PM (a group for night skiing at 10 PM).</p>
+      <h3>What we count</h3>
+      <p>We count how often parts of this page are used. We save no name, position or device number with it.</p>
       <h3>Where the data come from</h3>
       <dl>${SOURCES.map(([what, who, how]) => `<div><dt>${what}</dt><dd>${who}<small>${how}</small></dd></div>`).join("")}</dl>
     </div>`;
