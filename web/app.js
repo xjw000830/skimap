@@ -380,28 +380,29 @@ function stakeBox(k) {
   pinch(box.querySelector(".pic"));
   stakes[k] = { box, n }; return box;
 }
-/* Two fingers make the picture larger, over everything around it, and it follows them; when they let go it goes back to its place at once */
+/* Two fingers make the picture larger inside its frame and move it; when only one is left it can still move it. When both are off it goes back */
 function pinch(pic) {
-  const img = pic.firstElementChild; let from = null, until = 0;
-  const at = ({ touches: [a, b] }) => ({ d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+  const img = pic.firstElementChild; let v = null, from = null, until = 0;      // v: enlargement and place now; from: the same and the fingers when their number last changed
+  const at = ({ touches: [a, b = a] }) => { const r = pic.getBoundingClientRect(); return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top }; };
   pic.addEventListener("touchstart", (e) => {
-    if (e.touches.length !== 2 || !e.cancelable) return;
-    e.preventDefault(); const r = pic.getBoundingClientRect(); from = { ...at(e), left: r.left, top: r.top };
-    img.style.transition = "none"; pic.closest(".det")?.classList.add("zoom");
+    if (!v && (e.touches.length < 2 || !e.cancelable)) return;
+    if (e.cancelable) e.preventDefault();
+    v ||= { s: 1, x: 0, y: 0 }; from = { ...at(e), v }; img.style.transition = "none";
   }, { passive: false });
   pic.addEventListener("touchmove", (e) => {
-    if (!from) return;
+    if (!v) return;
     if (e.cancelable) e.preventDefault();
-    if (e.touches.length < 2) return;
-    const now = at(e), s = Math.min(6, Math.max(1, now.d / from.d));      // the spot between the fingers stays between them
-    img.style.transform = `translate(${now.x - from.left - (from.x - from.left) * s}px, ${now.y - from.top - (from.y - from.top) * s}px) scale(${s})`;
+    const now = at(e), s = Math.min(6, Math.max(1, from.v.s * (now.d && from.d ? now.d / from.d : 1))), f = s / from.v.s;
+    const inside = (p, size) => Math.min(0, Math.max(size * (1 - s), p));     // the frame is always full
+    v = { s, x: inside(now.x - (from.x - from.v.x) * f, pic.clientWidth), y: inside(now.y - (from.y - from.v.y) * f, pic.clientHeight) };      // the spot between the fingers stays between them
+    img.style.transform = `translate(${v.x}px, ${v.y}px) scale(${s})`;
   }, { passive: false });
-  const back = (e) => {
-    if (!from || e.touches.length > 1) return;
-    from = null; until = Date.now() + 400; img.style.transition = ""; img.style.transform = "";
-    setTimeout(() => { if (!from) pic.closest(".det")?.classList.remove("zoom"); }, 200);
+  const off = (e) => {
+    if (!v) return;
+    if (e.touches.length) { from = { ...at(e), v }; return; }
+    v = null; until = Date.now() + 400; img.style.transition = ""; img.style.transform = "";
   };
-  pic.addEventListener("touchend", back); pic.addEventListener("touchcancel", back);
+  pic.addEventListener("touchend", off); pic.addEventListener("touchcancel", off);
   pic.addEventListener("click", (e) => { if (Date.now() < until) e.preventDefault(); });      // letting go is not a tap on the link
 }
 let wxScale = null, passBars = null;

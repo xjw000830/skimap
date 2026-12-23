@@ -267,10 +267,12 @@ main { flex: 1; min-height: 0; }
 .swb[aria-pressed="false"] i { opacity: .3; }
 .wxt { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 760px; }
 .wxr { border-top: 1px solid var(--edge); }
-/* the resorts of one pass: a bar in the colour of its button at the top of the page; it stays under the date row while they scroll by */
-.wxg { margin: 0; height: 26px; background: #4b5a6e; color: #fff; position: relative; } .wxp.up .wxg { position: sticky; top: calc(var(--wxhead) - var(--pad) + 33px); z-index: 3; } .wxp.ikon .wxg { background: #092340; color: #f6ca30; } .wxp.epic .wxg { background: #ee6b0a; }
-.wxg span { position: sticky; left: 0; display: inline-flex; align-items: center; height: 26px; padding: 0 9px; } .wxg svg { display: block; width: 48px; height: 15px; } .wxp.epic .wxg svg { width: 45px; height: 19px; margin-top: 3px; } .wxp.other .wxg svg { height: 11.5px; }
-.wxg + .wxr { border-top: 0; } .wxp + .wxp { border-top: 14px solid var(--wxbg); }
+/* the resorts of one pass: its logo as on the button at the top of the page, on a thin line in its colour, with free space above and below, so it
+   is no part of the date row or of a graph; it stays under the date row while they scroll by */
+.wxg { --c: #4b5a6e; margin: 0 -1px; height: 38px; background: var(--wxbg); color: #fff; position: relative; } .wxp.up .wxg { position: sticky; top: calc(var(--wxhead) - var(--pad) + 33px); z-index: 3; }
+.wxp.ikon .wxg { --c: #092340; color: #f6ca30; } .wxp.epic .wxg { --c: #ee6b0a; } .wxg::before { content: ""; position: absolute; left: 0; right: 0; top: 18px; height: 2px; background: var(--l, var(--c)); } @media (prefers-color-scheme: dark) { .wxp.ikon .wxg { --l: #3f6a99; } .wxp.other .wxg { --l: #66778d; } }
+.wxg span { position: sticky; left: 8px; display: inline-flex; align-items: center; justify-content: center; width: 62px; height: 22px; margin: 8px 0 0 8px; border: 1px solid var(--rim); border-radius: 999px; background: var(--c); box-shadow: 0 0 0 6px var(--wxbg), -12px 0 0 6px var(--wxbg); } .wxg svg { display: block; width: 38px; height: 12px; } .wxp.epic .wxg svg { height: 16.2px; margin-top: 3px; } .wxp.other .wxg svg { width: 39px; height: 9.5px; }
+.wxp + .wxp { border-top: 6px solid var(--wxbg); }
 .wxr.hd { border-top: 0; position: sticky; top: calc(var(--wxhead) - var(--pad) - 1px); background: var(--head); border-radius: 12px 12px 0 0; z-index: 4; }
 .wxr.hd::before, .wxr.hd::after { content: ""; position: absolute; top: 0; left: -1px; width: 12px; height: 12px; background: radial-gradient(circle at 100% 100%, #0000 11.5px, var(--wxbg) 12px); } .wxr.hd::after { left: auto; right: -1px; transform: scaleX(-1); }      /* nothing shines through beside the round corners */
 .wxr .plot { position: relative; min-width: 0; }
@@ -313,8 +315,8 @@ main { flex: 1; min-height: 0; }
 .wxr .det a { color: var(--accent); }
 .wxr .sk { position: relative; grid-column: 4; align-self: center; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 23px; padding: 0 3px; border: 0; border-radius: 7px; background: none; color: var(--accent); font-size: 11.5px; font-weight: 650; }
 .wxr .sk::after { content: ""; position: absolute; inset: -8px -8px -12px; } .wxr .sk[aria-expanded="true"] { background: var(--on); box-shadow: 0 0 0 1.5px var(--accent); } @media (hover: hover) { .wxr .sk:hover { background: var(--on); } }      /* a finger leaves "hover" behind, so that is only for a mouse */
-:is(.sk, .cam) svg { width: 25px; height: 23.3px; flex: none; } .bd { fill: currentColor; } .fl { fill: none; stroke: var(--panel); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; } .cam { color: var(--accent); margin-right: 4px; } .cam svg { width: 19px; height: 17.7px; vertical-align: -5px; }
-.stake .pic { display: block; margin: 6px 0; max-width: 720px; touch-action: pan-x pan-y; -webkit-touch-callout: none; } .stake img { display: block; width: 100%; height: auto; border-radius: 10px; background: #8883; transform-origin: 0 0; transition: transform .18s ease-out; } .wxr .det.zoom { z-index: 6; }
+:is(.sk, .cam) svg { width: 21px; height: 19.6px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .fl { stroke-width: 1.4; } .cam { color: var(--accent); margin-right: 4px; } .cam svg { width: 18px; height: 16.8px; vertical-align: -5px; }
+.stake .pic { display: block; margin: 6px 0; max-width: 720px; overflow: hidden; border-radius: 10px; touch-action: pan-x pan-y; -webkit-touch-callout: none; } .stake img { display: block; width: 100%; height: auto; background: #8883; transform-origin: 0 0; transition: transform .18s ease-out; }
 .stake .late { color: var(--warn); font-weight: 650; }
 .past { color: var(--closed) !important; }
 .wxr .det .x { position: absolute; right: 10px; top: 4px; border: 0; background: none; font-size: 18px; color: var(--muted); }
@@ -436,7 +438,7 @@ main { flex: 1; min-height: 0; }
   .wxhead { left: 0; width: calc(100vw - 20px); }
   .wxt { width: 860px; min-width: 0; }
   .keep { width: calc(100vw - 20px); }
-  .wxr .sk { padding: 0; width: 29px; } .wxr .sk span { display: none; } .wxr .det:has(.stake) { padding-right: 14px; scroll-margin-bottom: calc(var(--foot, 0px) + 54px); } .stake .pic { margin: 6px -14px; } .stake img { border-radius: 0; }
+  .wxr .sk { padding: 0; width: 29px; } .wxr .sk span { display: none; } .wxr .det:has(.stake) { padding-right: 14px; scroll-margin-bottom: calc(var(--foot, 0px) + 54px); } .stake .pic { margin: 6px -14px; border-radius: 0; }
   .wxr .det, .own, .wxr .inf { position: sticky; left: 0; width: calc(100vw - 22px); } .wxr .inf { grid-template-columns: 1fr 98px 100px 29px; }
 }
 @media (max-width: 860px) { .wxhead .swb em { display: none; } .wxhead .swb, .wxhead .rf { white-space: nowrap; } }
