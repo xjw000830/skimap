@@ -70,6 +70,15 @@ function home(p, now) {
   p.left ??= now; p.pos = null; delete p.page; return true;
 }
 
+/* Sums for the owner's numbers (worker.js, "Visitor numbers"): how long people shared, and how long of that they were grey for the others, because the next
+ * position came later than 3 minutes. app: people with the helper app. Only sums of the whole group: no name, no place, not who */
+function shared(group, ms, app) {
+  const s = group.sum ??= { all: 0, grey: 0, app: 0, app_grey: 0 }, grey = Math.max(0, ms - RULE.silent);
+  s.all += ms; s.grey += grey; if (app) { s.app += ms; s.app_grey += grey; }
+}
+export const totals = (group) => { const n = group.next - 1, s = group.sum || {}, min = (x) => Math.round((x || 0) / 60e3);
+  return { groups: 1, groups_2: +(n > 1), group_people: n, positions: group.sent || 0, min_all: min(s.all), min_grey: min(s.grey), min_app: min(s.app), min_app_grey: min(s.app_grey) }; };
+
 /* when something has to be deleted next */
 export const due = (group) => Math.min(group.ends, ...group.people.filter((p) => p.pos).map((p) => p.pos.at + RULE.pos));
 const meters = (a, b) => Math.hypot((a.lat - b.lat) * 110540, (a.lon - b.lon) * 111320 * Math.cos(a.lat * Math.PI / 180));
@@ -84,7 +93,7 @@ const view = (group, me, now) => ({
 export function answer(group, q, now, code) {
   group = tidy(group, now);
   const no = (status, why) => ({ group, status, reply: { why } });
-  const take = (p) => { const pos = cleanPos(q.pos, now); if (!pos || now - pos.at >= RULE.pos || p.pos && pos.at < p.pos.at || q.do === "live" && wild(p, pos)) return false; p.odd = false; p.pos = pos; group.sent = (group.sent || 0) + 1; return true; };       // a late answer never puts somebody back
+  const take = (p) => { const pos = cleanPos(q.pos, now); if (!pos || now - pos.at >= RULE.pos || p.pos && pos.at < p.pos.at || q.do === "live" && wild(p, pos)) return false; p.odd = false; if (p.pos) shared(group, pos.at - p.pos.at, !!p.heard); p.pos = pos; group.sent = (group.sent || 0) + 1; return true; };       // a late answer never puts somebody back
   if (q?.do === "live") {
     const p = cleanLive(q.live) && group?.people.find((x) => x.live === q.live);
     if (!p) return no(404, "gone");

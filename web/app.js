@@ -100,7 +100,7 @@ function mapProgram() {                          // map3d.js and its libraries: 
 function select(sel, zoom = true) {
   if (S.cur === "weather") return;
   if (sel && small()) { $("#q").blur(); showPanel(false); }
-  S.sel = sel;
+  S.sel = sel; if (sel) globalThis.Used?.("run");
   const drawn = M3?.selectItems(sel || [], zoom);
   renderList();
   showInfo(sel && popHTML(sel) + (drawn ? "" : `<div class="meta"><i>Not drawn on this map.</i></div>`));
@@ -412,7 +412,7 @@ function wxRow(k) {                                        // only this resort h
 /* The details of one hour, under its graph: { k: resort, ms: hour, touch }. A finger gets the numbers and the forecast text, and
    the next tap anywhere closes both. A mouse reads the numbers by pointing, so a click opens only the text */
 function openHour(h) {
-  const old = S.hour; S.hour = h;
+  const old = S.hour; S.hour = h; if (h?.stake) globalThis.Used?.("stake");
   for (const k of new Set([old?.k, h?.k])) { const row = k && $(`#weather .wxr[data-k="${k}"]`); row?.draw?.(); }
   if (h?.touch || h?.stake) $(`#weather .wxr[data-k="${h.k}"] .det`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
@@ -607,7 +607,7 @@ const DECL = 8;                                  // compasses show magnetic nort
 const OLD_FIX = 30e3;                             // a position older than this (ms) is drawn grey
 const NEAR = 120;                                 // m: closer than this to a run or lift, the label says "Near <its name>"
 
-function tapMe() {
+function tapMe() { globalThis.Used?.("gps");
   if (ME.watch == null) {
     Object.assign(ME, { follow: true, first: true, far: false, note: "Looking for GPS…", pos: null });
     ME.watch = Track.gps.on(gotPos, noPos);                                                        // clean points, see track.js
@@ -750,6 +750,7 @@ function address() {
   return S.cur !== "weather" ? `?go=${S.cur}` : p.length && p.length < PASSES.length ? `?pass=${PASSES.map(([k]) => k).filter((k) => S.pass.has(k))}` : location.pathname;
 }
 async function share(url = new URL(address(), location.href).href) {
+  globalThis.Used?.("share");
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {          // a phone: its own menu (Copy, WhatsApp, WeChat, ...)
     try { await navigator.share({ title: document.title, url }); return; } catch (e) { if (e.name === "AbortError") return; }      // closed by the user
   }
@@ -985,7 +986,7 @@ async function show(key, refresh = false) {
   S.cur = key; S.sel = null; S.q = ""; S.bad = ""; $("#q").value = ""; $("#qx").hidden = true; showInfo(null);
   localStorage.setItem("skiprep.cur", key); history.replaceState(null, "", address());
   renderTabs(); tabInView();
-  const wx = key === "weather";
+  const wx = key === "weather"; globalThis.Used?.(wx ? "weather" : "map"); if (!wx) globalThis.Used?.(`map_${key}`);
   if (!wx) S.hour = null;
   setCard(wx && cardDue());                                 // decided here only, so it never appears while somebody reads
   $("#weather").hidden = !wx; $("#resort").hidden = wx;

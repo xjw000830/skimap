@@ -85,6 +85,18 @@ the key `STATS_KEY` (a secret in the Cloudflare settings of the server), or in t
 | `newly_saved` | devices that got the copy that works without signal |
 | `visits` | how often it was opened (again within 30 minutes = the same visit) |
 
+Table `uses` (`period`, `what`, `n`) tells what people use, for each day, week and all time:
+
+| `what` | Meaning |
+|---|---|
+| `weather`, `map`, `map_vail` …, `run`, `gps`, `stake`, `share` | devices that opened the Weather page, any map, this map, tapped a run or lift, used their position, opened a snow stake photo, tapped Share |
+| `friends_see`, `friends_in`, `friends_app` | devices that opened "Ski with friends", were in a group, had Traccar connected |
+| `groups`, `groups_2`, `group_people` | groups made, groups with 2 or more people, people in all groups |
+| `positions`, `min_all`, `min_grey`, `min_app`, `min_app_grey` | positions sent; minutes shared, and how many of them grey (next position later than 3 minutes); the same only for people with Traccar |
+
+A phone counts itself at most once a day for each part, and sends all parts in one question when the page goes away. The group sums come from the
+server (`totals` in `groups.js`), when somebody joins and when the group ends; they hold no name, code or place. The test page counts nothing.
+
 The device remembers when it was counted and sends only yes/no marks, so the database holds no name, address or device number. A browser
 and the home-screen icon of one iPhone count as two devices, and a phone that deleted the page's data counts as new again.
 Visits without signal are not counted. Test: `node tools/check_count.mjs`.

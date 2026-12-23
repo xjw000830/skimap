@@ -12,7 +12,7 @@
  * An answer of now and relay is kept for 2 minutes, so many visitors still mean few questions to the sources. When this server or a
  * source fails, the page asks the sources itself, and else shows its last data with their age. */
 import "./web/direct.js";                                              // -> globalThis.Direct
-import { answer, tidy, due, newCode, cleanCode, cleanLive } from "./groups.js";
+import { answer, tidy, due, totals, newCode, cleanCode, cleanLive } from "./groups.js";
 
 const BASE = { eldora: "https://api.eldora.com/api/v1/dor/drupal", copper: "https://api.coppercolorado.com/api/v1/dor/drupal" };
 const LOVELAND = "https://skiloveland.com/trail-lift-report/";
@@ -68,19 +68,34 @@ async function ready(keys, { url }) {                                  // -> JSO
 }
 
 /* Visitor numbers: 3 tables (days, weeks, total) with 1 row per day, per week, and for all time. The page sends yes/no marks;
- * each yes adds 1. Nothing else is kept, so nobody can be recognised. */
+ * each yes adds 1. Nothing else is kept, so nobody can be recognised.
+ * A 4th table, uses (period, what, n), counts what people use: from the page the devices that used a part of it (1 = first time today,
+ * 2 = also this week, 3 = also ever), from the groups of friends sums such as the minutes shared (totals in groups.js). */
+const RESORTS = ["abasin", "aspen", "beavercreek", "breckenridge", "copper", "crestedbutte", "eldora", "keystone", "loveland", "snowmass", "steamboat", "vail", "winterpark"];
+const USES = new Set(["weather", "map", "run", "gps", "stake", "share", "friends_see", "friends_in", "friends_app", ...RESORTS.map((k) => `map_${k}`)]);
+const periods = () => {                                                // today, this week, all time; Denver time
+  const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), mon = new Date(day + "T12:00Z");
+  mon.setUTCDate(mon.getUTCDate() - (mon.getUTCDay() + 6) % 7);
+  return [day, `from ${mon.toISOString().slice(0, 10)}`, "all time"];
+};
+const add = (env, rows) => env.VISITS.batch([                          // rows: [period, what, how many]
+  env.VISITS.prepare("CREATE TABLE IF NOT EXISTS uses (period TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (period, what)) WITHOUT ROWID"),
+  env.VISITS.prepare("INSERT INTO uses SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?) WHERE true ON CONFLICT (period, what) DO UPDATE SET n = n + excluded.n").bind(JSON.stringify(rows))]);
 const COLS = ["people", "new_people", "returning_people", "home_screen_app", "newly_saved", "visits"];
 async function count(request, env) {
   const { origin } = new URL(request.url);
   if (request.headers.get("Origin") !== origin) return new Response("Not found", { status: 404 });
-  let m; try { m = JSON.parse((await request.text()).slice(0, 500)); } catch { /* not ours */ }
+  let m; try { m = JSON.parse((await request.text()).slice(0, 1000)); } catch { /* not ours */ }
+  if (m?.used && typeof m.used === "object") {
+    const all = periods(), rows = Object.entries(m.used).filter(([what, n]) => USES.has(what) && [1, 2, 3].includes(n)).flatMap(([what, n]) => all.slice(0, n).map((p) => [p, what, 1]));
+    if (!rows.length) return new Response("Bad request", { status: 400 });
+    await add(env, rows); return new Response(null, { status: 204 });
+  }
   if (!m || (m.visit !== true && m.saved !== true)) return new Response("Bad request", { status: 400 });
-  const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), mon = new Date(day + "T12:00Z");
-  mon.setUTCDate(mon.getUTCDate() - (mon.getUTCDay() + 6) % 7);
-  const yes = (...v) => v.map((x) => +(x === true)), fresh = m.fresh === true;
+  const [day, week, ever] = periods(), yes = (...v) => v.map((x) => +(x === true)), fresh = m.fresh === true;
   const rows = [["days", day, yes(m.day, fresh, m.day === true && !fresh, m.app_day, m.saved, m.visit)],
-    ["weeks", `from ${mon.toISOString().slice(0, 10)}`, yes(m.week, fresh, m.week === true && !fresh, m.app_week, m.saved, m.visit)],
-    ["total", "all time", yes(m.ever, fresh, m.back, m.app_ever, m.saved, m.visit)]];      // returning here: came on 2 days or more
+    ["weeks", week, yes(m.week, fresh, m.week === true && !fresh, m.app_week, m.saved, m.visit)],
+    ["total", ever, yes(m.ever, fresh, m.back, m.app_ever, m.saved, m.visit)]];      // returning here: came on 2 days or more
   await env.VISITS.batch(rows.flatMap(([table, period, n]) => [
     env.VISITS.prepare(`CREATE TABLE IF NOT EXISTS ${table} (period TEXT PRIMARY KEY, ${COLS.map((c) => `${c} INTEGER NOT NULL`).join(", ")})`),
     env.VISITS.prepare(`INSERT INTO ${table} VALUES (?, ${COLS.map(() => "?").join(", ")}) ON CONFLICT (period) DO UPDATE SET ${COLS.map((c) => `${c} = ${c} + excluded.${c}`).join(", ")}`).bind(period, ...n)]));
@@ -94,9 +109,10 @@ async function numbers(request, env) {
   const hash = async (t) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).join();
   const key = env.STATS_KEY || "", given = (await request.text()).slice(0, 200);
   if (key.length < 20 || await hash(given) !== await hash(key)) return new Response("Not found", { status: 404, headers: open });
-  const all = (table) => env.VISITS.prepare(`SELECT * FROM ${table} ORDER BY period DESC LIMIT 400`).all().then((r) => r.results, (e) => { if (/no such table/.test(e.message)) return []; throw e; });
-  const [days, weeks, total] = await Promise.all([all("days"), all("weeks"), all("total")]);
-  return Response.json({ today: new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), days, weeks, total: total[0] || null }, { headers: open });
+  const read = (sql) => env.VISITS.prepare(sql).all().then((r) => r.results, (e) => { if (/no such table/.test(e.message)) return []; throw e; });
+  const all = (table) => read(`SELECT * FROM ${table} ORDER BY period DESC LIMIT 400`);
+  const [days, weeks, total, uses] = await Promise.all([all("days"), all("weeks"), all("total"), read("SELECT * FROM uses ORDER BY period DESC LIMIT 8000")]);      // words ("from", "all time") come before days, so only old days can be cut off
+  return Response.json({ today: new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), days, weeks, total: total[0] || null, uses }, { headers: open });
 }
 
 /* POST /live: the helper app Traccar Client sends one position of a phone that is locked. It knows only its own secret ("id"), not the group.
@@ -201,9 +217,18 @@ export class Group {
   async fetch(request) {
     const { q, code } = await request.json(), old = await this.store.get("group"), was = JSON.stringify(old);
     const r = answer(old || null, q, Date.now(), code);
+    this.count(was && JSON.parse(was), r.group);
     if (JSON.stringify(r.group ?? undefined) !== was) await this.keep(r.group);
     if (this.env.TRACCAR_KEY) for (const id of r.ask || []) this.ctx.waitUntil(book(this.env, id)("ask"));
     return Response.json(r.reply, { status: r.status, headers: { "Cache-Control": "no-store" } });
+  }
+  /* The owner's numbers: written when somebody joins and when the group ends, so a group costs only a few rows. told = what is written already */
+  count(old, group) {
+    if (!this.env.VISITS) return;                                      // the test page
+    const diff = (g) => { const t = totals(g), d = Object.entries(t).map(([k, n]) => [k, n - (g.told?.[k] || 0)]).filter(([, n]) => n > 0); return [t, d]; }, all = [];
+    if (old && old.made !== group?.made) all.push(...diff(old)[1]);       // it is over
+    if (group && group.next !== (group.told?.group_people ?? 0) + 1) { const [t, d] = diff(group); group.told = t; all.push(...d); }
+    if (all.length) this.ctx.waitUntil(add(this.env, periods().flatMap((p) => all.map(([k, n]) => [p, k, n]))).catch((e) => console.error("count", e.message)));
   }
   async keep(group) {
     if (!group) { await this.store.deleteAlarm(); return this.store.deleteAll(); }
@@ -212,7 +237,8 @@ export class Group {
     if (set == null || set > next) await this.store.setAlarm(next);
   }
   async alarm() {                                                      // deletes old positions and the group on time, also when nobody asks any more
-    const group = tidy(await this.store.get("group"), Date.now());
+    const old = await this.store.get("group"), group = tidy(old && structuredClone(old), Date.now());
+    if (!group) this.count(old, null);
     await this.keep(group);
     if (group) await this.store.setAlarm(due(group));
   }

@@ -148,5 +148,18 @@ await later(864e5); w = await web({ do: "create", key: key("a"), name: "Ann", li
 reply = { responses: [{ success: false, error: { message: "Requested entity was not found. not registered" } }] }; await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); await later(16 * MIN); await send(at(39.15)); assert.equal(phone().get("token"), undefined); said();       // the app was deleted
 reply = {}; await send({ id: L, notificationToken: TOK }); await later(31 * 864e5); assert.ok([...all.values()].every((o) => !o.storage.data.size));       // 30 days later nothing is left
 delete env.TRACCAR_KEY; await send({ id: L, notificationToken: TOK }); assert.equal(phone().size, 0); globalThis.fetch = realFetch;       // no key: nothing is kept
+// the owner's numbers: only sums, written when somebody joins and when the group ends
+const { DatabaseSync } = await import("node:sqlite"), db = new DatabaseSync(":memory:"); let batches = 0;
+env.VISITS = { prepare: (q) => ({ q, v: [], bind: (...v) => ({ q, v }) }), batch: async (l) => { batches++; for (const { q, v } of l) db.prepare(q).run(...v); } };
+const sums = async () => { await Promise.all(jobs); return Object.fromEntries(db.prepare("SELECT what, n FROM uses WHERE period = 'all time'").all().map((r) => [r.what, r.n])); };
+clock = Date.parse("2027-01-10T10:00-07:00"); w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const c3 = w.d.code; assert.deepEqual(await sums(), { groups: 1, group_people: 1 });
+await web({ do: "join", key: key("b"), name: "Ben", code: c3 }); assert.deepEqual(await sums(), { groups: 1, groups_2: 1, group_people: 2 }); assert.equal(batches, 2);
+for (let i = 0; i <= 10; i++) { await send(at(39.6)); await later(MIN); }                       // 10 minutes shared with the helper app ...
+await later(12 * MIN); await send(at(39.6));                                              // ... then 13 without a word: 10 of them grey
+await web({ do: "sync", key: key("b"), code: c3, pos: pos() }); await later(2 * MIN); await web({ do: "sync", key: key("b"), code: c3, pos: pos() }); assert.equal(batches, 2);       // positions alone write nothing
+await later(endOf(clock) - clock); let now5 = await sums(); assert.deepEqual(now5, { groups: 1, groups_2: 1, group_people: 2, positions: 14, min_all: 25, min_grey: 10, min_app: 23, min_app_grey: 10 }); assert.equal(batches, 3);
+w = await web({ do: "create", key: key("a"), name: "Ann" }); await web({ do: "leave", key: key("a"), code: w.d.code }); now5 = await sums(); assert.equal(now5.groups, 2); assert.equal(now5.groups_2, 1); assert.equal(now5.group_people, 3);       // made alone and left
+assert.ok(!/Ann|Ben|39\.|106|[0-9]{6}|0a0a/.test(JSON.stringify(db.prepare("SELECT what, n FROM uses").all()))); assert.ok([...all.values()].every((o) => !o.storage.data.get("group")));
+env.VISITS.batch = async () => { throw new Error("full"); }; const err = console.error; console.error = () => {}; w = await web({ do: "create", key: key("a"), name: "Ann" }); assert.equal(w.status, 200); await Promise.all(jobs); console.error = err; delete env.VISITS;       // the numbers fail: the group works
 Date.now = realNow;
 console.log("server: all good");
