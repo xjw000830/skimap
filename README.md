@@ -90,7 +90,7 @@ Table `uses` (`period`, `what`, `n`) tells what people use, for each day, week a
 | `what` | Meaning |
 |---|---|
 | `weather`, `map`, `map_vail` …, `run`, `gps`, `stake`, `share` | devices that opened the Weather page, any map, this map, tapped a run or lift, used their position, opened a snow stake photo, tapped Share |
-| `friends_see`, `friends_in`, `friends_app` | devices that opened "Ski with friends", were in a group, had Traccar connected |
+| `friends_see`, `friends_in`, `friends_app` | devices that opened "Find friends", were in a group, had Traccar connected |
 | `groups`, `groups_2`, `group_people` | groups made, groups with 2 or more people, people in all groups |
 | `positions`, `min_all`, `min_grey`, `min_app`, `min_app_grey` | positions sent; minutes shared, and how many of them grey (next position later than 3 minutes); the same only for people with Traccar |
 
@@ -129,9 +129,9 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
   For some minutes after a publish, Cloudflare may still send some old files. `sw.js` checks the fingerprint of each file and saves a
   new version only when it is complete; until then the phone keeps the old version and tries again at the next visit.
 
-## Ski with friends (hidden)
+## Find friends (hidden)
 
-Friends in a group see each other on the map. The button with two people stands under the arrow button. On the public page it is
+Friends in a group see each other on the map. The button with two people and the word "Friends" stands under the arrow button. On the public page it is
 hidden: it shows after a double tap on the logo of the info page (tap the logo in the top bar, then tap its copy twice), after
 an invitation link, or after one visit with `?friends=1`. A second double tap hides it again (not while in a group). Always on
 on this computer and on the test page.

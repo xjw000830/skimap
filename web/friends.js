@@ -268,7 +268,8 @@ const Friends = (() => {
   const error = () => `<p class="bad" role="alert"${F.err ? "" : " hidden"}>${F.err ? SIGNS.bad + (WHY[F.err] || WHY.net) : ""}</p>`;
   const head = (t, more = "") => `<div class="hd"><h3>${t}</h3>${more}<button class="x" data-do="close" aria-label="Close" title="Close">×</button></div>`;
   const hour = () => +fmt(Date.now(), { hour: "2-digit", hourCycle: "h23" });
-  const PRIVATE = () => `<p class="muted">You see each other on the map while this page is open. Groups end at 5 PM, and all positions are deleted.${
+  const LIVELINE = '<p class="live">See each other live on the map.</p>';
+  const PRIVATE = () => `<p class="muted">Works while this page is open. Groups end at 5 PM, and all positions are deleted.${
     hour() < 16 ? "" : hour() < 21 ? " A group that you make now is for night skiing: it ends at 10 PM." : " A group that you make now ends tomorrow at 5 PM."}</p>`;
   function render() {
     const el = $("#friends"); if (!el || !$("#panel").classList.contains("fr")) return;
@@ -277,7 +278,7 @@ const Friends = (() => {
       el.innerHTML = head("Is that you?") + `<p><b>${esc(me.name)}</b> is already in this group.</p>${error()}
         <button class="big" data-do="twinYes"${wait}>Yes, that's me</button><button class="big two" data-do="twinNo"${wait}>No, I'm another ${esc(me.name)}</button>`;
     } else if (F.invite && F.invite.code !== me.code) {
-      el.innerHTML = head(F.invite.by ? `${esc(F.invite.by)} invites you` : "Join the ski group") + `${me.code ? "<p>You leave your other group.</p>" : ""}${nameBox()}${error()}
+      el.innerHTML = head(F.invite.by ? `${esc(F.invite.by)} invites you` : "Join the ski group") + `${LIVELINE}${me.code ? "<p>You leave your other group.</p>" : ""}${nameBox()}${error()}
         <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="no">Not now</button>${PRIVATE()}`;
     } else if (me.code && F.form === "app") {
       el.innerHTML = head("Share with a locked phone") + `<div class="appbox"><img src="traccar.png" alt="" width="44" height="44"><p><b>Traccar Client</b> is a free app. It shares your place when the phone is locked: every ${ANDROID ? `${F.android} seconds` : `${F.metres} m or 1 minute`}, also when you stand still.</p></div><div id="app"></div>
@@ -293,7 +294,7 @@ const Friends = (() => {
         <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="back">Back</button>`;
       boxes();
     } else {
-      el.innerHTML = head("Ski with friends") + `${me.app?.on ? `${STILL()}<button class="big red" data-do="stopApp">Stop Traccar</button>` : ""}${nameBox()}${error()}
+      el.innerHTML = head("Find friends") + `${LIVELINE}${me.app?.on ? `${STILL()}<button class="big red" data-do="stopApp">Stop Traccar</button>` : ""}${nameBox()}${error()}
         <button class="big" data-do="create"${wait}>Create a group</button><button class="big two" data-do="code">Join with a code</button>${PRIVATE()}`;
     }
   }
@@ -311,9 +312,9 @@ const Friends = (() => {
   }
   function renderButton() {
     const b = $("#pals"); b.hidden = !on;
-    b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : "") + (me.code ? "<i>Sharing</i>" : "");
-    b.classList.toggle("on", !!me.code); b.classList.toggle("stop", !me.code && !!me.app?.on);       // on: green, a slow ring and the word "Sharing", so nobody forgets it; stop: red, the helper app is still on
-    b.setAttribute("aria-label", me.code ? `Sharing your location with your group, ${F.people.length} people` : "Ski with friends");
+    b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : "") + `<i>${me.code ? "Sharing" : "Friends"}</i>`;
+    b.classList.toggle("on", !!me.code); b.classList.toggle("stop", !me.code && !!me.app?.on);       // off: the word "Friends", because the picture alone does not say it; on: green, a slow ring and the word "Sharing", so nobody forgets it; stop: red, the helper app is still on
+    b.setAttribute("aria-label", me.code ? `Sharing your location with your group, ${F.people.length} people` : "Find friends");
   }
 
   /* ---------- the map ---------- */
@@ -347,8 +348,8 @@ const Friends = (() => {
   /* the secret switch: a double tap on the logo of the info page. On: the button appears. Off again only when not in a group */
   function toggle() {
     if (me.code) return toast("Leave the group first", 3500, "warn");
-    if (!on || !me.on && local) { me.on = true; save(); on = true; wire(); draw(); return toast("Ski with friends is on", 3500, "ok"); }
-    delete me.on; save(); on = local; if (opened()) close(); renderButton(); toast(local ? "Ski with friends stays on here (test page)." : "Ski with friends is off.");
+    if (!on || !me.on && local) { me.on = true; save(); on = true; wire(); draw(); return toast("Find friends is on", 3500, "ok"); }
+    delete me.on; save(); on = local; if (opened()) close(); renderButton(); toast(local ? "Find friends stays on here (test page)." : "Find friends is off.");
   }
   function wire() {
     if (wired) return; wired = true;
