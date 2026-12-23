@@ -328,7 +328,7 @@ function renderWeatherTab() {
   el.innerHTML = `<div class="wxhead">
       <div class="sws">${WX_PARTS.map(([p, n, u]) => `<button class="swb ${p}" data-p="${p}" aria-pressed="${wxOn[p]}"><i></i><span>${n}</span> <small>${u === unit ? u() : u}</small></button>`).join("")}</div>
       <button class="rf" title="Get the newest data now (R)"></button></div>
-    <div class="wxt"><div class="wxr hd"><div class="plot"></div></div>
+    <div class="wxt"><div class="wxr hd">${S.pass.size > 1 ? `<span class="bar"><i></i></span>` : ""}<div class="plot"></div></div>
     ${PASSES.map(([p]) => [p, keys.filter((k) => passOf(k) === p)]).filter(([, ks]) => ks.length).map(([p, ks]) => `<section class="wxp ${p}" aria-label="${PASS_HEAD[p]}">${S.pass.size > 1 ? `<span class="bar"><i></i></span>` : ""}${ks.map((k) => `<div class="wxr" data-k="${k}"><div class="inf"></div><div class="plot"></div><div class="det" hidden></div></div>`).join("")}</section>`).join("")}</div>`;
   el.insertAdjacentHTML("beforeend", `<div class="own muted"><b>Snow:</b> total for each 6 hours<br><b>Wind:</b> steady (thin number) to gusts (bold number)<br><b>Dark blue:</b> night<br>${S.pass.size > 1 ? "<b>Stripe at the left:</b> blue Ikon, orange Epic, grey other<br>" : ""}<span class="cam">${CAM}</span><b>Snow stake:</b> picture of the new snow, from the resort</div>`);
   if (S.card) el.insertAdjacentHTML("afterbegin", cardHTML());
@@ -515,10 +515,10 @@ function fillWxRow(row, k, sc) {
     }
   }
   // labels: snow first (every bar gets its number), then temperature and wind; each takes the first free place.
-  // Temperature and wind are left out if all their places are taken (hover has every value).
-  const put = [], rank = { snow: 0, temp: 1, wind: 2, "wind st": 3 };
+  // Temperature and wind are left out if all their places are taken (hover has every value). No number starts below the stripe of the pass.
+  const put = [], left = S.pass.size > 1 ? 6 : 0, rank = { snow: 0, temp: 1, wind: 2, "wind st": 3 };
   for (const l of labels.sort((p, q) => rank[p.c] - rank[q.c])) {
-    const hw = [...l.t].reduce((s, c) => s + (c >= "0" && c <= "9" ? 7 : c === "." ? 3.2 : 5.2), (l.u?.length || 0) * 5.6) / 2 + 1, lx = Math.max(hw, Math.min(W - hw, l.x));
+    const hw = [...l.t].reduce((s, c) => s + (c >= "0" && c <= "9" ? 7 : c === "." ? 3.2 : 5.2), (l.u?.length || 0) * 5.6) / 2 + 1, lx = Math.max(hw + left, Math.min(W - hw, l.x));
     const y = l.ys.find((v) => v > 9 && v < BOT - 1 && !put.some((q) => Math.abs(q.x - lx) < q.hw + hw && Math.abs(q.y - v) < 12)) ?? (l.must ? l.ys[0] : null);
     if (y == null) continue;
     put.push({ x: lx, y, hw });
