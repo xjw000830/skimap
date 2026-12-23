@@ -267,12 +267,12 @@ main { flex: 1; min-height: 0; }
 .swb[aria-pressed="false"] i { opacity: .3; }
 .wxt { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 760px; }
 .wxr { border-top: 1px solid var(--edge); }
-/* the resorts of one pass: its logo as on the button at the top of the page, on a thin line in its colour, with free space above and below, so it
-   is no part of the date row or of a graph; it stays under the date row while they scroll by */
-.wxg { --c: #4b5a6e; margin: 0 -1px; height: 38px; background: var(--wxbg); color: #fff; position: relative; } .wxp.up .wxg { position: sticky; top: calc(var(--wxhead) - var(--pad) + 33px); z-index: 3; }
-.wxp.ikon .wxg { --c: #092340; color: #f6ca30; } .wxp.epic .wxg { --c: #ee6b0a; } .wxg::before { content: ""; position: absolute; left: 0; right: 0; top: 18px; height: 2px; background: var(--l, var(--c)); } @media (prefers-color-scheme: dark) { .wxp.ikon .wxg { --l: #3f6a99; } .wxp.other .wxg { --l: #66778d; } }
-.wxg span { position: sticky; left: 8px; display: inline-flex; align-items: center; justify-content: center; width: 62px; height: 22px; margin: 8px 0 0 8px; border: 1px solid var(--rim); border-radius: 999px; background: var(--c); box-shadow: 0 0 0 6px var(--wxbg), -12px 0 0 6px var(--wxbg); } .wxg svg { display: block; width: 38px; height: 12px; } .wxp.epic .wxg svg { height: 16.2px; margin-top: 3px; } .wxp.other .wxg svg { width: 39px; height: 9.5px; }
-.wxp + .wxp { border-top: 6px solid var(--wxbg); }
+/* the resorts of one pass: a soft bar with its logo, yellow for Ikon (blue would look like a part of the date row), orange for Epic; it stays under the date row while they scroll by */
+.wxg { --b: #e2e7ed; --i: #3c4a5e; margin: 0; height: 27px; background: var(--b); color: var(--i); border: solid var(--edge); border-width: 1px 0; position: relative; } .wxp.up .wxg { position: sticky; top: calc(var(--wxhead) - var(--pad) + 33px); z-index: 3; }
+.wxp.ikon .wxg { --b: #fbe9ab; --i: #092340; } .wxp.epic .wxg { --b: #fcdcc4; --i: #c24e00; }
+@media (prefers-color-scheme: dark) { .wxg { --b: #2d3848; --i: #c3ccd8; } .wxp.ikon .wxg { --b: #433c1e; --i: #f6ca30; } .wxp.epic .wxg { --b: #4a2c18; --i: #ff9450; } }
+.wxg span { position: sticky; left: 0; display: inline-flex; align-items: center; height: 25px; padding: 0 9px; } .wxg svg { display: block; width: 45px; height: 14.3px; } .wxp.epic .wxg svg { width: 42px; height: 18px; margin-top: 3px; } .wxp.other .wxg svg { height: 11px; }
+.wxg + .wxr { border-top: 0; }
 .wxr.hd { border-top: 0; position: sticky; top: calc(var(--wxhead) - var(--pad) - 1px); background: var(--head); border-radius: 12px 12px 0 0; z-index: 4; }
 .wxr.hd::before, .wxr.hd::after { content: ""; position: absolute; top: 0; left: -1px; width: 12px; height: 12px; background: radial-gradient(circle at 100% 100%, #0000 11.5px, var(--wxbg) 12px); } .wxr.hd::after { left: auto; right: -1px; transform: scaleX(-1); }      /* nothing shines through beside the round corners */
 .wxr .plot { position: relative; min-width: 0; }
@@ -313,9 +313,11 @@ main { flex: 1; min-height: 0; }
 .wxr .det .nums i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 .wxr .inf, .wxr .plot svg { transition: opacity .25s; } .wxr.old .inf, .wxr.old .plot svg { opacity: .45; transition-delay: .4s; }      /* refresh: not here yet; a fast answer shows no change */
 .wxr .det a { color: var(--accent); }
-.wxr .sk { position: relative; grid-column: 4; align-self: center; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 23px; padding: 0 3px; border: 0; border-radius: 7px; background: none; color: var(--accent); font-size: 11.5px; font-weight: 650; }
-.wxr .sk::after { content: ""; position: absolute; inset: -8px -8px -12px; } .wxr .sk[aria-expanded="true"] { background: var(--on); box-shadow: 0 0 0 1.5px var(--accent); } @media (hover: hover) { .wxr .sk:hover { background: var(--on); } }      /* a finger leaves "hover" behind, so that is only for a mouse */
-:is(.sk, .cam) svg { width: 21px; height: 19.6px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .fl { stroke-width: 1.4; } .cam { color: var(--accent); margin-right: 4px; } .cam svg { width: 18px; height: 16.8px; vertical-align: -5px; }
+.wxr .sk { position: relative; grid-column: 4; align-self: center; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 16px; line-height: 16px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 600; }
+.wxr .sk::after { content: ""; position: absolute; inset: -11px -8px -13px; } @media (hover: hover) { .wxr .sk:hover span { text-decoration: underline; } }      /* easier to tap than it is large; a finger leaves "hover" behind, so that is only for a mouse */
+:is(.sk, .cam) svg { width: 15.2px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; } .fl { stroke-width: 1.5; }
+.sk[aria-expanded="true"] .bd { fill: currentColor; } .sk[aria-expanded="true"] .fl { stroke: var(--panel); }      /* solid while its picture is open */
+.cam { color: var(--accent); margin-right: 5px; } .cam svg { vertical-align: -2px; }
 .stake .pic { display: block; margin: 6px 0; max-width: 720px; overflow: hidden; border-radius: 10px; touch-action: pan-x pan-y; -webkit-touch-callout: none; } .stake img { display: block; width: 100%; height: auto; background: #8883; transform-origin: 0 0; transition: transform .18s ease-out; }
 .stake .late { color: var(--warn); font-weight: 650; }
 .past { color: var(--closed) !important; }
