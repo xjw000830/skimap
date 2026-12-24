@@ -2,13 +2,17 @@
 
 **https://whereweskiing.com/** (see "Public page")
 
-A web page for 12 Colorado ski resorts, 13 tabs (Aspen Snowmass has two: its mountains are 16 km apart):
+A web page for 20 ski resorts: 12 in Colorado with 13 tabs (Aspen Snowmass has two: its mountains are 16 km apart) and 8 in Utah:
 
-| Pass | Resorts |
-|---|---|
-| Ikon | Eldora, Winter Park, Copper, A-Basin, Steamboat, Snowmass, Aspen (Aspen Mountain, Highlands, Buttermilk) |
-| Epic | Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte |
-| Other | Loveland |
+| Pass | Colorado | Utah |
+|---|---|---|
+| Ikon | Eldora, Winter Park, Copper, A-Basin, Steamboat, Snowmass, Aspen (Aspen Mountain, Highlands, Buttermilk) | Snowbird, Alta, Brighton, Solitude, Deer Valley, Snowbasin |
+| Epic | Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte | Park City |
+| Other | Loveland | Powder Mountain |
+
+- **Colorado or Utah** (CO | UT, in front of the resorts): the page shows the resorts of one state at a time and remembers it. `?state=ut` opens Utah
+  directly. The offline copy holds the maps of both states. Resorts of Utah lie side by side; a map leaves out the runs of the neighbours
+  (step 0 in `tools/edit_geo.py`: by the outlines of the ski areas in OpenStreetMap).
 
 - **Passes** (Ikon, Epic, Other, at the top): each button switches the resorts of that pass on or off, in the tabs and on
   the Weather tab. The page remembers the choice. A link with `?pass=ikon` or `?pass=ikon,other` opens it directly, so it
@@ -59,7 +63,7 @@ https://whereweskiing.com/ runs at Cloudflare. `wrangler.jsonc` and `worker.js` 
 server `worker.js` gives the newest status and weather of a resort in one small answer (`now/<resort>`, kept for 2 minutes).
 The page asks for the resort on the screen, then for all others in one question (`now/<resort>,<resort>,...`), then alone for those that were not ready: the free plan of
 Cloudflare counts questions (100,000 a day), not their size.
-It also passes on the data of Eldora, Copper, Loveland, Snowmass and Aspen (`relay/<resort>`), which
+It also passes on the data of Eldora, Copper, Loveland, Snowmass, Aspen, Snowbird, Alta, Brighton, Snowbasin and Powder Mountain (`relay/<resort>`), which
 do not answer other web pages. The page asks for newer data itself when it is opened, so no timer is needed.
 Settings at Cloudflare (Workers Builds, connected to this repository): build command `python3 build_site.py`, deploy command
 `npx wrangler deploy`. Every push to `main` builds and publishes again.
@@ -230,11 +234,13 @@ on this computer and on the test page.
 
 | Data | Source |
 |---|---|
-| Lift/run status, Winter Park, Steamboat, A-Basin | `mtnpowder.com/feed?resortId=…` (the resorts' own report feed) |
-| Lift/run status, Eldora, Copper | `api.eldora.com` / `api.coppercolorado.com` (`/api/v1/dor/drupal/lifts`, `/trails`, `/snow-reports`) |
-| Lift/run status, Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte | the public project [Ski Run Scraper](https://github.com/jacobschulman/ski-run-scraper) by Jacob Schulman (`data/<resort>/terrain/latest.json`, every 15 minutes; `snow/latest.json` = the resort's snow report, once a day about 5:30 AM) |
+| Lift/run status, Winter Park, Steamboat, A-Basin, Deer Valley, Solitude | `mtnpowder.com/feed?resortId=…` (the resorts' own report feed) |
+| Lift/run status, Eldora, Copper, Snowbird | `api.eldora.com` / `api.coppercolorado.com` / `api.snowbird.com` (`/api/v1/dor/drupal/lifts`, `/trails`, `/snow-reports`) |
+| Lift/run status, Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Park City | the public project [Ski Run Scraper](https://github.com/jacobschulman/ski-run-scraper) by Jacob Schulman (`data/<resort>/terrain/latest.json`, every 15 minutes; `snow/latest.json` = the resort's snow report, once a day about 5:30 AM) |
 | Lift/run status, Snowmass, Aspen | `aspensnowmass.com/AspenSnowmass/{LiftStatus,GroomingReport,SnowReport}/Feed?mountain=…` (the feeds behind the resort's own report pages) |
 | Lift/run status, Loveland | the public report page `skiloveland.com/trail-lift-report/` (read from its tables) |
+| Lift/run status, Alta, Snowbasin | the data inside their report pages `alta.com/lift-terrain-status`, `snowbasin.com/the-mountain/mountain-report/` |
+| Lift/run status, Brighton, Powder Mountain | the data behind their report pages: `brightonresort.com/api/reportpal`, `powdermountain.com/api/conditions` |
 | Run/lift shapes, buildings, roads | OpenStreetMap via Overpass API, saved in `data/osm_*.json`, `data/base_*.json` |
 | Forest | Eldora, Winter Park, Copper: OpenStreetMap; all others: ESA WorldCover 2021 (satellite, 10 m) |
 | Elevation | AWS Terrain Tiles |
@@ -305,7 +311,7 @@ Add a resort:
    has little forest there: `python3 tools/fetch_cover.py <resort>` (tree cover from satellite).
 3. Optional, when OpenStreetMap differs from the resort's map:
    - `data/edits.json`: OSM pieces to drop, to rename, to show without status, or to draw as a zone;
-   - `data/lots.json`: names of parking lots as on the resorts' own maps, where OSM has an old name or none (used by `tools/gen_base.py`);
+   - `data/lots.json`: names of parking lots as on the resorts' own maps, where OSM has an old name or none; `drop` = summer lots that lie under a run in winter (used by `tools/gen_base.py`). A resort's `tilt` in `resorts.py` = a steeper first view (Snowbird: the hill across the road hides the lift bases);
    - `data/trace_spec.json` + `python3 tools/trace_runs.py <resort>`: runs that OSM lacks, placed from the
      painted map ("along a lift", "between two runs", "down the fall line", "around learning lifts").
 4. `python3 tools/gen_3d.py <resort>` builds `web/gen/<resort>.bin`. It first applies the edits and cuts Upper/Lower
@@ -329,7 +335,7 @@ Notes:
 - Live data on the public page: the files api/live/*.json are only as new as the last build. web/direct.js gets newer data in
   two ways: first from our own server (`now/<resort>` in worker.js, which runs the same direct.js), and when that fails from the
   sources themselves: weather.gov, mtnpowder.com, the Ski Run Scraper project, and `relay/<resort>` for Eldora, Copper,
-  Loveland, Snowmass and Aspen, whose servers do not answer other web pages. When all fail, the page shows its last data and their age.
+  Loveland, Snowmass, Aspen, Snowbird, Alta, Brighton, Snowbasin and Powder Mountain, whose servers do not answer other web pages. When all fail, the page shows its last data and their age.
   direct.js repeats rules of sources.py; check both with
   `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site` (and once more with `now` at the end).
 - Light on phones: the ground has a point every 12 m and the forest one every 3 m (finer steps could not be seen), and only the

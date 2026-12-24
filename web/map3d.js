@@ -1285,7 +1285,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   cv.addEventListener("click", (e) => { if (S.laid) pickFeature(pick(e)); });
   const turnBy = (d) => M && animate({ bearing: V.bearing + d });
   root.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => turnBy(+b.dataset.t)));
-  q(".compass").addEventListener("click", () => M && animate({ bearing: M.bearing + Math.round((V.bearing - M.bearing) / 360) * 360, tilt: 38 }));
+  q(".compass").addEventListener("click", () => M && animate({ bearing: M.bearing + Math.round((V.bearing - M.bearing) / 360) * 360, tilt: M.tilt || 38 }));
   addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT" || root.offsetParent === null) return;
     if (e.key === "q" || e.key === "Q") turnBy(-30);
@@ -1539,7 +1539,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         key = k; M = m; Hgrid = H; PLACES = pl;
         terrainMesh = terrain(cover); treeMesh = null; coverMap = cover; scene.add(terrainMesh);
         buildBase(M.base); buildFeatures(M.lines);
-        S.sel = new Set(); S.hov = null; S.anim++; V.bearing = M.bearing; V.tilt = 38;
+        S.sel = new Set(); S.hov = null; S.anim++; V.bearing = M.bearing; V.tilt = M.tilt || 38;
         fitted = false;
       } finally { if (me === S.loading) q(".loading").hidden = true; }
     }

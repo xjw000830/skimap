@@ -3,11 +3,11 @@
  *      The page asks for the resort on the screen first (small, so fast with a weak signal), then once for all others together
  *      (now/<resort>,<resort>,...), then alone for those that were not ready.
  *   2. when that fails: the browser asks the sources itself, as follows.
- *   weather: weather.gov, all resorts          lifts and runs: mtnpowder.com (Winter Park, A-Basin, Steamboat) and the
- *   public project "Ski Run Scraper" (Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte)
+ *   weather: weather.gov, all resorts          lifts and runs: mtnpowder.com (Winter Park, A-Basin, Steamboat, Deer Valley, Solitude) and the
+ *   public project "Ski Run Scraper" (Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Park City)
  *   (&t = number of this 5 minutes: the feed's network keeps copies, and a copy first asked for by a program has no
  *   permission for web pages; with an own address the copy is made for us; worker.js has another one, "s...")
- * The servers of Eldora, Copper, Aspen Snowmass and Loveland do not answer other web pages. Where the small server worker.js runs (Cloudflare), it
+ * The servers of Eldora, Copper, Aspen Snowmass, Loveland, Snowbird, Alta, Brighton, Snowbasin and Powder Mountain do not answer other web pages. Where the small server worker.js runs (Cloudflare), it
  * passes their data on at relay/<resort>; elsewhere their status comes only from api/live.
  * The same rules as in sources.py: a change there must be made here too (tools/check_direct.mjs compares the two).
  * newest(d) gives a copy of the answer d (api/live/<resort>.json) with newer parts. A part that fails stays as it was. */
@@ -40,6 +40,14 @@ const Direct = (() => {
     const s = letters((words || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
     return /^(open|closed|scheduled|expected|anticipated|(on )?hold|delayed)?\W*$/i.test(s) ? undefined : s;
   }
+  /* opening hours in the resort's words ("9 am - 3:45 pm ", "9A-4P", "09:00 – 16:00"): is it now outside them? See _span and _off in sources.py */
+  function off(hours) {
+    const t = [...(hours || "").toLowerCase().matchAll(/(\d{1,2})(?::(\d\d))?\s*([ap])?/g)].map(([, h, m, half]) => `${String(half ? h % 12 + (half === "p" ? 12 : 0) : +h).padStart(2, "0")}:${m || "00"}`);
+    const [t0, t1] = t.length > 1 && t[0] < t[1] ? t : ["08:30", "16:00"], clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Denver", hour: "2-digit", minute: "2-digit" }).format(new Date());
+    return !(t0 <= clock && clock < t1);
+  }
+  const lift = (st, hours, night, note) => ({ status: night ? "open" : st, night: night || undefined, hours: hours || null, note: noteOf(note) });
+  const between = (a, b) => (a && b ? `${a} – ${b}` : null);
   // Each feed -> { now: new status of each lift and run, by kind, area and name; summary }
   const key = (kind, area, name) => [kind, (area || "").trim(), name.trim()].join("|");
   const zoned = (s) => { const t = new Date(String(s || "").replace(/([+-]\d\d)(\d\d)$/, "$1:$2")); return isNaN(t) ? null : t.toISOString(); };       // "2026-12-23T06:17:42-0700": Safari wants "-07:00"
@@ -58,7 +66,7 @@ const Direct = (() => {
   }
   function powdr({ lifts, trails, snow }) {
     const now = new Map(), winter = (x) => x.season == null || x.season === "winter" || x.season === "all";
-    for (const l of lifts) if (winter(l)) now.set(key("lift", l.sector?.name, l.name), { status: word(l.status), hours: l.hours || null, note: noteOf(l.notes) });
+    for (const l of lifts) if (winter(l)) now.set(key("lift", l.sector?.name, l.name), lift(word(l.status), (l.hours || "").trim(), word(l.status) === "expected" && off(l.hours), l.notes));
     for (const t of trails) if (winter(t) && t.include !== false && [undefined, null, "alpine_trail", "terrain_park", "terrain_park_trail"].includes(t.type))
       now.set(key("run", t.sector?.name, t.name), { status: word(t.status), groomed: !["not_groomed", "", null, undefined].includes(t.groom_status), note: noteOf(t.notes) });
     const last = snow.reduce((a, b) => (!a || (b.date || "") >= (a.date || "") ? b : a), null);
@@ -125,7 +133,54 @@ const Direct = (() => {
       .map((s) => { const m = /(\d+):(\d\d) ([AP])M (\w+) (\d+), (\d{4})/.exec(s.lastUpdated || ""); return m && at(m[6], m[4], m[5], m[1], m[2], 0, m[3]); }).filter(Boolean).sort().at(-1) || null;
     return { now, summary: { new_24h_in: top, base_depth_in: most("snowBase"), snow_at: when } };
   }
-  const READ = { loveland, snowmass: aspen, aspen };   // the others at relay/: powdr
+  function alta({ lifts, snow: c }) {                  // for each lift its runs; a run below two lifts belongs to the first one
+    const now = new Map(), first = new Map();
+    for (const l of lifts) {
+      const hours = between(l.opening_at, l.closing_at), night = !l.open && off(hours) && l.runs.some((r) => r.groomed);       // see sources.py
+      now.set(key("lift", l.name, l.name), lift(l.open ? "open" : "closed", hours, night, l.notes));
+      for (const r of l.runs) {
+        const n = r.name.trim(), id = first.get(n) || key("run", l.name, n);
+        if (!first.has(n)) { first.set(n, id); now.set(id, { status: "closed", groomed: !!r.groomed, note: noteOf(r.notes) }); }
+        if (r.open || (night && r.groomed)) now.get(id).status = "open";
+      }
+    }
+    return { now, summary: { new_24h_in: num(c?.last24), base_depth_in: num(c?.base_depth), snow_at: at(...(/^(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)/.exec(c?.dated_at || "") || []).slice(1)) } };
+  }
+  function brighton(d) {
+    const now = new Map();
+    for (const a of d.facilities.areas.area) {
+      for (const l of a.lifts?.lift || []) { const st = word(l.status), hours = between(l.openTime, l.closeTime); now.set(key("lift", a.name, l.name), lift(st, hours, st === "expected" && off(hours), l.comment)); }
+      for (const t of [...(a.trails?.trail || []), ...(a.freestyleTerrain?.parks?.park || [])]) now.set(key("run", a.name, t.name), { status: word(t.status), groomed: !!t.groomed, note: noteOf(t.comment) });
+    }
+    const w = d.currentConditions.resortLocations.location[0];
+    return { now, summary: { new_24h_in: num(w.snow24Hours?.inches), base_depth_in: num(w.base?.inches), snow_at: zoned(d.commentsUpdated) } };
+  }
+  function snowbasin({ page }) {                       // one table of lifts, then a table of runs for each area
+    const now = new Map(), s = page.replace(/\s+/g, " "), text = (h) => letters(h.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    for (const part of s.split('<h3 class="accordion__heading">').slice(1)) {
+      const area = text(/^<a[^>]*>(.*?)<span/.exec(part)?.[1] || "");
+      for (const [, row] of part.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)) {
+        const c = [...row.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((m) => m[1]); if (c.length !== 4) continue;
+        if (area === "Lifts") { const st = word(text(c[2])), hours = text(c[3]); now.set(key("lift", area, text(c[0])), lift(st, hours, st === "open" && off(hours))); }
+        else if (area !== "Access Gates") now.set(key("run", area, text(c[0])), { status: word(text(c[1])), groomed: (c[2] + c[3]).includes("mc__icon-groomed") });
+      }
+    }
+    const number = (w) => num(new RegExp(`mc__num-sm">([\\d.]+)(?:(?!mc__num-sm).)*?mc__h4">${w}`).exec(s)?.[1]);
+    const m = /Last Updated: (\w{3})\w* (\d+) (\d+):(\d\d) ([AP])M/.exec(s), y = new Date().getFullYear();       // without the year: the newest one that is not in the future
+    const when = m && [y, y - 1].map((z) => at(z, m[1], m[2], m[3], m[4], 0, m[5])).find((t) => t && t.slice(0, 10) <= new Date().toISOString().slice(0, 10));
+    return { now, summary: { new_24h_in: number("24 hours"), base_depth_in: number("Base"), snow_at: when || null } };
+  }
+  function powdermountain({ sectors, snow: w }) {      // "FORECAST" = open on this or the next ski day
+    const now = new Map(), say = { FORECAST: "expected", OPEN: "open", DELAYED: "hold" };
+    for (const a of sectors) for (const x of [...(a.lifts || []), ...(a.trails || [])]) {
+      if (x.trailType === "GATE") continue;
+      const t = x.openingTimesTh?.[0], hours = between(t?.beginTime, t?.endTime), st = say[x.openingStatus] || word(x.openingStatus), night = st === "expected" && off(hours), g = x.groomingStatus || "";
+      now.set(x.type === "SKI_LIFT" ? key("lift", a.name, x.name) : key("run", a.name, x.name),
+        x.type === "SKI_LIFT" ? lift(st, hours, night) : { status: night ? "open" : st, groomed: g.includes("GROOMED") && !g.includes("NOT") });
+    }
+    return { now, summary: { new_24h_in: num(w.freshSnowFallDepth24H?.countryValue), base_depth_in: num(w.snowTotalDepth?.countryValue), snow_at: zoned(w.lastModified) } };
+  }
+  const READ = { loveland, snowmass: aspen, aspen, alta, brighton, snowbasin, powdermountain };   // the others at relay/: powdr
   function applyStatus(d, { now, summary }) {          // new status for the lifts and runs that we know
     let known = 0;
     const items = d.items.map((it) => { const n = now.get(key(it.kind, it.area, it.name)); known += !!n; return n ? { ...it, ...n } : it; });

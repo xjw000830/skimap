@@ -28,9 +28,11 @@
     ["Forest on the map", link("https://esa-worldcover.org", "© ESA WorldCover project 2021"), `Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. ${link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0")}; changed for this map. Eldora, Winter Park and Copper: OpenStreetMap`],
     ["Shape of the mountains", link("https://registry.opendata.aws/terrain-tiles/", "Terrain Tiles on AWS"), "3DEP, SRTM and GMTED2010 terrain data courtesy of the U.S. Geological Survey"],
     ["Weather", link("https://www.weather.gov", "National Weather Service"), "Forecast from weather.gov; the graphs are made by this page"],
-    ["Open runs, lifts and snow: Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte", link("https://github.com/jacobschulman/ski-run-scraper", "Ski Run Scraper"), "A public project by Jacob Schulman (MIT License)"],
+    ["Open runs, lifts and snow: Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Park City", link("https://github.com/jacobschulman/ski-run-scraper", "Ski Run Scraper"), "A public project by Jacob Schulman (MIT License)"],
     ["Open runs, lifts and snow: the other resorts", [["https://www.winterparkresort.com", "Winter Park"], ["https://www.steamboat.com", "Steamboat"], ["https://www.arapahoebasin.com", "A-Basin"], ["https://www.eldora.com", "Eldora"],
-      ["https://www.coppercolorado.com", "Copper"], ["https://www.aspensnowmass.com", "Aspen Snowmass"], ["https://skiloveland.com", "Loveland"]].map((x) => link(...x)).join(", "), "The public reports of the resorts"],
+      ["https://www.coppercolorado.com", "Copper"], ["https://www.aspensnowmass.com", "Aspen Snowmass"], ["https://skiloveland.com", "Loveland"],
+      ["https://www.snowbird.com", "Snowbird"], ["https://www.alta.com", "Alta"], ["https://www.brightonresort.com", "Brighton"], ["https://www.solitudemountain.com", "Solitude"],
+      ["https://www.deervalley.com", "Deer Valley"], ["https://www.snowbasin.com", "Snowbasin"], ["https://powdermountain.com", "Powder Mountain"]].map((x) => link(...x)).join(", "), "The public reports of the resorts"],
     ["Program for the 3D map", link("https://threejs.org", "three.js"), "MIT License"],
     ["Letters of the logo", link("https://fonts.google.com/specimen/Anybody", "Anybody"), "SIL Open Font License"],
   ];

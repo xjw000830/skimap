@@ -45,16 +45,9 @@ def lot_name(t):
     return re.sub(r" lot$", " Lot", t.get("name:en") or t.get("name") or "") or None
 
 
-def main(key):
-    s, w, n, e = RESORTS[key]["bbox"]; bb = f"{s},{w},{n},{e}"
-    d = overpass(f"""[out:json][timeout:180];
-(way["landuse"="winter_sports"]({bb}); relation["landuse"="winter_sports"]({bb});
- way["building"]({bb}); relation["building"]({bb}); way["amenity"="parking"]({bb}); relation["amenity"="parking"]({bb});
- way["highway"~"^({ROADS})$"]({bb}););
-out geom tags;""")
+def add(out, elements):
     rg = lambda g: [[round(p["lat"], 7), round(p["lon"], 7)] for p in g]
-    out = {"boundary": [], "parking": [], "buildings": [], "roads": [], "tunnels": []}
-    for el in d["elements"]:
+    for el in elements:
         t = el.get("tags", {})
         if el["type"] == "relation":
             outer = join_rings([rg(m["geometry"]) for m in el.get("members", []) if m.get("geometry") and m.get("role") != "inner"])
@@ -77,6 +70,17 @@ out geom tags;""")
                 out["tunnels"] += [{"line": r, "kind": t["highway"], "name": t.get("name")} for r in rings]
         elif "highway" in t and t.get("service") not in ("parking_aisle", "driveway", "drive-through"):
             out["roads"] += [{"line": r, "kind": t["highway"]} for r in rings]
+
+
+def main(key):
+    s, w, n, e = RESORTS[key]["bbox"]; bb = f"{s},{w},{n},{e}"
+    d = overpass(f"""[out:json][timeout:180];
+(way["landuse"="winter_sports"]({bb}); relation["landuse"="winter_sports"]({bb});
+ way["building"]({bb}); relation["building"]({bb}); way["amenity"="parking"]({bb}); relation["amenity"="parking"]({bb});
+ way["highway"~"^({ROADS})$"]({bb}););
+out geom;""")                          # not "geom tags": it leaves out the parts of a lot or house made of several lines
+    out = {"boundary": [], "parking": [], "buildings": [], "roads": [], "tunnels": []}
+    add(out, d["elements"])
     f = ROOT / "data" / f"base_{key}.json"
     f.write_text(json.dumps(out, separators=(",", ":")))
     print(f"{key}: " + ", ".join(f"{len(v)} {k}" for k, v in out.items()) + f" -> {f.relative_to(ROOT)}")

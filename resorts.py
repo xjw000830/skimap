@@ -1,5 +1,6 @@
 """Resort settings: pass, status feed, map area, and weather point.
 
+state = "ut" for Utah; without it, Colorado. The page shows one state at a time.
 pass = the season pass that the resort belongs to ("ikon", "epic" or "other"); the page sorts the resorts by it.
 
 bbox = (south, west, north, east), from the OSM ski-area outline plus a small margin.
@@ -13,6 +14,8 @@ stake = the snow stake: img = its newest picture at the resort's own camera serv
         the snow is swept off, so the picture shows the snow since then; page = the resort's page with the camera. The times are from the resorts
         (Winter Park, Loveland, Eldora, Aspen Snowmass, Crested Butte, Breckenridge) or from the camera names at opensnow.com (Dec 2026).
         The page loads a picture straight from there and only on a tap; nothing is copied.
+        No "cleared": the resort does not say when (Snowbird, Deer Valley). No stake at all: Park City's public picture stood still in Dec 2026,
+        Brighton and Snowbasin show only video.
         light = how much brighter the page shows it: the camera of A-Basin is set too dark (white snow = 115 of 255).
         shape = width/height when it is not 16/9, so the page keeps the right space free before the picture is there.
 """
@@ -107,5 +110,56 @@ RESORTS = {
         "wx": (39.6797, -105.9057), "bearing": 230,
         "stake": {"img": "https://cams.skiloveland.com/snowcam/snowcam.jpg", "cleared": "4 PM", "shape": "4/3",
                   "page": "https://skiloveland.com/webcams/"},
+    },
+    # ---------- Utah ----------
+    "snowbird": {
+        "name": "Snowbird", "state": "ut", "pass": "ikon", "feed": ("powdr", "https://api.snowbird.com/api/v1/dor/drupal"),
+        "bbox": (40.541, -111.688, 40.5945, -111.611),
+        "wx": (40.562, -111.652), "bearing": 155, "tilt": 50,      # the hill across the road hides the lift bases below 40
+        "stake": {"img": "https://img.hdrelay.com/frames/8611e276-7ee5-42c0-b8cd-d9e1890e1cd4/default/last.jpg", 
+                  "page": "https://www.snowbird.com/the-mountain/webcams/snowstake-webcam/"},
+    },
+    "alta": {
+        "name": "Alta", "state": "ut", "pass": "ikon", "feed": ("alta", "https://www.alta.com/lift-terrain-status"),
+        "bbox": (40.557, -111.66, 40.6085, -111.5885),
+        "wx": (40.573, -111.628), "bearing": 155,
+        "stake": {"img": "https://alta-webcams.sfo3.cdn.digitaloceanspaces.com/Collins_Snow_Stake.jpg", "cleared": "4 AM and 4 PM", 
+                  "page": "https://www.alta.com/weather"},
+    },
+    "brighton": {
+        "name": "Brighton", "state": "ut", "pass": "ikon", "feed": ("brighton", "https://www.brightonresort.com/api/reportpal?resortName=br&useReportPal=true"),
+        "bbox": (40.5765, -111.607, 40.608, -111.5535),
+        "wx": (40.588, -111.578), "bearing": 150,
+    },
+    "solitude": {
+        "name": "Solitude", "state": "ut", "pass": "ikon", "feed": ("mtnpowder", 65),
+        "bbox": (40.5895, -111.625, 40.6365, -111.583),
+        "wx": (40.609, -111.602), "bearing": 205,
+        "stake": {"img": "https://i.ytimg.com/vi/lkEM6EC8NVA/maxresdefault_live.jpg", "cleared": "4 PM", 
+                  "page": "https://www.solitudemountain.com/mountain-and-village/webcams"},
+    },
+    "deervalley": {
+        "name": "Deer Valley", "state": "ut", "pass": "ikon", "feed": ("mtnpowder", 49),
+        "bbox": (40.5725, -111.5365, 40.65, -111.428),
+        "wx": (40.61, -111.49), "bearing": 225,
+        "stake": {"img": "https://webcam.io/webcams/zO8xZM/latest_hd.jpg", 
+                  "page": "https://www.deervalley.com/explore-the-mountain/webcams"},
+    },
+    "snowbasin": {
+        "name": "Snowbasin", "state": "ut", "pass": "ikon", "feed": ("snowbasin", "https://www.snowbasin.com/the-mountain/mountain-report/"),
+        "bbox": (41.1755, -111.8925, 41.225, -111.833),
+        "wx": (41.194, -111.874), "bearing": 225,
+    },
+    "parkcity": {
+        "name": "Park City", "state": "ut", "pass": "epic", "feed": ("epic", "parkcity"),
+        "bbox": (40.602, -111.608, 40.706, -111.489),
+        "wx": (40.625, -111.532), "bearing": 220,
+    },
+    "powdermountain": {
+        "name": "Powder Mountain", "state": "ut", "pass": "other", "feed": ("powdermountain", "https://powdermountain.com/api/conditions"),
+        "bbox": (41.345, -111.813, 41.42, -111.722),
+        "wx": (41.378, -111.765), "bearing": 170,
+        "stake": {"img": "https://storage.googleapis.com/prism-cam-00107/1080.jpg", "cleared": "4 PM", 
+                  "page": "https://powdermountain.com/conditions"},
     },
 }

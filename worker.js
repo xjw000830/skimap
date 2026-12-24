@@ -4,8 +4,8 @@
  *                    4 sources itself. It is read with the page's own program web/direct.js, from the same sources.
  *                    now/<resort>,<resort>,... gives in one answer those that are kept at the moment; the page asks for a missing one
  *                    alone (a free server may ask only 50 questions for one answer, so it cannot read all resorts at once).
- *   relay/<resort>   Eldora, Copper, Aspen Snowmass and Loveland do not answer web pages of others: their lifts, runs and
- *                    snow reports (Loveland: its public report page), passed on unchanged.
+ *   relay/<resort>   Eldora, Copper, Aspen Snowmass, Loveland, Snowbird, Alta, Brighton, Snowbasin and Powder Mountain do not answer web
+ *                    pages of others: their lifts, runs and snow reports, passed on unchanged (of long pages only the part that is needed).
  *   count            counts a visit (web/count.js). It only takes.
  *   report           a problem: an error of the page, or a sentence that somebody wrote (web/report.js). It only takes.
  *   numbers          the visitor numbers and the reports, only for the owner: the question must bring the secret key STATS_KEY, else "Not found".
@@ -16,9 +16,21 @@ import "./web/direct.js";                                              // -> glo
 import "./web/report.js";                                              // -> globalThis.Report.clean
 import { answer, tidy, due, totals, newCode, cleanCode, cleanLive } from "./groups.js";
 
-const BASE = { eldora: "https://api.eldora.com/api/v1/dor/drupal", copper: "https://api.coppercolorado.com/api/v1/dor/drupal" };
+const BASE = { eldora: "https://api.eldora.com/api/v1/dor/drupal", copper: "https://api.coppercolorado.com/api/v1/dor/drupal", snowbird: "https://api.snowbird.com/api/v1/dor/drupal" };
 const LOVELAND = "https://skiloveland.com/trail-lift-report/";
 const ASPEN = { snowmass: { Snowmass: null }, aspen: { AspenMountain: "Aspen Mountain", AspenHighlands: "Highlands", Buttermilk: "Buttermilk" } };   // as in resorts.py
+const UTAH = {                                                         // resort -> its report (address as in resorts.py), cut to what direct.js reads
+  alta: async () => {                                                  // the page holds its data as JSON
+    const s = await read("https://www.alta.com/lift-terrain-status", /window\.Alta = {/), a = s.indexOf("window.Alta = ") + 14, d = JSON.parse(s.slice(a, s.indexOf("</script>", a)).trim().replace(/;$/, ""));
+    return { lifts: d.liftStatus.lifts, snow: d.conditions };
+  },
+  brighton: async () => { const d = JSON.parse(await read("https://www.brightonresort.com/api/reportpal?resortName=br&useReportPal=true", /^\s*{/)); return { facilities: { areas: d.facilities.areas }, currentConditions: d.currentConditions, commentsUpdated: d.commentsUpdated }; },
+  snowbasin: async () => {
+    const s = await read("https://www.snowbasin.com/the-mountain/mountain-report/", /accordion__heading/), a = s.indexOf('mc__num-sm">'), end = s.indexOf("</table>", s.lastIndexOf('class="mc__table '));
+    return { page: s.slice(a, end + 8).replace(/<svg[^]*?<\/svg>|\s+(?=\s)/g, "") };
+  },
+  powdermountain: async () => { const d = JSON.parse(await read("https://powdermountain.com/api/conditions", /^\s*{/)); return { sectors: d.status.sectorsData, snow: d.conditions.currentSnow }; },
+};
 const KEEP = 120, WAIT = 7e3;                                          // seconds; milliseconds
 
 async function read(url, good = /^\s*\[/) {
@@ -40,6 +52,7 @@ async function relay(key) {                                            // -> JSO
     const [page, snow] = await Promise.all([read(LOVELAND, /id="tablepress-\d+-name"/), read("https://skiloveland.com/snow-report/", /REPORT/).catch(() => "")]);
     return JSON.stringify({ page, when: /\d+:\d\d [AP]M REPORT[^<]{0,40}/.exec(snow)?.[0] || "" });
   }
+  if (Object.hasOwn(UTAH, key)) return JSON.stringify(await UTAH[key]());
   if (ASPEN[key]) {
     const feed = (kind, m, more = "") => read(`https://www.aspensnowmass.com/AspenSnowmass/${kind}/Feed?mountain=${m}${more}`, /^\s*{/);
     const all = await Promise.all(Object.entries(ASPEN[key]).map(async ([m, label]) => {
@@ -64,7 +77,7 @@ async function now(key, { url }, env, ctx) {                           // -> JSO
 }
 
 async function ready(keys, { url }) {                                  // -> JSON text { resort: as above, ... }, only what is kept
-  const cache = globalThis.caches?.default, list = [...new Set(keys.split(",").filter(Boolean))].slice(0, 20);
+  const cache = globalThis.caches?.default, list = [...new Set(keys.split(",").filter(Boolean))].slice(0, 40);
   const all = await Promise.all(list.map(async (k) => { const hit = await cache?.match(new URL(`/now/${k}`, url).href); return hit && `"${k}":${await hit.text()}`; }));
   return `{${all.filter(Boolean)}}`;
 }
@@ -73,7 +86,8 @@ async function ready(keys, { url }) {                                  // -> JSO
  * each yes adds 1. Nothing else is kept, so nobody can be recognised.
  * A 4th table, uses (period, what, n), counts what people use: from the page the devices that used a part of it (1 = first time today,
  * 2 = also this week, 3 = also ever), from the groups of friends sums such as the minutes shared (totals in groups.js). */
-const RESORTS = ["abasin", "aspen", "beavercreek", "breckenridge", "copper", "crestedbutte", "eldora", "keystone", "loveland", "snowmass", "steamboat", "vail", "winterpark"];
+const RESORTS = ["abasin", "aspen", "beavercreek", "breckenridge", "copper", "crestedbutte", "eldora", "keystone", "loveland", "snowmass", "steamboat", "vail", "winterpark",
+  "alta", "brighton", "deervalley", "parkcity", "powdermountain", "snowbasin", "snowbird", "solitude"];
 const USES = new Set(["weather", "map", "run", "gps", "stake", "share", "friends_see", "friends_in", "friends_app", "setup_see", "setup_connect", "setup_go", "setup_done", "live_go", "live_ok", ...RESORTS.map((k) => `map_${k}`)]);
 const periods = () => {                                                // today, this week, all time; Denver time
   const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), mon = new Date(day + "T12:00Z");

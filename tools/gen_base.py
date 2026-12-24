@@ -22,6 +22,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import split, unary_union
 
 import houses
+from edit_geo import own_outline
 from terrain import ROOT, resample
 
 NEAR = 500
@@ -54,6 +55,8 @@ def right_names(key, g, b):
             bd["park"] = names.get(bd["park"], bd["park"])
             for q, n in at:
                 if Polygon(g.xy(bd["ring"])).buffer(0).contains(q): bd["park"] = n; used.add(n)
+    drop = [Point(g.xy([q])[0]) for q in fix.get("drop", [])]           # summer lots: in winter they lie under the snow of a run
+    lots = [pk for pk in lots if len(pk["ring"]) < 4 or not any(Polygon(g.xy(pk["ring"])).buffer(3).contains(q) for q in drop)]
     b["parking"] = lots + [{"type": None, **x} for x in fix.get("add", [])]
     for x in [n for n in names if n not in found] + [n for _, n in at if n not in used]: print(f"  data/lots.json: {key}: no lot for {x!r}")
 
@@ -73,7 +76,7 @@ def shapes(key, g, ski):
         xy = resample(g.xy(ll)); xy = xy[g.inside(xy)]
         return xy if len(xy) > 1 else None
 
-    out = {"boundary": [p for p in map(line, b["boundary"]) if p is not None], "roads": [], "road_class": [], "parking": [], "buildings": [], "tunnels": []}
+    out = {"boundary": [p for p in map(line, own_outline(key)[0]) if p is not None], "roads": [], "road_class": [], "parking": [], "buildings": [], "tunnels": []}
     built = []; garages = []
     for pk in b["parking"]:
         if pk.get("type") == "underground": continue

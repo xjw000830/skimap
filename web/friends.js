@@ -261,9 +261,8 @@ const Friends = (() => {
   const ago = (p) => (age(p) < NOW ? "<em>live</em>" : `${span(Math.max(age(p), 60e3))} ago`);
   function resortAt(p) {                                                // the resort within 10 km, or null
     let best = null, bd = 10;
-    for (const k in S.resorts) {
-      const w = S.live[k]?.weather; if (!w) continue;
-      const d = Math.hypot((p.lat - w.lat) * 111, (p.lon - w.lon) * 111 * Math.cos(w.lat * Math.PI / 180));
+    for (const k in S.resorts) for (const [lat, lon] of S.resorts[k].at || []) {      // the middle of each of its lifts: resorts in Utah lie side by side
+      const d = Math.hypot((p.lat - lat) * 111, (p.lon - lon) * 111 * Math.cos(lat * Math.PI / 180));
       if (d < bd) { bd = d; best = k; }
     }
     return best;

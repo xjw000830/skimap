@@ -1,6 +1,8 @@
 """Make the run/lift shapes the page uses (data/geo_<key>.json) from the OpenStreetMap shapes (data/osm_<key>.json).
 
 Edits, in this order:
+  0. neighbours: the resorts of Utah lie side by side, so their map areas overlap. A piece inside the outline of another
+     ski area, and not inside the resort's own, is left out (outlines: data/base_<key>.json).
   1. drop: OSM pieces the resort map does not show (data/edits.json, by OSM id), e.g. Copper's extra
      "Enchanted Forest" lines: the resort map draws Upper and Lower Enchanted Forest as two zones only.
   2. zone: a glade that OSM has as a line but the resort map draws as a zone becomes an outline: the line
@@ -28,11 +30,12 @@ from pathlib import Path
 
 import numpy as np
 from scipy import ndimage
-from shapely.geometry import LineString, Point
-from shapely.ops import substring
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import substring, unary_union
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tools"))
+from resorts import RESORTS
 from matcher import match, key as mkey, pos_first, strip_pos
 from terrain import Ground
 
@@ -173,8 +176,24 @@ def split_many(key, geo, items, g):
     return [x for j, f in enumerate(geo) for x in replace.get(j, [f])], report
 
 
+def own_outline(key):
+    """-> (the resort's own outline, the outlines of its neighbours), as lists of [lat, lon]; the own one holds the resort's weather point."""
+    rings = json.loads((ROOT / "data" / f"base_{key}.json").read_text())["boundary"]
+    if RESORTS[key].get("state") != "ut":
+        return rings, []
+    own = [r for r in rings if len(r) > 3 and Polygon(r).buffer(0).contains(Point(RESORTS[key]["wx"]))]
+    assert own, f"{key}: no outline around its weather point"
+    return own, [r for r in rings if r not in own and len(r) > 3]
+
+
 def main(key, g=None):
     geo = json.loads((ROOT / "data" / f"osm_{key}.json").read_text())
+    own, others = own_outline(key)
+    if others:
+        mine, theirs = unary_union([Polygon(r).buffer(0) for r in own]), unary_union([Polygon(r).buffer(0) for r in others])
+        inside = lambda f, area: sum(LineString(l).intersection(area).length for l in f["lines"] if len(l) > 1)
+        n = len(geo); geo = [f for f in geo if not inside(f, theirs) > inside(f, mine)]
+        print(f"{key}: {n - len(geo)} pieces of neighbours left out")
     items = json.loads((ROOT / "data" / f"live_{key}.json").read_text())["items"]
     ed = json.loads((ROOT / "data" / "edits.json").read_text()).get(key, {})
     g = g or Ground(key)

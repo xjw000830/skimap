@@ -509,5 +509,394 @@
    "Learning Area": null,
    "High Lift": null
   }
+ },
+ "snowbird": {
+  "peaks": [
+   {
+    "name": "Hidden Peak",
+    "lat": 40.5608,
+    "lon": -111.6451,
+    "ele": 3350
+   },
+   {
+    "name": "Mount Baldy",
+    "lat": 40.5684,
+    "lon": -111.6377,
+    "ele": 3373
+   },
+   {
+    "name": "American Fork Twin Peaks",
+    "lat": 40.552,
+    "lon": -111.6567,
+    "ele": 3502
+   }
+  ],
+  "bases": [
+   {
+    "name": "Snowbird Center",
+    "lift": "Aerial Tram"
+   },
+   {
+    "name": "Creekside",
+    "lift": "Gadzoom"
+   }
+  ],
+  "areas": {
+   "Peruvian Gulch": "Peruvian Gulch",
+   "Mineral Basin": "Mineral Basin",
+   "Gad Valley": "Gad Valley"
+  }
+ },
+ "alta": {
+  "peaks": [
+   {
+    "name": "Mount Baldy",
+    "lat": 40.5684,
+    "lon": -111.6377,
+    "ele": 3373
+   },
+   {
+    "name": "Sugarloaf Peak",
+    "lat": 40.5659,
+    "lon": -111.6248,
+    "ele": 3368
+   },
+   {
+    "name": "Devil's Castle",
+    "lat": 40.5656,
+    "lon": -111.6135,
+    "ele": 3341
+   },
+   {
+    "name": "Point Supreme",
+    "lat": 40.5759,
+    "lon": -111.6016,
+    "ele": 3230
+   }
+  ],
+  "bases": [
+   {
+    "name": "Wildcat Base",
+    "lift": "Wildcat"
+   },
+   {
+    "name": "Albion Base",
+    "lift": "Sunnyside"
+   }
+  ],
+  "areas": {
+   "Sunnyside": null,
+   "Supreme": null,
+   "Sugarloaf": null,
+   "Collins": null,
+   "Wildcat": null
+  },
+  "spots": [
+   {
+    "name": "Catherine's Area",
+    "lat": 40.5782,
+    "lon": -111.6035
+   }
+  ]
+ },
+ "brighton": {
+  "peaks": [
+   {
+    "name": "Clayton Peak",
+    "lat": 40.5907,
+    "lon": -111.5599,
+    "ele": 3258
+   },
+   {
+    "name": "Preston Peak",
+    "lat": 40.5822,
+    "lon": -111.5723,
+    "ele": 3144
+   },
+   {
+    "name": "Pioneer Peak",
+    "lat": 40.5808,
+    "lon": -111.5894,
+    "ele": 3173
+   },
+   {
+    "name": "Mount Millicent",
+    "lat": 40.5906,
+    "lon": -111.5975,
+    "ele": 3186
+   }
+  ],
+  "bases": [
+   {
+    "name": "Brighton Center",
+    "lift": "Crest Express"
+   },
+   {
+    "name": "Millicent",
+    "lift": "Milly Express"
+   }
+  ],
+  "areas": {
+   "Caterpillar": null,
+   "Crest 6": null,
+   "Explorer": null,
+   "Great Western Express": null,
+   "Majestic": null,
+   "Milly Express": null,
+   "Porcupine": null,
+   "Snake Creek Express": null,
+   "Terrain Park": null
+  }
+ },
+ "solitude": {
+  "peaks": [
+   {
+    "name": "Honeycomb Peak",
+    "lat": 40.6019,
+    "lon": -111.6146,
+    "ele": 3197
+   },
+   {
+    "name": "Evergreen Peak",
+    "lat": 40.6011,
+    "lon": -111.5972,
+    "ele": 3005
+   }
+  ],
+  "bases": [
+   {
+    "name": "Moonbeam Lodge",
+    "lift": "Moonbeam Express"
+   },
+   {
+    "name": "Solitude Village",
+    "lift": "Apex Express"
+   }
+  ],
+  "areas": {
+   "Moonbeam Area": null,
+   "Evergreen Peak": null,
+   "Highway to Heaven": null,
+   "Fantasy Ridge": null,
+   "Eagle Ridge": "Eagle Ridge",
+   "Solitude Canyon": "Solitude Canyon",
+   "Honeycomb Canyon": "Honeycomb Canyon"
+  }
+ },
+ "deervalley": {
+  "peaks": [
+   {
+    "name": "Bald Mountain",
+    "lat": 40.6088,
+    "lon": -111.4805,
+    "ele": 2846
+   },
+   {
+    "name": "Flagstaff Mountain",
+    "lat": 40.6055,
+    "lon": -111.4999,
+    "ele": 2797
+   },
+   {
+    "name": "Bald Eagle Mountain",
+    "lat": 40.6236,
+    "lon": -111.4816,
+    "ele": 2581
+   },
+   {
+    "name": "Park Peak",
+    "lat": 40.6016,
+    "lon": -111.4865,
+    "ele": 2860
+   },
+   {
+    "name": "Big Dutch Peak",
+    "lat": 40.6055,
+    "lon": -111.4611,
+    "ele": 2496
+   },
+   {
+    "name": "Hail Peak",
+    "lat": 40.6052,
+    "lon": -111.4428,
+    "ele": 2312
+   }
+  ],
+  "bases": [
+   {
+    "name": "Snow Park Lodge",
+    "lift": "Carpenter Express"
+   },
+   {
+    "name": "Silver Lake Lodge",
+    "lift": "Sterling Express"
+   },
+   {
+    "name": "East Village",
+    "lift": "Keetley Express"
+   }
+  ],
+  "areas": {
+   "Bald Mountain": null,
+   "Flagstaff Mountain": null,
+   "Park Peak": null,
+   "Big Dutch Peak": null,
+   "Bald Eagle Mountain": null,
+   "Hail Peak": null,
+   "Empire": "Empire",
+   "Lady Morgan": "Lady Morgan",
+   "Keetley Point": "Keetley Point",
+   "Pioche Point": "Pioche Point",
+   "Little Baldy Peak": "Little Baldy Peak"
+  }
+ },
+ "snowbasin": {
+  "peaks": [
+   {
+    "name": "Strawberry Peak",
+    "lat": 41.1808,
+    "lon": -111.8691,
+    "ele": 2802
+   },
+   {
+    "name": "De Moisy Peak",
+    "lat": 41.188,
+    "lon": -111.873,
+    "ele": 2847
+   },
+   {
+    "name": "The Needles",
+    "lat": 41.1926,
+    "lon": -111.8777,
+    "ele": 2822
+   },
+   {
+    "name": "Mount Ogden",
+    "lat": 41.1999,
+    "lon": -111.8822,
+    "ele": 2917
+   },
+   {
+    "name": "Allen Peak",
+    "lat": 41.2042,
+    "lon": -111.8843,
+    "ele": 2885
+   },
+   {
+    "name": "No Name Peak",
+    "lat": 41.2096,
+    "lon": -111.8805,
+    "ele": 2762
+   }
+  ],
+  "bases": [
+   {
+    "name": "Earl's Lodge",
+    "sub": "Main base",
+    "lift": "Needles Express Gondola"
+   },
+   {
+    "name": "Strawberry Base",
+    "lift": "Strawberry Express Gondola"
+   }
+  ],
+  "areas": {
+   "Lifts": null,
+   "John Paul": null,
+   "Needles": null,
+   "Porcupine": null,
+   "Strawberry": null,
+   "Terrain Parks": null
+  }
+ },
+ "parkcity": {
+  "peaks": [
+   {
+    "name": "Jupiter Peak",
+    "lat": 40.6134,
+    "lon": -111.5399,
+    "ele": 3042
+   },
+   {
+    "name": "Iron Mountain",
+    "lat": 40.6572,
+    "lon": -111.543,
+    "ele": 2742
+   },
+   {
+    "name": "Murdock Peak",
+    "lat": 40.6933,
+    "lon": -111.6053,
+    "ele": 2922
+   }
+  ],
+  "bases": [
+   {
+    "name": "Mountain Village",
+    "sub": "Park City base",
+    "lift": "PayDay Lift"
+   },
+   {
+    "name": "Canyons Village",
+    "lift": "Red Pine Gondola"
+   },
+   {
+    "name": "Main Street",
+    "lift": "Town Lift"
+   }
+  ],
+  "areas": {
+   "Bonanza/McConkey's/Pioneer": null,
+   "Condor": null,
+   "Day Break / Dreamscape / Dreamcatcher": null,
+   "Iron Mountain": null,
+   "OBX/Saddleback/Sun Peak": null,
+   "Payday/Town/Crescent": null,
+   "Peak 5/9990/Tombstone": null,
+   "Silverlode/Thaynes/Motherlode": null,
+   "Jupiter": "Jupiter Bowl",
+   "King Con": "King Con"
+  }
+ },
+ "powdermountain": {
+  "peaks": [
+   {
+    "name": "James Peak",
+    "lat": 41.3914,
+    "lon": -111.7929,
+    "ele": 2869
+   }
+  ],
+  "bases": [
+   {
+    "name": "Sundown Lodge",
+    "lift": "Sundown"
+   },
+   {
+    "name": "Timberline Lodge",
+    "lat": 41.3806,
+    "lon": -111.7826
+   },
+   {
+    "name": "Hidden Lake Lodge",
+    "lat": 41.3697,
+    "lon": -111.7646
+   }
+  ],
+  "areas": {
+   "DMI": null,
+   "Hidden Lake": null,
+   "James Peak": null,
+   "Lightning Ridge": null,
+   "Sun Tunnel": null,
+   "Sundown": null,
+   "Sunrise": null,
+   "Timberline": null,
+   "Cobabe Canyon": "Cobabe Canyon",
+   "Lefty's Left": "Lefty's Canyon",
+   "Paradise": "Paradise",
+   "Powder Country": "Powder Country",
+   "Woody's World": "Woody's World"
+  }
  }
 }

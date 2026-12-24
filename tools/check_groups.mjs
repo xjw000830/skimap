@@ -65,7 +65,7 @@ app(T + 30 * MIN, 39.13); app(T + 30 * MIN + 10e3, 39.16); assert.equal(sees(T +
 ask("a", "sync", { pos: { ...pos(0, 39.161), v: 9.04, h: 181 } }, T + 32 * MIN); s = sees(T + 32 * MIN); assert.equal(s.v, 9); assert.equal(s.h, 181); assert.ok(!("v" in sees(T + 35 * MIN)));
 // home: 10 min outside, after being at the resort
 for (const f of fs.readdirSync(new URL("../data", import.meta.url)).filter((f) => f.startsWith("geo_"))) for (const x of JSON.parse(fs.readFileSync(new URL(`../data/${f}`, import.meta.url)))) for (const [lat, lon] of x.lines.flat()) assert.ok(atResort({ lat, lon }), `${f} ${lat} ${lon}`);
-assert.equal(HILLS.length, 13); assert.ok(!atResort({ lat: 39.7392, lon: -104.9903 }));
+assert.equal(HILLS.length, 21); assert.ok(!atResort({ lat: 39.7392, lon: -104.9903 }));
 app(T + 40 * MIN, 39.35); app(T + 45 * MIN, 39.4); assert.equal(sees(T + 45 * MIN).lat, 39.4); assert.equal(answer(g, { do: "live", live: L, pos: pos(0, 39.5) }, T + 51 * MIN, "427183").status, 404);
 s = sees(T + 53 * MIN); assert.equal(s.lat, undefined); assert.equal(s.left, 2 * MIN); ask("a", "sync", { pos: pos(0, 39.6) }, T + 54 * MIN); assert.equal(sees(T + 54 * MIN).lat, undefined);       // the page shares nothing there either
 app(T + 80 * MIN, 39.15); s = sees(T + 80 * MIN); assert.equal(s.lat, 39.15); assert.equal(s.left, undefined);       // back

@@ -217,7 +217,7 @@ def main(key):
             feats[idx] = (info, xy)
     base = gen_base.shapes(key, g, [p for _, xy in feats.values() for p in xy])
     cover, share = cover_map(key, g, feats.values(), base)
-    head = {"center": [g.lat0, g.lon0], "bearing": RESORTS[key]["bearing"], "x0": g.x0, "x1": g.x1, "y0": g.y0, "y1": g.y1,
+    head = {"center": [g.lat0, g.lon0], "bearing": RESORTS[key]["bearing"], **({"tilt": RESORTS[key]["tilt"]} if "tilt" in RESORTS[key] else {}), "x0": g.x0, "x1": g.x1, "y0": g.y0, "y1": g.y1,
             "step": MESH_STEP, "nx": mesh.nx, "ny": mesh.ny, "hmin": float(mesh.H.min()), "hmax": float(mesh.H.max()), "hq": HQ,
             "cw": cover.shape[1], "ch": cover.shape[0], "cstep": COVER_STEP,
             "lines": {i: {**f, "lines": [dm(p) for p in xy]} for i, (f, xy) in feats.items()},

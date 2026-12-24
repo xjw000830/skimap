@@ -61,7 +61,7 @@ DIFF = {
 }
 ICON = {"greencircle": "green", "bluesquare": "blue", "blueblacksquare": "blueblack", "blackdiamond": "black",
         "doubleblackdiamond": "double", "doubleblack": "double", "extremeterrain": "double",
-        "terrainpark": "park", "park": "park"}
+        "terrainpark": "park", "terrainparks": "park", "park": "park"}
 
 
 def norm_diff(word, icon=None):
@@ -73,11 +73,23 @@ def norm_diff(word, icon=None):
     return DIFF.get(w, DIFF.get(w.replace(" ", "_")))
 
 
+def _span(hours):
+    """Opening hours in the resort's words ("9 am - 3:45 pm ", "9A-4P", "09:00 – 16:00") -> ("09:00", "15:45"); unknown: 8:30 to 16:00."""
+    t = [f"{int(h) % 12 + 12 * (half == 'p') if half else int(h):02d}:{m or '00'}" for h, m, half in re.findall(r"(\d{1,2})(?::(\d\d))?\s*([ap])?", (hours or "").lower())]
+    return tuple(t[:2]) if len(t) > 1 and t[0] < t[1] else ("08:30", "16:00")
+
+
+def _off(hours):
+    """Is it now outside these hours? Then a lift that is "scheduled" is only stopped for the night."""
+    t0, t1 = _span(hours)
+    return not t0 <= datetime.now(ZoneInfo("America/Denver")).strftime("%H:%M") < t1
+
+
 # ---------- resort feeds ----------
 def mtnpowder(resort_id):
     d = get_json(f"https://mtnpowder.com/feed?resortId={resort_id}")
     out = []
-    skip_areas = ("food", "services", "activities", "snowshoe", "boundary", "uphill")
+    skip_areas = ("food", "services", "activities", "snowshoe", "boundary", "uphill", "nordic")
     for a in d.get("MountainAreas", []):
         if any(w in a["Name"].lower() for w in skip_areas):
             continue
@@ -131,9 +143,11 @@ def powdr(base):
     for l in lifts:
         if l.get("season") not in (None, "winter", "all"):   # "all" = open all year
             continue
-        out.append({"name": l["name"].strip(), "kind": "lift", "status": norm_status(l.get("status")),
+        st = norm_status(l.get("status"))
+        night = st == "expected" and _off(l.get("hours"))      # Snowbird writes "expected" for the lifts of the next day
+        out.append({"name": l["name"].strip(), "kind": "lift", "status": "open" if night else st,
                     "area": (l.get("sector") or {}).get("name"), "type": (l.get("type") or "").replace("_", " "),
-                    "difficulty": None, "hours": l.get("hours") or None, **note_of(l.get("notes"))})
+                    "difficulty": None, "hours": (l.get("hours") or "").strip() or None, **({"night": True} if night else {}), **note_of(l.get("notes"))})
     for t in trails:
         if t.get("season") not in (None, "winter", "all") or t.get("include") is False:
             continue
@@ -146,11 +160,11 @@ def powdr(base):
                     "ex": t.get("difficulty") == "extreme_terrain",     # double black "EX": extreme terrain
                     "groomed": t.get("groom_status") not in (None, "", "not_groomed"), "glades": bool(p.get("gladed_trail")),
                     **note_of(t.get("notes"))})
-    summary = {}
+    summary = {"night": any(x.get("night") for x in out)}
     try:  # newest snow report (inches)
         r = sorted(get_json(f"{base}/snow-reports"), key=lambda x: x.get("date", ""))[-1]
         c = r.get("computed") or {}
-        summary = {"new_24h_in": _num(c.get("24_hour")), "base_depth_in": _num(r.get("base_depth")), "snow_at": _report_time(r.get("date"), "%Y-%m-%d %H:%M:%S")}
+        summary = {**summary, "new_24h_in": _num(c.get("24_hour")), "base_depth_in": _num(r.get("base_depth")), "snow_at": _report_time(r.get("date"), "%Y-%m-%d %H:%M:%S")}
     except Exception:
         pass
     return out, summary
@@ -268,9 +282,113 @@ def aspen(mountains):
                                           "snow_at": max((s[2] for s in snow if s[2] and s[0] == most(0)), default=None)}      # of the mountain with that number
 
 
+SEATS = {2: "double", 3: "triple", 4: "quad", 6: "six", 8: "eight"}
+
+
+def _lift(name, area, st, hours, night, kind=None, note=None):
+    return {"name": name.strip(), "kind": "lift", "status": "open" if night else st, "area": area, "type": kind, "difficulty": None, "hours": hours,
+            **({"night": True} if night else {}), **note_of(note)}
+
+
+def alta(page):
+    """Alta's public report page holds its data as JSON: for each lift its runs. A run below two lifts belongs to the first one.
+    After the lifts stop, Alta closes everything and marks the runs groomed for the next day. Then a lift with such runs counts as open
+    (planned), and so do these runs."""
+    s = get_text(page)
+    lifts, runs = [], {}
+    d = json.JSONDecoder().raw_decode(s, s.index("window.Alta = ") + 14)[0]
+    for l in d["liftStatus"]["lifts"]:
+        hours = f"{l['opening_at']} – {l['closing_at']}" if l["opening_at"] and l["closing_at"] else None
+        night = not l["open"] and _off(hours) and any(r["groomed"] for r in l["runs"])
+        lifts.append(_lift(l["name"], l["name"], "open" if l["open"] else "closed", hours, night, SEATS.get(l["capacity"]), l["notes"]))
+        for r in l["runs"]:
+            up = bool(r["open"] or night and r["groomed"])
+            old = runs.setdefault(r["name"].strip(), {"name": r["name"].strip(), "kind": "run", "status": "closed", "area": l["name"], "difficulty": norm_diff(r["difficulty"]) or r["difficulty"],
+                                                      "groomed": bool(r["groomed"]), **note_of(r["notes"])})
+            if up:
+                old["status"] = "open"
+    c = d.get("conditions") or {}
+    return lifts + list(runs.values()), {"night": any(x.get("night") for x in lifts), "new_24h_in": _num(c.get("last24")), "base_depth_in": _num(c.get("base_depth")),
+                                          "snow_at": _report_time(c.get("dated_at"), "%Y-%m-%d %H:%M:%S")}
+
+
+def brighton(url):
+    """The open feed behind Brighton's own report page: areas with lifts, runs and parks."""
+    d, out = get_json(url), []
+    for a in d["facilities"]["areas"]["area"]:
+        many = lambda part, kind: (a.get(part) or {}).get(kind) or []
+        for l in many("lifts", "lift"):
+            st, hours = norm_status(l["status"]), f"{l['openTime']} – {l['closeTime']}" if l["openTime"] and l["closeTime"] else None
+            fast = "high-speed " if "highspeed" in (l["featureIcons"] or []) else ""
+            out.append(_lift(l["name"], a["name"], st, hours, st == "expected" and _off(hours), f"{fast}{SEATS[l['capacity']]} chair" if l["capacity"] in SEATS else l["type"], l["comment"]))
+        parks = ((a.get("freestyleTerrain") or {}).get("parks") or {}).get("park") or []
+        for t in many("trails", "trail") + parks:
+            out.append({"name": t["name"].strip(), "kind": "run", "status": norm_status(t["status"]), "area": a["name"],
+                        "difficulty": "park" if t in parks else norm_diff(t["difficultyIcon"]), "groomed": bool(t["groomed"]), **note_of(t["comment"])})
+    w = d["currentConditions"]["resortLocations"]["location"][0]
+    inch = lambda k: _num((w.get(k) or {}).get("inches"))
+    return out, {"night": any(x.get("night") for x in out), "new_24h_in": inch("snow24Hours"), "base_depth_in": inch("base"),
+                 "snow_at": _report_time(d.get("commentsUpdated"), "%Y-%m-%dT%H:%M:%S%z")}
+
+
+BASIN_DIFF = {"easy": "green", "moderate": "blue", "difficult": "black", "most-difficult": "double", "terrain-park": "park"}
+
+
+def snowbasin(page):
+    """Snowbasin's public report page: one table of lifts, then a table of runs for each area, with pictures for difficulty and status.
+    At night it keeps the status of the day."""
+    s = re.sub(r"\s+", " ", get_text(page))
+    text = lambda h: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", h))).strip()
+    lifts, runs = [], []
+    for head, body in re.findall(r'<h3 class="accordion__heading"><a[^>]*>(.*?)<span.*?</h3>(.*?)(?=<h3 class="accordion__heading">|$)', s):
+        area = text(head)
+        for row in re.findall(r"<tr[^>]*>(.*?)</tr>", body):
+            c = re.findall(r"<td[^>]*>(.*?)</td>", row)
+            if area == "Lifts" and len(c) == 4:
+                st, hours = norm_status(text(c[2])), text(c[3]) or None
+                lifts.append(_lift(text(c[0]), "Lifts", st, hours, st == "open" and _off(hours), text(c[1])))
+            elif area not in ("Lifts", "Access Gates") and len(c) == 4 and (icon := re.search(r"mc__icon-([\w-]+)", c[0])):
+                runs.append({"name": text(c[0]), "kind": "run", "status": norm_status(text(c[1])), "area": area, "difficulty": BASIN_DIFF.get(icon.group(1)),
+                             "groomed": "mc__icon-groomed" in c[2] + c[3]})
+    if not lifts or not runs:
+        raise ValueError("the report page has changed")
+    number = lambda word: next((_num(m) for m in re.findall(r'mc__num-sm">([\d.]+)(?:(?!mc__num-sm).)*?mc__h4">' + word, s)), None)
+    m, at = re.search(r"Last Updated: (\w{3})\w* (\d+) (\d+:\d\d [AP]M)", s), None
+    if m:                                               # without the year: the newest one that is not in the future
+        y = datetime.now(ZoneInfo("America/Denver")).year
+        at = max((t for t in (_report_time(f"{m[1]} {m[2]} {y - k} {m[3]}", "%b %d %Y %I:%M %p") for k in (0, 1)) if t and t[:10] <= datetime.now(timezone.utc).strftime("%Y-%m-%d")), default=None)
+    return lifts + runs, {"night": any(x.get("night") for x in lifts), "new_24h_in": number("24 hours"), "base_depth_in": number("Base"), "snow_at": at}
+
+
+def powdermountain(url):
+    """The open feed behind Powder Mountain's own report page. "FORECAST" = open on this or the next ski day. Its gates are left out."""
+    d, out = get_json(url), []
+    say = {"FORECAST": "expected", "OPEN": "open", "DELAYED": "hold"}
+    for a in d["status"]["sectorsData"]:
+        area = a["name"].strip()
+        for x in a.get("lifts", []) + a.get("trails", []):
+            if x.get("trailType") == "GATE":
+                continue
+            t = (x.get("openingTimesTh") or [{}])[0]
+            hours = f"{t['beginTime']} – {t['endTime']}" if t.get("beginTime") and t.get("endTime") else None
+            st = say.get(x["openingStatus"], norm_status(x["openingStatus"]))
+            night = st == "expected" and _off(hours)
+            if x["type"] == "SKI_LIFT":
+                seats = SEATS.get((x.get("capacity") or {}).get("value"))
+                word = f"{'high-speed ' if x['liftType'].startswith('DETACHABLE') else ''}{seats} chair" if seats and "CHAIR" in x["liftType"] else x["liftType"].replace("_", " ").capitalize()
+                out.append(_lift(x["name"], area, st, hours, night, word))
+            else:
+                out.append({"name": x["name"].strip(), "kind": "run", "status": "open" if night else st, "area": area, "difficulty": norm_diff(None, x["trailLevel"]),
+                            "groomed": "GROOMED" in (x.get("groomingStatus") or "") and "NOT" not in x["groomingStatus"]})
+    w = d["conditions"]["currentSnow"]
+    inch = lambda k: _num((w.get(k) or {}).get("countryValue"))
+    return out, {"night": any(x.get("night") for x in out), "new_24h_in": inch("freshSnowFallDepth24H"), "base_depth_in": inch("snowTotalDepth"), "snow_at": _report_time(re.sub(r"\.\d+", "", w.get("lastModified") or ""), "%Y-%m-%dT%H:%M:%S%z")}
+
+
 def resort_status(cfg):
     kind, arg = cfg["feed"]
-    return {"mtnpowder": mtnpowder, "powdr": powdr, "epic": epic, "loveland": loveland, "aspen": aspen}[kind](arg)
+    return {"mtnpowder": mtnpowder, "powdr": powdr, "epic": epic, "loveland": loveland, "aspen": aspen, "alta": alta, "brighton": brighton,
+            "snowbasin": snowbasin, "powdermountain": powdermountain}[kind](arg)
 
 
 # ---------- weather.gov ----------

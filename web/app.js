@@ -9,7 +9,7 @@ const DIFF_ORDER = ["green", "blue", "blueblack", "black", "double", "park", nul
 const RANK = { open: 3, hold: 2, expected: 2, closed: 1, unknown: 0 };
 
 const S = {
-  resorts: {}, pass: new Set(), cur: null, live: {},
+  resorts: {}, pass: new Set(), state: "co", cur: null, live: {},
   sel: null, q: "", filter: "open", asking: 0,
 };
 const $ = (s) => document.querySelector(s);
@@ -22,7 +22,11 @@ const SHORT = { "Arapahoe Basin": "A-Basin", "Copper Mountain": "Copper" };
 const PASSES = [["ikon", "Ikon"], ["epic", "Epic"], ["other", "Other"]];
 const PASS_HEAD = { ikon: "Ikon Pass", epic: "Epic Pass", other: "Other resorts" };
 const passOf = (k) => S.resorts[k].pass || "other";
-const mine = () => Object.keys(S.resorts).filter((k) => S.pass.has(passOf(k)));
+/* One state at a time: Colorado or Utah, chosen beside the names of the resorts and kept on this device. "?state=ut" in a link sets it too */
+const STATES = [["co", "Colorado"], ["ut", "Utah"]];
+const stateOf = (k) => S.resorts[k].state || "co";
+const inState = () => Object.keys(S.resorts).filter((k) => stateOf(k) === S.state);
+const mine = () => inState().filter((k) => S.pass.has(passOf(k)));
 /* Temperatures in °F or °C, chosen in the ⋮ menu and kept on this device. The data are whole °F; everything else stays in inches, feet and mph */
 let celsius = localStorage.getItem("skiprep.unit") === "C";
 const deg = (f) => `${(celsius ? Math.round((f - 32) / 1.8) : f) || 0}°`, unit = () => (celsius ? "°C" : "°F");       // || 0: no "-0"
@@ -189,6 +193,9 @@ function sym(it) {
 }
 
 /* ================= right panel ================= */
+const PLANNED = new Set(["snowbird", "alta", "brighton", "powdermountain"]);       // at night their reports tell what opens next, see sources.py
+/* the 24 hours of the new snow: up to 5 AM, when the resorts measure. Alta counts anew every hour */
+const snowEnd = (k) => { const day = snowDay(k), at = k === "alta" && S.live[k]?.summary?.snow_at; return at ? `24hr to ${fmt(at, { hour: "numeric" })}` : day ? `to ${day} 5 AM` : "24hr to 5 AM"; };
 function renderStats(key) {
   const d = S.live[key], its = d?.items || [], sm = d?.summary || {};
   const lifts = its.filter((i) => i.kind === "lift"), runs = its.filter((i) => i.kind === "run");
@@ -196,10 +203,11 @@ function renderStats(key) {
   $("#stats").innerHTML = `<div class="stats">
     <div><b>${open(lifts)}<small>/${lifts.length}</small></b><span>lifts open</span></div>
     <div><b>${open(runs)}<small>/${runs.length}</small></b><span>runs open</span></div>
-    <div><b class="${snowDay(key) ? "past" : ""}">${snow(newSnow(key))}</b><span>${snowDay(key) ? `to ${snowDay(key)} 5 AM` : "24hr to 5 AM"}</span></div>
+    <div><b class="${snowDay(key) ? "past" : ""}">${snow(newSnow(key))}</b><span>${snowEnd(key)}</span></div>
     <div><b>${snow(sm.base_depth_in)}</b><span>base</span></div></div>` +
-    (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = ${epic ? "planned for the next ski day" : "runs today"}.</div>` : "") +
+    (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = ${epic || PLANNED.has(key) ? "planned for the next ski day" : "runs today"}.</div>` : "") +
     (key === "aspen" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Aspen Mountain, Highlands and Buttermilk. Snow = the highest number of the three.</div>` : "") +
+    (key === "alta" && sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">At night, Alta names only the groomed runs. The others follow in the morning.</div>` : "") +
     (key === "loveland" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Loveland's report does not show short stops (wind, repairs) during the day.</div>` : "");
 }
 
@@ -360,14 +368,15 @@ const CAM = '<svg viewBox="1 3 28 24"><path class="bd" d="M5 7h4.6l1.9-3h7l1.9 3
 const stakes = {};                                         // resort -> { box, n }: the same picture for 5 minutes, also when the row is drawn again
 function stakeBox(k) {
   const s = S.resorts[k].stake, n = Math.floor(Date.now() / 3e5); if (stakes[k]?.n === n) return stakes[k].box;
-  const [, h, m, half] = /(\d+):?(\d*) ([AP])M/.exec(s.cleared), t = lastAt(h % 12 + (half === "P" ? 12 : 0), +m || 0), day = (x) => fmt(x, { day: "numeric" });
+  const times = [...(s.cleared || "").matchAll(/(\d+):?(\d*) ([AP])M/g)].map(([say, h, m, half]) => ({ say, t: lastAt(h % 12 + (half === "P" ? 12 : 0), +m || 0) }));       // Alta: twice a day
+  const last = times.sort((a, b) => b.t - a.t)[0], day = (x) => fmt(x, { day: "numeric" });
   const clock = (x) => fmt(x, { hour: "numeric", minute: "2-digit" }), link = `href="${s.page}" target="_blank" rel="noopener"`, url = `${s.img}${s.img.includes("?") ? "&" : "?"}t=${n}`;
   const box = document.createElement("div"); box.className = "stake";
-  box.innerHTML = `<div class="hr"><b>Snow stake</b> · snow since ${day(t) === day(Date.now()) ? "" : "yesterday, "}about ${s.cleared}</div>
+  box.innerHTML = `<div class="hr"><b>Snow stake</b>${last ? ` · snow since ${day(last.t) === day(Date.now()) ? "" : "yesterday, "}about ${last.say}` : ""}</div>
     <a class="pic" ${link}><img alt="Snow stake at ${esc(shortName(k))}" src="${url}" style="aspect-ratio:auto ${s.shape || "16/9"}${s.light ? `;filter:brightness(${s.light})` : ""}"></a>
     <div class="txt"><span class="when">Loading…</span> · <a ${link}>${esc(shortName(k))} cameras ↗</a></div><button class="x" title="Close">×</button>`;
   const when = box.querySelector(".when"), img = box.querySelector("img");
-  const time = /ipcamlive|cache\.snow\.com/.test(url) ? fetch(url, { method: "HEAD" }).then((r) => r.headers.get("last-modified"))
+  const time = /ipcamlive|cache\.snow\.com|storage\.googleapis|8611e276/.test(url) ? fetch(url, { method: "HEAD" }).then((r) => r.headers.get("last-modified"))
     : k === "copper" || k === "loveland" ? fetch(`relay/stake,${k}`).then((r) => (r.ok ? r.json() : {})).then((a) => a.at) : Promise.resolve();
   img.onload = async () => {
     const now = Date.now(), at = Date.parse(await time.catch(() => "") || ""), old = Math.floor((now - at) / HR);
@@ -462,7 +471,7 @@ function fillWxRow(row, k, sc) {
   const d = S.live[k], w = d?.weather, plot = row.querySelector(".plot"), ok = w?.hourly?.length;
   const tot = ok ? snowTotal(w, sc.t0) : 0, past = newSnow(k), day = snowDay(k);
   row.querySelector(".inf").innerHTML = `<button class="rn" title="Open the map">${esc(shortName(k))}<i>›</i></button>` +
-    `<div title="New snow in the 24 hours up to the resort's own report of about 5 AM; snow after that is in the next report"><b class="${day ? "past" : past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>${day ? `to ${day} 5 AM` : "24hr to 5 AM"}</small></div>` +
+    `<div title="New snow in the 24 hours up to the resort's own report of about 5 AM; snow after that is in the next report"><b class="${day ? "past" : past ? "sn" : ""}">${past == null ? "–" : `${past}"`}</b> <small>${snowEnd(k)}</small></div>` +
     (ok ? `<div title="Total new snow in the whole forecast, at ${w.elev_ft?.toLocaleString() ?? "?"} ft"><b class="sn">${tot.toFixed(1)}"</b> <small>next 7 days</small></div>` : "") +
     (S.resorts[k].stake ? `<button class="sk" title="Snow stake: picture" aria-label="Snow stake, ${esc(shortName(k))}">${CAM}<span>Snow stake</span></button>` : "");
   row.querySelector(".rn").onclick = () => show(k);
@@ -603,7 +612,7 @@ function fillWxRow(row, k, sc) {
    The phone gives a position about once a second; web/track.js cleans it and finds the run or lift. Everything is worked out here in the page; this position is not
    sent anywhere (a group of friends: see friends.js). Button: on and centred -> (map dragged: no longer centred) -> centred again -> off. */
 const ME = { watch: null, pos: null, face: null, follow: false, first: false, far: false, note: "", at: 0 };
-const DECL = 8;                                  // compasses show magnetic north; in Colorado it lies about 8° east of true north
+const DECL = { co: 8, ut: 11 };                  // compasses show magnetic north; it lies this many degrees east of true north
 const OLD_FIX = 30e3;                             // a position older than this (ms) is drawn grey
 const NEAR = 120;                                 // m: closer than this to a run or lift, the label says "Near <its name>"
 
@@ -633,7 +642,7 @@ function noPos(e) {
 function tapOff(note) { ME.follow = true; tapMe(); ME.note = note; renderMe(); setTimeout(() => { if (ME.note === note) { ME.note = ""; renderMe(); } }, 12e3); }
 function turned(e) {
   if (e.webkitCompassHeading == null || e.webkitCompassAccuracy < 0) return;
-  const h = (e.webkitCompassHeading + DECL) % 360;
+  const h = (e.webkitCompassHeading + DECL[S.state]) % 360;
   ME.compass = h;
   if (ME.pos && (ME.face == null || Math.abs((h - ME.face + 540) % 360 - 180) > 3)) { ME.face = h; drawMe(); }       // small shakes are left out
 }
@@ -705,7 +714,7 @@ function newSnow(k) {
   const s = S.live[k]?.summary;
   return s?.new_24h_in == null || (s.snow_at && Date.now() - new Date(s.snow_at) > 36 * HR) ? null : s.new_24h_in;
 }
-/* The latest moment when the clock in Colorado showed this time */
+/* The latest moment when the clock in Colorado and Utah showed this time */
 function lastAt(h, min = 0) {
   const now = Date.now(), [H, M] = fmt(now, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).split(":").map(Number), ago = (H % 24 - h) * 60 + M - min;
   return now - (ago < 0 ? ago + 1440 : ago) * 60e3 - now % 60e3;
@@ -717,6 +726,7 @@ function lastAt(h, min = 0) {
 function snowDay(k) {
   const at = Date.parse(S.live[k]?.summary?.snow_at || ""), h = localHour(Date.now()), aspen = k === "aspen" || k === "snowmass", from = aspen ? 6 : 4;
   if (aspen && h >= 8 && at >= lastAt(0)) return "";
+  if (k === "alta" && Date.now() - at < 3 * HR) return "";              // counts anew every hour, and the page tells up to when
   return at && ((h >= 2 && h < from) || at < lastAt(from)) ? fmt(at - from * HR, { weekday: "short" }) : "";      // made at 1 AM on Thursday = still the number of Wednesday
 }
 let tabsHTML = "";
@@ -733,8 +743,22 @@ function renderTabs() {
   if (html !== tabsHTML) $("#tabs").innerHTML = tabsHTML = html;       // the same again would stop the row while it slides
 }
 function renderPass() {
-  $("#pass").innerHTML = PASSES.map(([p, n]) => `<button data-p="${p}" aria-pressed="${S.pass.has(p)}" aria-label="${n}" title="${n}: ${esc(Object.keys(S.resorts).filter((k) => passOf(k) === p).map(shortName).join(", "))}"><svg><use href="#p-${p}"/></svg></button>`).join("");
+  $("#pass").innerHTML = PASSES.map(([p, n]) => `<button data-p="${p}" aria-pressed="${S.pass.has(p)}" aria-label="${n}" title="${n}: ${esc(inState().filter((k) => passOf(k) === p).map(shortName).join(", "))}"><svg><use href="#p-${p}"/></svg></button>`).join("");
 }
+function renderState() {
+  $("#state").innerHTML = STATES.map(([s, n]) => `<button data-s="${s}" aria-pressed="${s === S.state}" aria-label="${n}" title="${n}">${s.toUpperCase()}</button>`).join("");
+}
+function setState(s) { if (s === S.state) return; S.state = s; localStorage.setItem("skiprep.state", s); renderState(); renderPass(); }
+/* From a map to the other state: the map that was open there last, else the first resort. From the weather page: the weather there */
+const lastMap = {};
+function switchState(s) {
+  if (s === S.state) return;
+  const map = S.cur !== "weather"; if (map) lastMap[S.state] = S.cur;
+  setState(s);
+  show(map ? (mine().includes(lastMap[s]) ? lastMap[s] : mine()[0] || "weather") : "weather").then(loadRest);
+}
+/* the files of the other resorts of this state: the new snow under their names */
+const loadRest = () => Promise.all(inState().filter((k) => needFile(k)).map((k) => loadLive(k).then(renderTabs).catch(() => {}))).then(freshenOthers);
 function switchPass(p) {                                    // on <-> off, like the buttons of the weather graph
   if (!S.pass.delete(p)) S.pass.add(p);
   const on = PASSES.map(([k]) => k).filter((k) => S.pass.has(k)), all = on.length === PASSES.length;
@@ -743,11 +767,11 @@ function switchPass(p) {                                    // on <-> off, like 
   if (S.cur === "weather" || !mine().includes(S.cur)) show("weather");
   else { renderTabs(); tabInView(); }
 }
-/* The address always names what is on the screen: "?go=vail" = that resort, "?pass=ikon" = the Weather page of these passes.
+/* The address always names what is on the screen: "?go=vail" = that resort, "?pass=ikon" = the Weather page of these passes, "?state=ut" = that of Utah.
    So the share button, and also the share menu of the browser, send friends to the same place */
 function address() {
-  const p = [...S.pass];
-  return S.cur !== "weather" ? `?go=${S.cur}` : p.length && p.length < PASSES.length ? `?pass=${PASSES.map(([k]) => k).filter((k) => S.pass.has(k))}` : location.pathname;
+  const p = [...S.pass], q = [S.state !== "co" && `state=${S.state}`, p.length && p.length < PASSES.length && `pass=${PASSES.map(([k]) => k).filter((k) => S.pass.has(k))}`].filter(Boolean);
+  return S.cur !== "weather" ? `?go=${S.cur}` : q.length ? `?${q.join("&")}` : location.pathname;
 }
 async function share(url = new URL(address(), location.href).href) {
   globalThis.Used?.("share");
@@ -1001,6 +1025,7 @@ function showPanel(on) {
 }
 
 async function show(key, refresh = false) {
+  if (key !== "weather") setState(stateOf(key));
   S.cur = key; S.sel = null; S.q = ""; S.bad = ""; $("#q").value = ""; $("#qx").hidden = true; showInfo(null);
   localStorage.setItem("skiprep.cur", key); history.replaceState(null, "", address());
   renderTabs(); tabInView();
@@ -1078,8 +1103,11 @@ async function start() {
   const read = (t) => (t === "all" ? names : names.filter((k) => t?.toLowerCase().split(",").includes(k)));
   S.pass = new Set([read(asked), read(localStorage.getItem("skiprep.pass")), names].find((a) => a.length));
   if (read(asked).length) localStorage.setItem("skiprep.pass", [...S.pass].join());
+  const state = [link.get("state")?.toLowerCase(), localStorage.getItem("skiprep.state")].find((x) => STATES.some(([k]) => k === x)) || "co";
+  S.state = Object.hasOwn(S.resorts, go ?? "") ? stateOf(go) : state; if (link.get("state")) localStorage.setItem("skiprep.state", S.state);
   if (Object.hasOwn(S.resorts, go ?? "")) S.pass.add(passOf(go));       // a link to a resort also shows its pass
-  renderPass(); renderMore();
+  renderState(); renderPass(); renderMore();
+  $("#state").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) switchState(b.dataset.s); });
   $("#pass").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) switchPass(b.dataset.p); });
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); });
   document.addEventListener("click", (e) => {                // weather details: the next tap anywhere closes them; with a mouse the ×
@@ -1135,10 +1163,10 @@ async function start() {
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { fitList(); if (S.cur === "weather") renderWeatherTab(); }, 150); });
   // what this device saved last time is on the screen at once; newer data follow
   if (!SERVER) await Promise.all(Object.keys(S.resorts).map(async (k) => { const d = await savedLive(k); if (d?.items) { d.wx_fetched ||= d.fetched; S.live[k] = d; } }));
-  const first = Object.hasOwn(S.resorts, go ?? "") ? go : !read(asked).length && last && mine().includes(last) ? last : "weather";       // the link first, then the last page
+  const first = Object.hasOwn(S.resorts, go ?? "") ? go : !read(asked).length && !link.get("state") && last && mine().includes(last) ? last : "weather";       // the link first, then the last page
   Friends.start();
   await show(first === "weather" && Friends.invited() ? mine()[0] : first);       // an invitation needs a map
-  Promise.all(Object.keys(S.resorts).filter((k) => needFile(k)).map((k) => loadLive(k).then(renderTabs).catch(() => {}))).then(freshenOthers);       // snow under the other names
+  loadRest();
   initOffline();                                            // after the first view, so that saving does not slow it
 }
 start();

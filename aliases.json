@@ -221,5 +221,103 @@
    "Lower Canaan",
    "Lower Canaan / Family Cross"
   ]
+ },
+ "snowbird": {
+  "Bass Highway": "Dick Bass Highway",
+  "W. 2nd Short": "West 2nd Short",
+  "Condo Bypass": "Condo & Bypass Rd. Parking Access",
+  "Baby Thunder Conveyor": "Thunder Tube"
+ },
+ "alta": {
+  "3 Bears": "Three Bears",
+  "Spiney Chutes": "Spiney Chutes Area",
+  "Nina's": "Nina's Curve"
+ },
+ "solitude": {
+  "Powderhorn II": "Powderhorn 2",
+  "Magic Carpet": "way/975730213",
+  "Upper Tude Dudes Terrain Park": "Tude-Dudes",
+  "Serenity Upper": "way/618576407",
+  "Serenity Lower": "way/618576409"
+ },
+ "snowbasin": {
+  "John Paul Express": "John Paul Express Quad",
+  "Littlecat Express": "Little Cat Express Quad",
+  "25th St.": "25th Street",
+  "City Hill": "City Hall",
+  "The Wallow": "Bear Wallow",
+  "Willow": "Willow Springs",
+  "Lower Pyramid": "Lower Pyramids",
+  "Grizzly Carpet": "way/1125736936",
+  "Wildflower Carpet": "way/1125736937"
+ },
+ "parkcity": {
+  "Bonanza Lift": "Bonanza Hi-Speed Six-Pack",
+  "McConkey's Lift": "McConkey's Hi-Speed Six-Pack",
+  "Crescent Lift": "Crescent Hi-Speed Quad",
+  "Silverlode Lift": "Silverlode Hi-Speed Six-Pack",
+  "Quicksilver CV Side": "Quicksilver Gondola",
+  "Quicksilver MV Side": "Quicksilver Gondola",
+  "Iron Mtn. Express": "Iron Mountain Express",
+  "Skyway Gondola": "Canyons Village Skyway",
+  "9990 Express": "Ninety-Nine 90 Express",
+  "Mid-Mountain": "Mid Mtn",
+  "Mid-Mountain Cutoff": "Mid-Mtn Cutoff",
+  "One Hundred Turns": "100 turns",
+  "OO2": "002",
+  "Transitions Terrain Park": "Transitions",
+  "Ladies' Slalom": "Ladie's SL",
+  "Men's Slalom": "Men's SL",
+  "PayDay Lift": "Payday Hi-Speed Six-Pack",
+  "Homerun (Full)": [
+   "Homerun",
+   "Home Run"
+  ],
+  "Pinecone Bowl": "Pinecone",
+  "Ligety Split": [
+   "Ligety Split",
+   "Ligity Split"
+  ]
+ },
+ "brighton": {
+  "Explorer Main": [
+   "way/422522331",
+   "way/422522332"
+  ],
+  "Old Western": "way/422672291",
+  "Racecourse (Snake Creek Access)": "Snake Creek Access",
+  "Devil's Dip": "Devil's Drop",
+  "Pick Em Up": "Deer Park",
+  "State Street": "way/1305308277",
+  "Waterfall": "way/1305318994",
+  "Upper Majestic": "Terrain Park",
+  "Caterpillar": "way/1304551701",
+  "Porcupine": "way/137706712"
+ },
+ "deervalley": {
+  "Daly Chutes": [
+   "Daly Chute 1",
+   "Daly Chute 2",
+   "Daly Chute 3",
+   "Daly Chute 4",
+   "Daly Chute 5",
+   "Daly Chute 6",
+   "Daly Chute 7",
+   "Daly Chute 8"
+  ],
+  "East Village Gondola": [
+   "East Village Gondola I",
+   "East Village Gondola II"
+  ],
+  "East Village Gondola Mid Station": []
+ },
+ "powdermountain": {
+  "Amy's 3 Mile": "3 Mile",
+  "Shug's": "Shug'r Bowl",
+  "Hidden Lake Terrain Park": [
+   "Jump Line",
+   "Rail Garden",
+   "Pinball Alley"
+  ]
  }
 }

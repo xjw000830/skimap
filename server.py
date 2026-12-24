@@ -32,7 +32,12 @@ _pool = ThreadPoolExecutor(8)
 
 
 def resorts():
-    return {k: {"name": r["name"], "pass": r["pass"], "stake": r["stake"]} for k, r in RESORTS.items()}
+    """What the page must know about each resort before anything else; at = the middle of each lift, to tell at which resort a friend is."""
+    def lifts(k):
+        f = DATA / f"geo_{k}.json"
+        ls = [x["lines"][0] for x in json.loads(f.read_text()) if x["kind"] == "lift" and x["name"]] if f.exists() else []
+        return [[round((a[0] + b[0]) / 2, 3), round((a[1] + b[1]) / 2, 3)] for a, b in ((l[0], l[-1]) for l in ls)]
+    return {k: {"name": r["name"], "state": r.get("state", "co"), "pass": r["pass"], "stake": r.get("stake"), "at": lifts(k)} for k, r in RESORTS.items()}
 
 
 def public(d):
