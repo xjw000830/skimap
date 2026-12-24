@@ -10,7 +10,7 @@ A web page for 21 ski resorts: 12 in Colorado with 13 tabs (Aspen Snowmass has t
 | Epic | Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte | Park City |
 | Other | Loveland | Powder Mountain, Sundance |
 
-- **Location** (button at the top): Colorado and Utah, each one on or off; the page remembers it. The first visit starts with Colorado. `?state=ut` opens Utah, `?state=co,ut` opens both.
+- **State** (button at the top): Colorado and Utah, each one on or off, with a coloured dot for each one that is on; the page remembers it. The first visit starts with Colorado. `?state=ut` opens Utah, `?state=co,ut` opens both.
   The offline copy holds the maps of both states. Resorts of Utah lie side by side; a map leaves out the runs of the neighbours
   (step 0 in `tools/edit_geo.py`: by the outlines of the ski areas in OpenStreetMap).
 - **Pass** (button at the top): Ikon, Epic, Other; each line of its list switches the resorts of that pass on or off, in the tabs and on

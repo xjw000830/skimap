@@ -743,14 +743,15 @@ function renderTabs() {
   const html = all.map(([k, n], i) => `<button${i && group(k) !== group(all[i - 1][0]) ? ' data-first' : ""} data-k="${k}"${S.cur === k ? ' class="on" aria-current="page"' : ""}>${esc(n)}<small>${line(k)}</small></button>`).join("");
   if (html !== tabsHTML) $("#tabs").innerHTML = tabsHTML = html;       // the same again would stop the row while it slides
 }
-/* Location and Pass: two buttons at the top. Each shows what is on and opens a list, where every line turns on or off; the list stays open for the next tap */
-const PICKS = { state: ["Location", STATES, stateOf, () => S.states], pass: ["Pass", PASSES, passOf, () => S.pass] };
+/* State and Pass: two words at the top, each with a coloured dot for every choice that is on. A tap opens a list, where every line turns on or off; it stays open for the next tap */
+const PICKS = { state: ["State", STATES, stateOf, () => S.states], pass: ["Pass", PASSES, passOf, () => S.pass] };
 function renderPicks() {
   for (const [what, [title, list, of, on]] of Object.entries(PICKS)) {
-    const el = $(`#${what}`), names = list.filter(([k]) => on().has(k)), short = ([k, n]) => (what === "state" ? k.toUpperCase() : n);
-    if (!el.firstChild) el.innerHTML = `<button class="ask" aria-haspopup="true" aria-expanded="false"><small>${title}</small><b></b>${ICON.down}</button><div class="drop" role="group" aria-label="${title}" hidden>${list.map(([k, n]) => `<button data-x="${k}"><span class="n ${k}">${what === "pass" ? `<svg aria-hidden="true"><use href="#p-${k}"/></svg>` : n}</span><small>${Object.keys(S.resorts).filter((r) => of(r) === k).length} resorts</small><i>${ICON.check}</i></button>`).join("")}</div>`;
-    el.querySelector(".ask b").textContent = !names.length ? "None" : what === "pass" && names.length === list.length ? "All" : names.map(short).join(", ");
-    el.querySelector(".ask").setAttribute("aria-label", `${title}: ${names.map(([, n]) => n).join(", ") || "none"}`);
+    const el = $(`#${what}`), now = list.filter(([k]) => on().has(k));
+    if (!el.firstChild) el.innerHTML = `<button class="ask" aria-haspopup="true" aria-expanded="false">${title}<span class="dots"></span>${ICON.down}</button><div class="drop" role="group" aria-label="${title}" hidden>${list.map(([k, n]) => `<button data-x="${k}">${what === "pass" ? `<span class="n ${k}"><svg aria-hidden="true"><use href="#p-${k}"/></svg></span>` : `<span class="n"><u class="${k}"></u>${n}</span>`}<small>${Object.keys(S.resorts).filter((r) => of(r) === k).length} resorts</small><i>${ICON.check}</i></button>`).join("")}</div>`;
+    el.querySelector(".dots").innerHTML = now.map(([k]) => `<u class="${k}"></u>`).join("") || "<u></u>";       // nothing on: an empty ring
+    el.querySelector(".ask").setAttribute("aria-label", `${title}: ${now.map(([, n]) => n).join(", ") || "none"}`);
+    el.querySelector(".ask").title = now.map(([, n]) => n).join(", ") || "None";
     list.forEach(([k, n]) => { const b = el.querySelector(`[data-x="${k}"]`); b.setAttribute("aria-pressed", on().has(k)); b.setAttribute("aria-label", n); });
   }
 }
