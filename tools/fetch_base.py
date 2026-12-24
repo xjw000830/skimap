@@ -40,6 +40,11 @@ def length(line):
     return sum(math.hypot((b[0] - a[0]) * 111320, (b[1] - a[1]) * 111320 * math.cos(math.radians(a[0]))) for a, b in zip(line, line[1:]))
 
 
+def lot_name(t):
+    """Copper's Far East Lot has the old name in "name" and the one on the resort's own signs and map in "name:en"."""
+    return re.sub(r" lot$", " Lot", t.get("name:en") or t.get("name") or "") or None
+
+
 def main(key):
     s, w, n, e = RESORTS[key]["bbox"]; bb = f"{s},{w},{n},{e}"
     d = overpass(f"""[out:json][timeout:180];
@@ -62,7 +67,7 @@ out geom tags;""")
         if t.get("landuse") == "winter_sports":
             out["boundary"] += rings
         elif t.get("amenity") == "parking" and "building" not in t:
-            out["parking"] += [{"ring": r, "name": t.get("name"), "type": t.get("parking")} for r in rings if r[0] == r[-1]]
+            out["parking"] += [{"ring": r, "name": lot_name(t), "type": t.get("parking")} for r in rings if r[0] == r[-1]]
         elif "building" in t:
             park = {"park": t.get("name") or ""} if "parking" in (t.get("amenity"), t["building"]) else {}
             for r in rings:
