@@ -48,13 +48,13 @@ button { font: inherit; cursor: pointer; }
 .brand { border: 0; background: none; padding-block: 0; padding-right: 0; color: inherit; position: relative; text-align: left; } .brand.quiet:focus-visible { outline: none !important; } .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 :is(.brand, .mark) svg { display: block; height: 1em; } :is(.brand, .mark) .sign { height: .8276em; margin-bottom: .065em; aspect-ratio: 107 / 62; overflow: visible; } :is(.brand, .mark) .name { aspect-ratio: 5123 / 2036; }
 .right { grid-area: 1 / 2; justify-self: end; position: relative; display: flex; align-items: center; gap: 8px; padding-right: 14px; }
-/* State and Pass: words like the places under them. Under each word a bar with one part for every choice: in its own colour = on, faint = off,
+/* State and Pass: words like the places under them. Under each word a bar with one part for every choice: in its own colour = on, hollow = off,
    so the width is always the same. A tap opens the list */
 .pick { position: relative; flex: none; }
 .pick .ask { display: flex; flex-direction: column; justify-content: center; gap: 4px; position: relative; height: 38px; padding: 0 7px; border: 0; border-radius: 10px; background: none; color: var(--ink2); font-size: 15px; line-height: 17px; font-weight: 600; white-space: nowrap; }
 .pick .ask:hover, .pick .ask[aria-expanded="true"] { color: var(--accent); }
 .pick .ask::after { content: ""; position: absolute; inset: -4px -1px; }
-.parts { display: flex; gap: 2px; align-self: stretch; height: 5px; border-radius: 3px; overflow: hidden; } .parts u { flex: 1; } .parts .off { background: var(--closed); opacity: .38; }
+.parts { display: flex; gap: 2px; align-self: stretch; height: 6px; } .parts u { flex: 1 1 8px; } .parts u:first-child { border-radius: 3px 0 0 3px; } .parts u:last-child { border-radius: 0 3px 3px 0; } .parts .off { background: none; border: 1px solid var(--dim); }
 .pick u { background: var(--c); } u.co { --c: #1f6fe5; } u.ut { --c: #1fa463; } u.ikon { --c: #092340; } u.epic { --c: #ee6b0a; } u.other { --c: #7a8798; }
 @media (prefers-color-scheme: dark) { u.co { --c: #4d92ff; } u.ut { --c: #35c27e; } u.ikon { --c: #4f82ba; } u.other { --c: #9aa7b8; } }
 .drop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 950; width: 226px; padding: 6px; border-radius: 16px; background: var(--raised); box-shadow: 0 8px 30px #0004, 0 0 0 1px var(--line); }
