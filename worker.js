@@ -14,7 +14,7 @@
  * source fails, the page asks the sources itself, and else shows its last data with their age. */
 import "./web/direct.js";                                              // -> globalThis.Direct
 import "./web/report.js";                                              // -> globalThis.Report.clean
-import { answer, tidy, due, totals, newCode, cleanCode, cleanLive } from "./groups.js";
+import { answer, tidy, due, totals, newCode, cleanCode, cleanLive, RULE } from "./groups.js";
 
 const BASE = { eldora: "https://api.eldora.com/api/v1/dor/drupal", copper: "https://api.coppercolorado.com/api/v1/dor/drupal", snowbird: "https://api.snowbird.com/api/v1/dor/drupal" };
 const LOVELAND = "https://skiloveland.com/trail-lift-report/";
@@ -150,6 +150,22 @@ async function report(request, env, ctx) {
 
 /* The owner's own page (a file on the owner's computer) sends the key in the body, so it is in no address and no log. The key is a
  * secret in the Cloudflare settings of this server; without one there, nobody gets an answer. */
+/* The real load: what Cloudflare itself counted for this account (public page and test page together, as for its free limits), for each of the last 14 days (UTC). It needs two
+ * secrets: CF_ACCOUNT (the account number) and CF_TOKEN (a key that may only read "Account Analytics"). rows = saved rows; a failure there does not hide the rest */
+async function load(env) {
+  if (!env.CF_ACCOUNT || !env.CF_TOKEN) return { off: true };
+  const day = (back) => new Date(Date.now() - back * 864e5).toISOString().slice(0, 10), days = {};
+  const get = async (parts) => {
+    const week = (name, from, to) => parts.map(([k, set, sum]) => `${name}_${k}: ${set}(limit: 1000, filter: {date_geq: "${day(from)}", date_leq: "${day(to)}"}) { sum { ${sum} } dimensions { date } }`).join(" ");
+    const r = await fetch("https://api.cloudflare.com/client/v4/graphql", { method: "POST", signal: AbortSignal.timeout(8e3), headers: { Authorization: `Bearer ${env.CF_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ query: `query ($a: string!) { viewer { accounts(filter: {accountTag: $a}) { ${week("w1", 13, 7)} ${week("w2", 6, 0)} } } }`, variables: { a: env.CF_ACCOUNT } }) });
+    const d = await r.json(), all = d.data?.viewer?.accounts?.[0]; if (d.errors?.length || !all) throw new Error(d.errors?.[0]?.message || "no such account");
+    for (const [name, list] of Object.entries(all)) for (const x of list) { const o = days[x.dimensions.date] ||= {}, k = name.slice(3); o[k] = (o[k] || 0) + Object.values(x.sum)[0]; }
+  };
+  const [main, more] = await Promise.allSettled([get([["requests", "workersInvocationsAdaptive", "requests"], ["stores", "durableObjectsInvocationsAdaptiveGroups", "requests"]]), get([["rows", "durableObjectsPeriodicGroups", "rowsWritten"]])]);
+  const say = (x) => x.reason && String(x.reason.message).slice(0, 200);
+  return { days, error: say(main), rowsError: say(more) };
+}
 async function numbers(request, env) {
   const open = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };       // a file has no address of its own; the key is the lock
   const hash = async (t) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))).join();
@@ -157,8 +173,8 @@ async function numbers(request, env) {
   if (key.length < 20 || await hash(given) !== await hash(key)) return new Response("Not found", { status: 404, headers: open });
   const read = (sql) => env.VISITS.prepare(sql).all().then((r) => r.results, (e) => { if (/no such table/.test(e.message)) return []; throw e; });
   const all = (table) => read(`SELECT * FROM ${table} ORDER BY period DESC LIMIT 400`);
-  const [days, weeks, total, uses, errors, notes] = await Promise.all([all("days"), all("weeks"), all("total"), read("SELECT * FROM uses ORDER BY period DESC LIMIT 8000"), read("SELECT * FROM errors ORDER BY day DESC LIMIT 3000"), read("SELECT * FROM notes ORDER BY at DESC LIMIT 500")]);      // words ("from", "all time") come before days, so only old days can be cut off
-  return Response.json({ today: new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), days, weeks, total: total[0] || null, uses, errors, notes }, { headers: open });
+  const [days, weeks, total, uses, errors, notes, real] = await Promise.all([all("days"), all("weeks"), all("total"), read("SELECT * FROM uses ORDER BY period DESC LIMIT 8000"), read("SELECT * FROM errors ORDER BY day DESC LIMIT 3000"), read("SELECT * FROM notes ORDER BY at DESC LIMIT 500"), load(env)]);      // words ("from", "all time") come before days, so only old days can be cut off
+  return Response.json({ today: new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), days, weeks, total: total[0] || null, uses, errors, notes, load: real }, { headers: open });
 }
 
 /* POST /live: the helper app Traccar Client sends one position of a phone that is locked. It knows only its own secret ("id"), not the group.
@@ -238,35 +254,38 @@ async function group(request, env) {
   let q; try { q = JSON.parse((await request.text()).slice(0, 1000)); } catch { /* not ours */ }
   if (!q || typeof q !== "object") return no(400, "bad");
   if (q.do === "live") return no(400, "bad");                          // only through /live
-  const ask = async (code) => {
-    const r = await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q, code }) });
+  let came = false; const ask = async (code) => {
+    const r = await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q, code }) }); came = r.headers.has("New");
     if (!r.ok || !cleanLive(q.live)) return r;                         // the page sends it once in each group
     const d = await r.json(), yes = await (await book(env, q.live)(q.do === "leave" ? "out" : "in", q.do === "leave" ? code : `${code} ${Date.now() + d.left}`)).text() === "yes";
     await globalThis.caches?.default?.delete(new URL(`/live/${q.live}`, request.url).href);
     return Response.json({ ...d, [q.do === "leave" ? "stopped" : "remote"]: yes }, { headers: { "Cache-Control": "no-store" } });
   };
   if (q.do === "stopped") return Response.json({ stopped: !!cleanLive(q.live) && await (await book(env, q.live)("stopped")).text() === "yes" }, { headers: { "Cache-Control": "no-store" } });       // the page asks after the end of a group
-  if (q.do !== "create") {
-    const code = cleanCode(q.code); if (!code) return no(404, "gone");
-    if (q.do !== "join") return ask(code);                             // only a person of the group gets an answer
-    const ip = request.headers.get("CF-Connecting-IP") || "", net = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;      // one home or phone has many IPv6 addresses
-    const door = (what) => env.DOORS.get(env.DOORS.idFromName(net)).fetch(`https://door/${what}`, { method: "POST" });
-    if (!(await door("knock")).ok) return no(429, "wait");
-    const r = await ask(code); if (r.status !== 404) await door("right");
-    return r;
-  }
-  for (let i = 0; i < 5; i++) { const r = await ask(newCode()); if (r.status !== 409) return r; }        // 409: this code is in use
-  return no(503, "net");
+  const make = q.do === "create", code = make ? null : cleanCode(q.code); if (!make && !code) return no(404, "gone");
+  if (!make && q.do !== "join") return ask(code);                      // only a person of the group gets an answer
+  const ip = request.headers.get("CF-Connecting-IP") || "", net = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;      // one home or phone has many IPv6 addresses
+  const door = (name, what) => env.DOORS.get(env.DOORS.idFromName(name)).fetch(`https://door/${what}`, { method: "POST" });
+  if (!make && !(await door(net, "knock")).ok) return no(429, "wait");
+  /* a place for today, first from this connection, then on the whole page; it goes back when nobody new came (wrong code, or a person who was in the group already) */
+  const max = (rule) => `in?max=${make ? rule.new : rule.join}`, back = (...names) => Promise.all(names.map((n) => door(n, "back"))), right = () => make || door(net, "right");
+  if (!(await door(net, max(RULE.net))).ok) { await right(); return no(429, "many"); }
+  if (!(await door("today", max(RULE.today))).ok) { await back(net); await right(); console.error("group: all places of today are taken"); return no(429, "busy"); }       // the owner finds this line in Cloudflare's log
+  let r; try {
+    if (make) for (let i = 0; i < 5; i++) { r = await ask(newCode()); if (r.status !== 409) break; }        // 409: this code is in use
+    else { r = await ask(code); if (r.status !== 404) await right(); }
+  } finally { if (!came) await back(net, "today"); }
+  return make && r.status === 409 ? no(503, "net") : r;
 }
 export class Group {
   constructor(ctx, env) { this.store = ctx.storage; this.ctx = ctx; this.env = env; }
   async fetch(request) {
-    const { q, code } = await request.json(), old = await this.store.get("group"), was = JSON.stringify(old);
+    const { q, code } = await request.json(), old = await this.store.get("group"), was = JSON.stringify(old), next = old?.next ?? 1;
     const r = answer(old || null, q, Date.now(), code);
     this.count(was && JSON.parse(was), r.group);
     if (JSON.stringify(r.group ?? undefined) !== was) await this.keep(r.group);
     if (this.env.TRACCAR_KEY) for (const id of r.ask || []) this.ctx.waitUntil(book(this.env, id)("ask"));
-    return Response.json(r.reply, { status: r.status, headers: { "Cache-Control": "no-store" } });
+    return Response.json(r.reply, { status: r.status, headers: { "Cache-Control": "no-store", ...(r.group?.next > next && { New: "1" }) } });       // New: one more person
   }
   /* The owner's numbers: written when somebody joins and when the group ends, so a group costs only a few rows. told = what is written already */
   count(old, group) {
@@ -290,19 +309,28 @@ export class Group {
   }
 }
 
-/* Nobody may try all codes: one internet connection gets 20 wrong codes in an hour. A right code is not counted, and the number is deleted after the hour. */
+/* Counts, and forgets by itself. For one internet connection: wrong codes in an hour (20, so nobody can try all codes; a right one is not counted) and the people
+ * who started to share from it today. The one with the name "today" counts these people for the whole page. How many are allowed: RULE.today and RULE.net in groups.js */
 export class Door {
   constructor(ctx) { this.store = ctx.storage; }
-  async fetch(request) {
-    const right = request.url.endsWith("/right"), n = (await this.store.get("wrong") || 0) + (right ? -1 : 1);
-    if (n > 20) return new Response(null, { status: 429 });
-    if (n <= 0) { await this.store.deleteAlarm(); await this.store.deleteAll(); } else {
-      await this.store.put("wrong", n);
-      if (await this.store.getAlarm() == null) await this.store.setAlarm(Date.now() + 3600e3);
-    }
-    return new Response(null, { status: 204 });
+  async add(what, by, max, end) {                                      // -> false: too many
+    const old = await this.store.get(what), x = old?.end > Date.now() ? old : { n: 0, end };
+    x.n += by; if (by > 0 && x.n > max) return false;
+    if (x.n > 0) await this.store.put(what, x); else await this.store.delete(what);
+    await this.forget(); return true;
   }
-  async alarm() { await this.store.deleteAll(); }
+  async forget() {
+    let next = Infinity;
+    for (const k of ["wrong", "people"]) { const x = await this.store.get(k); if (x?.end > Date.now()) next = Math.min(next, x.end); else if (x) await this.store.delete(k); }
+    if (next === Infinity) { await this.store.deleteAlarm(); await this.store.deleteAll(); } else if (await this.store.getAlarm() !== next) await this.store.setAlarm(next);
+  }
+  async fetch(request) {
+    const u = new URL(request.url), hour = Date.now() + 3600e3, night = (Math.floor(Date.now() / 864e5) + 1) * 864e5;
+    const ok = await { "/knock": () => this.add("wrong", 1, 20, hour), "/right": () => this.add("wrong", -1),
+      "/in": () => this.add("people", 1, +u.searchParams.get("max"), night), "/back": () => this.add("people", -1) }[u.pathname]();
+    return new Response(null, { status: ok ? 204 : 429 });
+  }
+  async alarm() { await this.forget(); }
 }
 
 export default {

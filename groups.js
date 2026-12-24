@@ -19,6 +19,10 @@
 export const RULE = { people: 12, pos: 2 * 3600e3, name: 20, every: 10e3, slow: 60e3, many: 20000,
   metres: 100, minute: 60, android: 30,                                             // the helper app: after this distance (m) or this time (s); cost: tools/ski_day.mjs
   silent: 180e3, ask: 900e3,                                           // somebody looks at a friend whose app is silent for 3 min: ask that phone, at most every 15 min (iPhones allow only a few such messages an hour)
+  /* How many people can start to share on one day (it ends at midnight UTC, as Cloudflare's free limits do: 5 PM in Colorado, 6 PM in summer). One person all day costs up to 1.7% of
+   * the free limit, so 55 are safe. The last places are only for friends of groups that exist already: new = no new group from so many people on, join = nobody at all.
+   * net: the same for one internet connection, so that one person or script cannot take all places; not too small, because a whole lodge can share one Wi-Fi */
+  today: { new: 40, join: 55 }, net: { new: 15, join: 25 },
   away: 600e3 };                                                       // 10 min outside the resort = gone home
 
 /* The resorts: middle of the lifts and their reach in km (made from data/geo_*.json, checked by tools/check_groups.mjs) */

@@ -57,3 +57,13 @@ const ask = (body, env) => worker.fetch(new Request(HOME + "/numbers", { method:
 for (const [body, env] of [["", {}], [KEY, {}], ["", { STATS_KEY: "" }], ["short", { STATS_KEY: "short" }], [KEY + "x", { STATS_KEY: KEY }]]) assert.equal((await ask(body, env)).status, 404);
 const got = await (await ask(KEY, { STATS_KEY: KEY })).json(); assert.equal(got.days.length, 6); assert.equal(got.days[0].period, "2026-12-28"); assert.equal(got.total.people, 6); assert.ok(got.uses.some((u) => u.period === "all time" && u.what === "stake" && u.n === 1));
 console.log("ok: the numbers come only with the right key");
+{ const env = { STATS_KEY: KEY, CF_ACCOUNT: "acc", CF_TOKEN: "tok" }, real = globalThis.fetch, asked = []; assert.deepEqual(got.load, { off: true });
+  const one = (date, sum) => ({ sum, dimensions: { date } }); let rows = true, down = false;
+  globalThis.fetch = async (u, o) => { const q = JSON.parse(o.body); asked.push([u, o.headers.Authorization, q.variables.a]); if (down) return Response.json({ data: null, errors: [{ message: "not authorized" }] });
+    if (/rowsWritten/.test(q.query)) return Response.json(rows ? { data: { viewer: { accounts: [{ w1_rows: [], w2_rows: [one("2026-12-24", { rowsWritten: 30 }), one("2026-12-24", { rowsWritten: 4 })] }] } } } : { data: null, errors: [{ message: "unknown field" }] });
+    return Response.json({ data: { viewer: { accounts: [{ w1_requests: [one("2026-12-20", { requests: 7 })], w2_requests: [one("2026-12-24", { requests: 5100 })], w1_stores: [], w2_stores: [one("2026-12-24", { requests: 8000 })] }] } }, errors: null }); };
+  const load = async () => (await (await ask(KEY, env)).json()).load;
+  assert.deepEqual((await load()).days, { "2026-12-20": { requests: 7 }, "2026-12-24": { requests: 5100, stores: 8000, rows: 34 } }); assert.deepEqual(asked[0], ["https://api.cloudflare.com/client/v4/graphql", "Bearer tok", "acc"]);
+  rows = false; let l = await load(); assert.equal(l.days["2026-12-24"].requests, 5100); assert.equal(l.rowsError, "unknown field"); assert.equal(l.error, undefined);
+  down = true; l = await load(); assert.equal(l.error, "not authorized"); asked.length = 0; assert.equal((await ask("x", env)).status, 404); assert.equal(asked.length, 0); globalThis.fetch = real;
+  console.log("ok: the real load from Cloudflare, only with the right key, and a failure does not hide the other numbers"); }

@@ -88,6 +88,9 @@ the key `STATS_KEY` (a secret in the Cloudflare settings of the server), or in t
 | `newly_saved` | devices that got the copy that works without signal |
 | `visits` | how often it was opened (again within 30 minutes = the same visit) |
 
+The real server load comes from Cloudflare's own counts (GraphQL Analytics API; `load` in `worker.js`), for the owner only: requests, questions to the group stores and saved rows for
+each of the last 14 days. It needs two secrets at Cloudflare: `CF_ACCOUNT` (the account number) and `CF_TOKEN` (a token that may only read "Account Analytics"). Without them this part is off.
+
 Table `uses` (`period`, `what`, `n`) tells what people use, for each day, week and all time:
 
 | `what` | Meaning |
@@ -178,6 +181,11 @@ on this computer and on the test page.
 - Cost (`tools/ski_day.mjs`: 6 hours, all with the helper app, a look of one minute every 10 minutes): about 1,000 questions, 1,000 saved rows and 1,700 to 1,800
   questions to the small stores for each person and day. The free plan of Cloudflare (100,000 of each a day) is enough for about 55 skiers on one day
   (10 friends: 18% of it); the plan for $5 a month for many more.
+  The real numbers of each day are on the owner's private page ("Visitor numbers" below).
+- Places for each day (`RULE.today`, `RULE.net` in `groups.js`; counted by `Door` in `worker.js`), so that the free plan is never used up: no new groups after 40 people on one day, nobody
+  new after 55, so the last places are for friends of groups that exist already. From one internet connection: 15 and 25. Who is in a group stays in it. A place is not used by a wrong code
+  or by a person who comes back to the same group. All starts again at midnight UTC (5 PM in Colorado, 6 PM in summer).
+  This stops one person or a simple script. It does not stop a large attack: the free limit can then still be used up, and groups stop until midnight UTC.
   Over the free limit the group gets no answers until 5 PM (midnight UTC); the maps and the lift status still work.
 - **Position with a locked phone.** A web page gets no position then. Who wants it also installs the free app Traccar Client (iPhone, Android).
   The page sets it up with a link, starts it with "Go live" and stops it with "Leave". The app sends `POST /live` with its own secret and the position;

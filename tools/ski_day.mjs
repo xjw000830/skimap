@@ -6,7 +6,7 @@
  * that is wrong. */
 import fs from "node:fs";
 import worker, { Group, Door, Phone } from "../worker.js";
-import { RULE } from "../groups.js";
+import { RULE } from "../groups.js"; Object.assign(RULE.today, { new: 1e9, join: 1e9 }); Object.assign(RULE.net, { new: 1e9, join: 1e9 });       // here as many people as asked
 const [groups = 34, people = 5, metres = RULE.metres] = process.argv.slice(2).map(Number), HOURS = 6, HOME = "https://whereweskiing.com";
 const R = Math.PI / 180, dist = (a, b) => Math.hypot((a[0] - b[0]) * 110540, (a[1] - b[1]) * 111320 * Math.cos(a[0] * R)), any = (l) => l[Math.floor(Math.random() * l.length)];
 const hills = fs.readdirSync(new URL("../data", import.meta.url)).filter((f) => f.startsWith("geo_")).map((f) => {

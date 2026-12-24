@@ -108,13 +108,29 @@ assert.equal((await web({}, HOME, "GET")).status, 404);
 // guessing codes: 20 wrong ones an hour for one connection; right ones do not count
 w = await web({ do: "create", key: key("a"), name: "Ann" }); const right = { do: "join", name: "B", code: w.d.code }, wrong = (c) => web({ do: "join", key: key("x"), name: "X", code: c });
 for (let i = 0; i < 30; i++) assert.equal((await web({ ...right, key: key("b") })).status, 200);
-assert.equal(all.get(ip).storage.data.size, 0);
+assert.equal(all.get(ip).storage.data.get("wrong"), undefined);
 for (let i = 0; i < 20; i++) assert.equal((await wrong(`0000${10 + i}`)).status, 404);
 assert.equal((await wrong("000099")).d.why, "wait"); assert.equal((await web({ ...right, key: key("c") })).d.why, "wait");
 assert.equal((await web({ do: "sync", key: key("b"), code: w.d.code })).status, 200);       // who is in a group stays in it
-ip = "2001:db8:1:2:aaaa::1"; await wrong("000099"); ip = "2001:db8:1:2:bbbb::1"; await wrong("000099"); assert.equal(all.get("2001:db8:1:2").storage.data.get("wrong"), 2);
+ip = "2001:db8:1:2:aaaa::1"; await wrong("000099"); ip = "2001:db8:1:2:bbbb::1"; await wrong("000099"); assert.equal(all.get("2001:db8:1:2").storage.data.get("wrong").n, 2);
 ip = "1.2.3.4"; await later(61 * MIN); assert.equal((await web({ ...right, key: key("c") })).status, 200);
 // the helper app at /live
+// places for each day: from one connection, and on the whole page. The last ones are for friends of groups that exist already
+{ await later((Math.floor(clock / 864e5) + 1) * 864e5 - clock + MIN); assert.ok(![...all.values()].some((o) => o.storage.data.has("people")));       // midnight UTC: nothing is left of the counts
+  let k = 0; const who = () => String(++k).padStart(24, "f"), count = (n) => all.get(n)?.storage.data.get("people")?.n || 0, was = ip, make = () => web({ do: "create", key: who(), name: "M" }), join = (code, key = who()) => web({ do: "join", key, name: "J", code });
+  ip = "5.5.5.1"; const first = (await make()).d.code; assert.equal(count(ip), 1); assert.equal(count("today"), 1);
+  const twice = who(); await join(first, twice); await join(first, twice); await join("000123"); await web({ do: "create", key: who(), name: " " }); await web({ do: "sync", key: twice, code: first }); assert.equal(count(ip), 2); assert.equal(count("today"), 2);       // the same person again, a wrong code, no name: no place used
+  for (let i = 2; i < RULE.net.new; i++) assert.equal((await make()).status, 200);
+  assert.equal((await make()).d.why, "many"); ip = "5.5.5.2"; const second = (await make()).d.code; ip = "5.5.5.1";
+  for (let i = RULE.net.new; i < RULE.net.join; i++) assert.equal((await join(second)).status, 200);
+  assert.equal((await join(second)).d.why, "many"); assert.equal(count("today"), RULE.net.join + 1); assert.equal(all.get(ip).storage.data.get("wrong")?.n, 1);       // "many" is not a wrong code
+  let net = 10; const codes = []; while (count("today") < RULE.today.new) { ip = `5.5.6.${net++}`; const r = await make(); assert.equal(r.status, 200); codes.push(r.d.code); }
+  const err = console.error; console.error = () => {}; ip = "5.5.7.1"; assert.equal((await make()).d.why, "busy"); assert.equal(count(ip), 0);       // a new group: no. The place of the connection went back
+  while (count("today") < RULE.today.join) { ip = `5.5.8.${net++}`; assert.equal((await join(codes[net % codes.length])).status, 200); }
+  ip = "5.5.7.1"; assert.equal((await join(codes[0])).d.why, "busy"); console.error = err; assert.equal((await web({ do: "sync", key: twice, code: first })).status, 200);       // who is in stays in
+  assert.equal((await web({ do: "leave", key: twice, code: first })).status, 200);
+  await later((Math.floor(clock / 864e5) + 1) * 864e5 - clock); assert.equal((await make()).status, 200); assert.equal(count("today"), 1);       // the next day
+  await later(2 * 864e5); assert.ok([...all.values()].every((o) => !o.storage.data.size)); ip = was; }
 const send = async (f) => { const r = await worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(f) }), env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs); return `${r.status} ${await r.text()}`; };
 const at = (lat, more = {}) => ({ id: L, lat, lon: -106.82, timestamp: Math.round(clock / 1e3), accuracy: 6, altitude: 3000, speed: 9, batt: 80, ...more });
 assert.equal(await send(at(39.1)), "200 OK"); assert.equal(all.get(L).storage.data.size, 0);       // no group: nothing is kept
@@ -128,7 +144,7 @@ w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await web(
 assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.5); assert.equal(all.get(c1).storage.data.size, 0);
 await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); assert.equal(all.get(L).storage.data.size, 0); assert.equal(await send(at(39.6)), "200 OK");
 w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const end5 = endOf(clock); await later(end5 - clock - 1); await send(at(39.7)); assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.7);
-await later(1); assert.ok([...all.values()].every((o) => !o.storage.data.size));       // 5 PM: nothing is left at all
+await later(1); assert.ok([...all.values()].every((o) => [...o.storage.data.keys()].every((k) => k === "people")));       // the end: nothing is left but the count of today's places, a plain number
 const kept = new Map(); let asked = 0; globalThis.caches = { default: { async match(u) { const x = kept.get(u); return x && x.end > clock ? new Response(x.text) : undefined; }, async put(u, r) { kept.set(u, { text: await r.text(), end: clock + 1e3 * r.headers.get("Cache-Control").match(/\d+/)[0] }); }, async delete(u) { kept.delete(u); } } };
 const get = PHONES.get; env.PHONES = { ...PHONES, get: (n) => { asked++; return get(n); } }; const wait = { waitUntil: (p) => p }, drive = () => worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(at(39.7)) }), env, wait);
 for (let i = 0; i < 100; i++) { await drive(); await later(12e3); } assert.equal(asked, 8);       // forgotten on a drive of 20 minutes: 100 positions, 8 questions to the book

@@ -96,7 +96,8 @@ const Friends = (() => {
     if (ok) toast("You left the group", 3000, "ok"); else toast("No signal: friends still see your last place", 6000, "warn");
   }
   const WHY = { gone: "No group has this code. Groups end at 5 PM.", full: "This group is full (12 people).", name: "Type your name first.",
-    net: "No connection. Try again.", code: "A code has 6 digits.", wait: "Too many wrong codes. Try again in 1 hour." };
+    net: "No connection. Try again.", code: "A code has 6 digits.", wait: "Too many wrong codes. Try again in 1 hour.",
+    busy: "Sharing is full for today. Try again tomorrow.", many: "Too many people on this Wi-Fi today. Turn Wi-Fi off and try again." };
   async function go(what, twin = "ask") {                                             // the buttons "Create a group" and "Join"
     const typed = $("#friends [name=code]"), name = F.twin ? me.name : $("#friends [name=who]").value.trim(), code = what === "create" ? undefined : F.form === "code" ? cleanCode(typed ? typed.value : F.typed) : F.invite.code;
     const show = (why) => {                                             // the form stays as it is, so the keyboard stays open
