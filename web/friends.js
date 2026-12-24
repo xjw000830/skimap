@@ -15,7 +15,7 @@ const Friends = (() => {
      app = the helper app: key = its secret, m = its settings (setup below), code = the group that knows it, on = started, ok = a position came through, remote = the server can stop it */
   const me = (() => { try { return JSON.parse(localStorage.getItem("skiprep.friends")) || {}; } catch { return {}; } })();
   const save = () => localStorage.setItem("skiprep.friends", JSON.stringify(me));
-  const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0, metres: 100, minute: 60, android: 30, heard: null, tapped: 0, fresh: true, due: 0, ready: 0, from: 0, last: false, back: false, later: false };
+  const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, sure: false, edit: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0, metres: 100, minute: 60, android: 30, heard: null, tapped: 0, fresh: true, due: 0, ready: 0, from: 0, seen: 0, last: false, back: false, later: false };
 
   /* an invitation: ...#g=427183&by=Ben. The part after # is never sent to a server */
   function readLink() {
@@ -137,7 +137,8 @@ const Friends = (() => {
   /* This page's own position. When Traccar sends it already, the page does not ask "Allow location?" again at each visit: it takes its own only when that is
    * allowed without a question (then friends get it every 10 s while the page is open, not every 100 m or minute) */
   const appLive = () => !!me.app?.on && !F.home && !!F.heard && Date.now() - F.heard < LIVE;
-  const appQuiet = () => !!me.code && !!me.app?.on && !!F.at && !F.home && !F.lost && !waiting() && !(appLive() && !testing());       // Traccar should send and does not: friends see me grey when this page closes
+  const appQuiet = () => !!me.code && !!me.app?.on && !!F.at && !F.home && !F.lost && judged() && !waiting() && !(appLive() && !testing());       // Traccar should send and does not: friends see me grey when this page closes
+  const judged = () => F.lost || F.at >= F.seen;                         // F.seen = when this page came back on the screen: until the first answer after that, its news is old, and it warns of nothing
   const allowed = async () => { try { return (await navigator.permissions.query({ name: "geolocation" })).state === "granted"; } catch { return false; } };
   async function locate() {
     if (me.code && F.watch == null && !F.blocked && me.app?.on && (!F.at || appLive()) && !await allowed()) return;       // after each answer of the server it looks again
@@ -197,20 +198,23 @@ const Friends = (() => {
   const testing = () => !!me.app?.on && (!!me.app.test || !me.app.ok);
   const again = () => {
     if (document.hidden) { if (F.last && opened()) { me.app.home = true; F.back = true; save(); } return; }       // away from the last step: on the Home Screen
+    F.seen = Date.now();
     if (F.back) { F.back = false; F.from = Date.now(); F.due = Math.max(F.from + 15e3, (F.heard || F.tapped) + 75e3); render(); if (opened()) fit(); }       // Traccar sends 60 s after its last position, or at once when that is over
     if (!F.fresh || !testing()) return; F.fresh = false; F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; if (F.form === "app") F.form = "start"; if (opened()) { render(); fit(); }       // once after "Go live", not at each look at the page
   };
   const waiting = () => Date.now() < F.due && !(F.heard > F.tapped);       // just tapped "Go live", and no position since: an older one does not count
   const first = () => !!me.code && !!me.app?.on && !!me.app.test && !me.app.ok && me.app.m === setup() && !F.home && !F.later;       // the first test is step 4 of the set-up; F.later = the person closed the card (×): the group then shows "Finish setup"
   /* What the card shows during the test. A green check comes only when all is done (take); until then a bar in the set-up, a small wheel in the group. Then one thing to do, if there is one */
+  const GOING = "Going live… You can lock your phone.";                 // set up before, so Traccar goes on by itself; only this page waits for the proof
   function testView() {
     const sent = F.heard > me.app.test - 75e3;                          // Traccar has a position at all; 75 s: it leaves out a position within 60 s of its last one
     const wait = (text, hint) => { if (F.lost) text = "Waiting for signal…"; return first() ? `<p class="hint"><b>${text}</b></p><div class="bar" role="progressbar" aria-label="${text}"><i></i></div><p class="hint">${hint}</p>` : `<p class="testing"><i></i>${text}</p>`; };
-    if (!IPHONE) return waiting() ? wait("Setting up…", "You can use the map now.") : note("warn", "Not live yet. Set Traccar’s location to “Allow all the time”. Then tap Go live.") + GO;
+    if (!judged()) return wait(me.app.ok ? GOING : me.app.home ? "Almost done…" : "Setting up…", IPHONE && !me.app.home ? "Keep this page open." : "You can use the map now.");
+    if (!IPHONE) return waiting() ? wait(me.app.ok ? GOING : "Setting up…", "You can use the map now.") : note("warn", "Not live yet. Set Traccar’s location to “Allow all the time”. Then tap Go live.") + GO;
     if (F.at && !F.lost && Date.now() - F.tapped > 20e3 && !sent) return note("warn", "Traccar gets no position. Turn it on: Settings › Apps › Traccar Client › Location. Then tap Go live.") + GO;       // "Don't Allow"
     if (!me.app.home && (!me.app.ok || !waiting())) return Date.now() < F.ready || !sent ? wait("Setting up…", "Keep this page open.")
       : F.later ? `${ONLY()}<button class="big" data-do="finish">Finish setup</button>` : LAST;       // the picture comes by itself when the iPhone is ready. Who went to the Home Screen before, got the question there
-    return waiting() ? wait(me.app.ok ? "Going live…" : "Almost done…", "You can use the map now.") : note("warn", me.app.home === 2 ? "Not live yet. Open Settings › Apps › Traccar Client › Location and tap “Always”. Then tap Go live." : "Almost done. Tap Go live one more time.") + GO;       // "Keep Only While Using" works after Traccar was opened again
+    return waiting() ? wait(me.app.ok ? GOING : "Almost done…", "You can use the map now.") : note("warn", me.app.home === 2 ? "Not live yet. Open Settings › Apps › Traccar Client › Location and tap “Always”. Then tap Go live." : "Almost done. Tap Go live one more time.") + GO;       // "Keep Only While Using" works after Traccar was opened again
   }
   function startApp() { let undo; me.app.on = true; me.app.test = Date.now(); if (me.app.home === true) me.app.home = 2; else delete me.app.home; save(); F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; F.fresh = true; F.heard = null; F.gone = F.later = false; render(); if (opened()) fit(); openApp("action/start", () => { undo = noApp(); }, () => undo?.()); }
   function stopApp() {                                                  // it counts only when the other app really opened: this page went away soon, and came back (a reload does not come back)
@@ -231,7 +235,7 @@ const Friends = (() => {
     const el = $("#app"); if (!el) return;
     const on = me.app?.on && !F.home, min = F.heard && Math.round((Date.now() - F.heard) / 60e3);
     const quiet = appQuiet();
-    const say = !on ? "" : testing() ? testView() : quiet && F.heard ? note("warn", `Traccar stopped sending ${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h`} ago. No signal? Else tap Go live.`) + GO
+    const say = !on ? "" : testing() ? testView() : !judged() && !appLive() ? '<p class="testing"><i></i>Checking…</p>' : quiet && F.heard ? note("warn", `Traccar stopped sending ${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h`} ago. No signal? Else tap Go live.`) + GO
       : F.heard && !waiting() ? `<p class="okay">${CHECK}Live, also when locked · ${min < 1 ? "now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`}</p>` : quiet ? GO : '<p class="testing"><i></i>Waiting for Traccar…</p>';
     const back = IPHONE ? "◀ at the top left" : "Back";                  // Traccar has no link back (lib/main.dart): one tap is the shortest way
     const set = me.app?.m === setup(), now = first() ? 4 : set ? 3 : me.app?.got || me.app?.ok ? 2 : 1;       // connected, with the rule of today; the step to do now. Only this one shows: nobody reads three
@@ -300,7 +304,7 @@ const Friends = (() => {
   }
   const refit = () => { const c = $("#panel").classList; if (sheet() && opened() && !c.contains("typing") && !c.contains("drag") && measure()) fitList(); };       // somebody joined, or a line came or went
   const fit = () => { if (!$("#panel").classList.contains("typing")) putUp(); };        // another form: another height
-  function open() { globalThis.Used?.("friends_see"); $("#panel").classList.add("fr"); render(); if (sheet()) putUp(); else showPanel(true); if (Date.now() - F.asked > EVERY) sync(); }
+  function open() { globalThis.Used?.("friends_see"); $("#panel").classList.add("fr"); const old = Date.now() - F.asked > EVERY; if (old) F.seen = Date.now(); render(); if (sheet()) putUp(); else showPanel(true); if (old) sync(); }
   function close() { $("#panel").classList.remove("fr"); F.later ||= F.last || first(); F.sure = F.edit = F.twin = false; F.err = ""; F.form = "start"; if (sheet()) showPanel(false); else renderList(); }
   const nameBox = () => `<label>Your name<input name="who" maxlength="20" autocomplete="given-name" autocapitalize="words" spellcheck="false" enterkeyhint="go" value="${esc(me.name)}"></label>`;
   const note = (kind, text) => `<p class="note ${kind}">${SIGNS[kind]}<span>${text}</span></p>`;       // a line in the card, with the same signs as toast()

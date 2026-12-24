@@ -181,7 +181,8 @@ on this computer and on the test page.
       - A page cannot make the second question come, and Safari opens no link to the Settings app ("address is invalid"; `App-prefs:`, `settings-navigation:` and `app-settings:` tried, simulator, iOS 27.3).
     - So the page works with every answer (many users just tap one); only the last question has a picture of the best one. The set-up has 4 steps: get the app, connect, "Go live", and the test (`first`, `testing`, `again`, `testView` in `web/friends.js`).
       A green check comes only at the real end, when a position came from the background; before, people saw a check and then one more step. Step 4:
-      1. Back from Traccar: a bar "Setting up…", 13 s on an iPhone. Later "Go live" taps, from the group: only a small line "Setting up…" or "Going live…".
+      1. Back from Traccar: a bar "Setting up…", 13 s on an iPhone. Later "Go live" taps, from the group: only a small line "Going live… You can lock your phone." (Traccar goes on by itself; only the page waits for the proof).
+         Whoever comes back to the page sees no warning before the first new answer of the server (`judged`): before, old news showed a wrong card for half a second.
       2. First time on an iPhone, when the bar is full: two still pictures, "Return to the Home Screen" and "Tap Change to Always Allow" (`LAST`; a moving picture was hard to understand). On the Home Screen the second question comes. Who goes there earlier by themself gets the
          question there too, if it is more than about 12 s after Traccar. Step 4 has no "Later" or "Back"; who closes the card (×) finds a button "Finish setup" in the group. After "Allow Once" it is not needed.
          Why 13 s (log of `locationd` in the simulator, and the recording of 2026-12-23): iOS counts Traccar as "in use" for 10 s after it left the screen; after that it needs one new position; and it asks only at
