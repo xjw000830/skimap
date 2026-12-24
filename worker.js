@@ -1,5 +1,5 @@
 /* Small server at Cloudflare (settings: wrangler.jsonc). Cloudflare serves the files of the page by itself; this program
- * answers only five kinds of address:
+ * answers only these kinds of address:
  *   now/<resort>     the newest status and weather of one resort in one small answer, so that a phone does not have to ask
  *                    4 sources itself. It is read with the page's own program web/direct.js, from the same sources.
  *                    now/<resort>,<resort>,... gives in one answer those that are kept at the moment; the page asks for a missing one
@@ -7,11 +7,13 @@
  *   relay/<resort>   Eldora, Copper, Aspen Snowmass and Loveland do not answer web pages of others: their lifts, runs and
  *                    snow reports (Loveland: its public report page), passed on unchanged.
  *   count            counts a visit (web/count.js). It only takes.
- *   numbers          the visitor numbers, only for the owner: the question must bring the secret key STATS_KEY, else "Not found".
+ *   report           a problem: an error of the page, or a sentence that somebody wrote (web/report.js). It only takes.
+ *   numbers          the visitor numbers and the reports, only for the owner: the question must bring the secret key STATS_KEY, else "Not found".
  *   group            a group of friends who see each other on the map (rules: groups.js, page part: web/friends.js).
  * An answer of now and relay is kept for 2 minutes, so many visitors still mean few questions to the sources. When this server or a
  * source fails, the page asks the sources itself, and else shows its last data with their age. */
 import "./web/direct.js";                                              // -> globalThis.Direct
+import "./web/report.js";                                              // -> globalThis.Report.clean
 import { answer, tidy, due, totals, newCode, cleanCode, cleanLive } from "./groups.js";
 
 const BASE = { eldora: "https://api.eldora.com/api/v1/dor/drupal", copper: "https://api.coppercolorado.com/api/v1/dor/drupal" };
@@ -72,7 +74,7 @@ async function ready(keys, { url }) {                                  // -> JSO
  * A 4th table, uses (period, what, n), counts what people use: from the page the devices that used a part of it (1 = first time today,
  * 2 = also this week, 3 = also ever), from the groups of friends sums such as the minutes shared (totals in groups.js). */
 const RESORTS = ["abasin", "aspen", "beavercreek", "breckenridge", "copper", "crestedbutte", "eldora", "keystone", "loveland", "snowmass", "steamboat", "vail", "winterpark"];
-const USES = new Set(["weather", "map", "run", "gps", "stake", "share", "friends_see", "friends_in", "friends_app", ...RESORTS.map((k) => `map_${k}`)]);
+const USES = new Set(["weather", "map", "run", "gps", "stake", "share", "friends_see", "friends_in", "friends_app", "setup_see", "setup_connect", "setup_go", "setup_done", "live_go", "live_ok", ...RESORTS.map((k) => `map_${k}`)]);
 const periods = () => {                                                // today, this week, all time; Denver time
   const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), mon = new Date(day + "T12:00Z");
   mon.setUTCDate(mon.getUTCDate() - (mon.getUTCDay() + 6) % 7);
@@ -82,7 +84,7 @@ const add = (env, rows) => env.VISITS.batch([                          // rows: 
   env.VISITS.prepare("CREATE TABLE IF NOT EXISTS uses (period TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (period, what)) WITHOUT ROWID"),
   env.VISITS.prepare("INSERT INTO uses SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?) WHERE true ON CONFLICT (period, what) DO UPDATE SET n = n + excluded.n").bind(JSON.stringify(rows))]);
 const COLS = ["people", "new_people", "returning_people", "home_screen_app", "newly_saved", "visits"];
-async function count(request, env) {
+async function count(request, env, ctx) {
   const { origin } = new URL(request.url);
   if (request.headers.get("Origin") !== origin) return new Response("Not found", { status: 404 });
   let m; try { m = JSON.parse((await request.text()).slice(0, 1000)); } catch { /* not ours */ }
@@ -99,7 +101,31 @@ async function count(request, env) {
   await env.VISITS.batch(rows.flatMap(([table, period, n]) => [
     env.VISITS.prepare(`CREATE TABLE IF NOT EXISTS ${table} (period TEXT PRIMARY KEY, ${COLS.map((c) => `${c} INTEGER NOT NULL`).join(", ")})`),
     env.VISITS.prepare(`INSERT INTO ${table} VALUES (?, ${COLS.map(() => "?").join(", ")}) ON CONFLICT (period) DO UPDATE SET ${COLS.map((c) => `${c} = ${c} + excluded.${c}`).join(", ")}`).bind(period, ...n)]));
+  ctx.waitUntil?.(forgetOld(env));
   return new Response(null, { status: 204 });
+}
+
+/* Reports of problems: 2 tables, deleted after 30 days. errors (day, what, place, part, device, version, n) has one row for equal errors of a day, with their number;
+ * notes (at, text, part, device, version) has the sentences that people wrote. Nothing else is kept: no name, address or number of a device. At most 200 rows and
+ * 100 notes a day, so nobody can fill the database. The test page has no database: it checks a report and keeps nothing (saved: false). */
+const KEPT = 30, FIELDS = { part: new RegExp(`^(start|weather|${RESORTS.join("|")})$`), version: /^(\d{1,3}\.\d{1,4}|test)$/, device: /^[A-Za-z]{2,10}, [A-Za-z ]{2,20}( \d{1,3})?$/ };
+const denver = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Denver" });
+const forgetOld = (env) => { const old = Date.now() - KEPT * 864e5; return Promise.all([["errors", "day", denver(old)], ["notes", "at", new Date(old).toISOString()]].map(async ([table, col, t]) => { try { await env.VISITS.batch([env.VISITS.prepare(`DELETE FROM ${table} WHERE ${col} < ?`).bind(t)]); } catch { /* no table yet */ } })); };
+async function report(request, env, ctx) {
+  if (request.headers.get("Origin") !== new URL(request.url).origin) return new Response("Not found", { status: 404 });
+  let q; try { q = JSON.parse((await request.text()).slice(0, 8000)); } catch { /* not ours */ }
+  const field = (o) => Object.entries(FIELDS).map(([k, good]) => (good.test(o?.[k]) ? o[k] : "?")), sql = [];
+  if (typeof q?.note === "string" && q.note.trim()) {
+    sql.push(["CREATE TABLE IF NOT EXISTS notes (at TEXT NOT NULL, text TEXT NOT NULL, part TEXT NOT NULL, version TEXT NOT NULL, device TEXT NOT NULL)"],
+      ["INSERT INTO notes SELECT ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM notes WHERE at >= ?) < 100", new Date().toISOString().slice(0, 16) + "Z", q.note.trim().slice(0, 500), ...field(q), new Date(Date.now() - 864e5).toISOString()]);
+  } else if (Array.isArray(q?.errors)) {
+    const day = denver(Date.now()), list = q.errors.slice(0, 10).map((e) => [Report.clean(e?.what), /^([\w-]+\.(js|html):\d{1,6}|memory\?)$/.test(e?.place) ? e.place : "", ...field(e)]).filter(([what]) => what);
+    if (list.length) sql.push(["CREATE TABLE IF NOT EXISTS errors (day TEXT NOT NULL, what TEXT NOT NULL, place TEXT NOT NULL, part TEXT NOT NULL, version TEXT NOT NULL, device TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what, place, part, version, device)) WITHOUT ROWID"],
+      ...list.map((e) => ["INSERT INTO errors SELECT ?, ?, ?, ?, ?, ?, 1 WHERE (SELECT count(*) FROM errors WHERE day = ?) < 200 ON CONFLICT (day, what, place, part, version, device) DO UPDATE SET n = n + 1", day, ...e, day]));
+  }
+  if (!sql.length) return new Response("Bad request", { status: 400 });
+  if (env.VISITS) { await env.VISITS.batch(sql.map(([s, ...v]) => (v.length ? env.VISITS.prepare(s).bind(...v) : env.VISITS.prepare(s)))); ctx.waitUntil?.(forgetOld(env)); }
+  return Response.json({ saved: !!env.VISITS });
 }
 
 /* The owner's own page (a file on the owner's computer) sends the key in the body, so it is in no address and no log. The key is a
@@ -111,8 +137,8 @@ async function numbers(request, env) {
   if (key.length < 20 || await hash(given) !== await hash(key)) return new Response("Not found", { status: 404, headers: open });
   const read = (sql) => env.VISITS.prepare(sql).all().then((r) => r.results, (e) => { if (/no such table/.test(e.message)) return []; throw e; });
   const all = (table) => read(`SELECT * FROM ${table} ORDER BY period DESC LIMIT 400`);
-  const [days, weeks, total, uses] = await Promise.all([all("days"), all("weeks"), all("total"), read("SELECT * FROM uses ORDER BY period DESC LIMIT 8000")]);      // words ("from", "all time") come before days, so only old days can be cut off
-  return Response.json({ today: new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), days, weeks, total: total[0] || null, uses }, { headers: open });
+  const [days, weeks, total, uses, errors, notes] = await Promise.all([all("days"), all("weeks"), all("total"), read("SELECT * FROM uses ORDER BY period DESC LIMIT 8000"), read("SELECT * FROM errors ORDER BY day DESC LIMIT 3000"), read("SELECT * FROM notes ORDER BY at DESC LIMIT 500")]);      // words ("from", "all time") come before days, so only old days can be cut off
+  return Response.json({ today: new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), days, weeks, total: total[0] || null, uses, errors, notes }, { headers: open });
 }
 
 /* POST /live: the helper app Traccar Client sends one position of a phone that is locked. It knows only its own secret ("id"), not the group.
@@ -266,7 +292,9 @@ export default {
     if (request.method === "POST" && new URL(request.url).pathname === "/live")
       return live(request, env, ctx).catch((e) => { console.error("live", e.name); return new Response("Failed", { status: 503 }); });
     if (request.method === "POST" && new URL(request.url).pathname === "/count")
-      return count(request, env).catch((e) => { console.error("count", e.message); return new Response("Not counted", { status: 503 }); });
+      return count(request, env, ctx).catch((e) => { console.error("count", e.message); return new Response("Not counted", { status: 503 }); });
+    if (request.method === "POST" && new URL(request.url).pathname === "/report")
+      return report(request, env, ctx).catch((e) => { console.error("report", e.message); return new Response("Not saved", { status: 503 }); });
     if (request.method === "POST" && new URL(request.url).pathname === "/numbers")
       return numbers(request, env).catch((e) => { console.error("numbers", e.message); return new Response("Failed", { status: 503, headers: { "Access-Control-Allow-Origin": "*" } }); });
     const [, kind, key] = new URL(request.url).pathname.match(/^\/(relay|now)\/([a-z,]{1,300})$/) || [];

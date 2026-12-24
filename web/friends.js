@@ -52,7 +52,7 @@ const Friends = (() => {
     const old = F.people, first = !F.at, known = new Set(old.map((p) => p.n)), now = new Set(d.people.map((p) => p.n));
     F.at = Date.now(); F.lost = false; F.you = d.you; F.next = d.next || EVERY; me.ends = F.at + d.left; save(); F.metres = d.metres || F.metres; F.minute = d.minute || F.minute; F.android = d.android || F.android;
     F.heard = d.heard == null ? null : F.at - d.heard; if (F.watch == null && !F.blocked) locate(); globalThis.Used?.("friends_in"); if (F.heard) globalThis.Used?.("friends_app");
-    if (F.tapped && F.heard > F.tapped && testing()) { me.app.ok = true; delete me.app.test; delete me.app.home; F.due = 0; save(); F.form = F.form === "app" ? "start" : F.form; if (opened()) { render(); fit(); } else toast("Traccar is connected", 3000, "ok"); }       // the open card says it itself: "Live, also when locked"
+    if (F.tapped && F.heard > F.tapped && testing()) { globalThis.Used?.(me.app.ok ? "live_ok" : "setup_done"); me.app.ok = true; delete me.app.test; delete me.app.home; F.due = 0; save(); F.form = F.form === "app" ? "start" : F.form; if (opened()) { render(); fit(); } else toast("Traccar is connected", 3000, "ok"); }       // the open card says it itself: "Live, also when locked"
     F.people = d.people.map((p) => ({ ...p, at: F.at - p.age, gone: p.left != null ? F.at - p.left : null, me: p.n === d.you, color: p.n === d.you ? YOU : COLORS[(p.n - 1) % COLORS.length] }))
       .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
     const home = F.people.find((p) => p.me)?.gone != null; if (home && !F.home) appOff(); F.home = home;
@@ -189,7 +189,7 @@ const Friends = (() => {
   const setup = () => `${rule().distance}/${rule().interval}/always`;       // another value: the page asks to connect again
   const gotApp = (ms) => { F.gone = false; me.app.got = true; save(); setTimeout(() => { if (F.form === "app") { render(); fit(); } }, ms); };       // to the App Store: the next button is there when this page comes back
   function setUpApp() {
-    me.app.m = setup(); delete me.app.ok; save(); F.gone = false; renderApp(); let undo;
+    globalThis.Used?.("setup_connect"); me.app.m = setup(); delete me.app.ok; save(); F.gone = false; renderApp(); let undo;
     openApp("config?" + new URLSearchParams({ url: `${location.origin}/live`, id: me.app.key, accuracy: "high", ...rule(), heartbeat: 0, stop_detection: false, buffer: false }), () => { undo = noApp(); }, () => undo?.());
   }
   /* The test after each "Go live": a position counts only when it was sent after this page came back, so while Traccar is in the background. Why: README.md, "Permissions".
@@ -216,7 +216,7 @@ const Friends = (() => {
       : F.later ? `${ONLY()}<button class="big" data-do="finish">Finish setup</button>` : LAST;       // the picture comes by itself when the iPhone is ready. Who went to the Home Screen before, got the question there
     return waiting() ? wait(me.app.ok ? GOING : "Almost done…", "You can use the map now.") : note("warn", me.app.home === 2 ? "Not live yet. Open Settings › Apps › Traccar Client › Location and tap “Always”. Then tap Go live." : "Almost done. Tap Go live one more time.") + GO;       // "Keep Only While Using" works after Traccar was opened again
   }
-  function startApp() { let undo; me.app.on = true; me.app.test = Date.now(); if (me.app.home === true) me.app.home = 2; else delete me.app.home; save(); F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; F.fresh = true; F.heard = null; F.gone = F.later = false; render(); if (opened()) fit(); openApp("action/start", () => { undo = noApp(); }, () => undo?.()); }
+  function startApp() { let undo; globalThis.Used?.(me.app.ok ? "live_go" : "setup_go"); me.app.on = true; me.app.test = Date.now(); if (me.app.home === true) me.app.home = 2; else delete me.app.home; save(); F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; F.fresh = true; F.heard = null; F.gone = F.later = false; render(); if (opened()) fit(); openApp("action/start", () => { undo = noApp(); }, () => undo?.()); }
   function stopApp() {                                                  // it counts only when the other app really opened: this page went away soon, and came back (a reload does not come back)
     const t = Date.now(); let went = false;
     const look = () => {
@@ -380,7 +380,7 @@ const Friends = (() => {
   }
 
   const invite = () => share(new URL(`?go=${S.cur}#g=${me.code}&by=${encodeURIComponent(me.name || "")}`, location.href).href);
-  const DO = { close, setUpApp, startApp, stopApp, app: () => { me.app ||= { key: secret() }; save(); F.gone = false; F.form = "app"; render(); fit(); sync(); },       // the group must know the app before its first position
+  const DO = { close, setUpApp, startApp, stopApp, app: () => { globalThis.Used?.("setup_see"); me.app ||= { key: secret() }; save(); F.gone = false; F.form = "app"; render(); fit(); sync(); },       // the group must know the app before its first position
     create: () => go("create"), join: () => go("join"), twinYes: () => go("join", "yes"), twinNo: () => go("join", "no"), invite, leave, code: () => { F.form = "code"; F.err = F.typed = ""; keepName(); render(); startTyping($(`#friends [name=${me.name ? "code" : "who"}]`)); }, getApp: () => { gotApp(1500); }, gotApp: () => { gotApp(0); }, finish: () => { F.later = false; render(); fit(); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); fit(); },
     no: () => { forget(); if (me.code) render(); else close(); }, sure: () => { F.sure = true; render(); refit(); }, stay: () => { F.sure = false; render(); refit(); },
     edit: () => { F.edit = true; renderPeople(); const b = $("#people input"); startTyping(b); b.select(); },

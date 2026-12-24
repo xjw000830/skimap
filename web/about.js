@@ -48,6 +48,7 @@
       <ul>${POSITION.map(([e, text]) => `<li>${em(e)}<span>${text}</span></li>`).join("")}</ul>
       ${head("📊", "What we count")}
       <p>We count how often parts of this page are used. We save no name, position or device number with it.</p>
+      <p>When something breaks, the page sends us the error, the version, the type of phone and the open resort, also without a name or position. So does “Report a problem” in the menu, with your words. We delete both after 30 days.</p>
       ${head("🎫", "Not an official page")}
       <p>Not connected to Ikon Pass, Epic Pass or the resorts; their names and logos belong to them.</p>
       ${head("🗺️", "Where the data come from")}

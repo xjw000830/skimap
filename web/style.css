@@ -80,7 +80,11 @@ button { font: inherit; cursor: pointer; }
 .wxhead .rf { margin-left: auto; } #weather + .rf { display: none; }
 /* how to add the page to the home screen: a window at the bottom of a phone */
 #how { width: min(420px, 100vw - 24px); max-width: none; margin: auto auto calc(12px + env(safe-area-inset-bottom)); padding: 20px; border: 0; border-radius: 22px; background: var(--panel); color: var(--ink); font-size: 16px; line-height: 1.45; box-shadow: 0 10px 40px #0005; }
-#how::backdrop { background: #070c148c; }
+#how::backdrop, #say::backdrop { background: #070c148c; }
+#say { width: min(420px, 100vw - 24px); max-width: none; margin: calc(12px + env(safe-area-inset-top)) auto auto; padding: 18px 20px 20px; border: 0; border-radius: 22px; background: var(--panel); color: var(--ink); font-size: 16px; line-height: 1.4; box-shadow: 0 10px 40px #0005; }
+#say h3 { margin: 0 0 12px; font-size: 18px; } #say textarea { display: block; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 11px; background: var(--raised); color: var(--ink); font: inherit; resize: none; outline: none; } #say textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #0b4fa31f; }
+#say p { margin: 10px 0 14px; font-size: 13px; } #say .bad { display: flex; align-items: center; gap: 8px; margin-bottom: 0; color: var(--lift); font-weight: 600; font-size: 14px; } #say .bad[hidden] { display: none; } #say .bad svg { flex: none; width: 18px; height: 18px; }
+#say div { display: flex; gap: 10px; } #say button { flex: 1; height: 46px; border: 0; border-radius: 13px; background: var(--accent); color: var(--panel); font-size: 16px; font-weight: 650; } #say .no { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); color: var(--accent); } #say button:disabled { opacity: .5; }
 #how .app { display: flex; align-items: center; gap: 13px; } #how .app img { width: 54px; height: 54px; border-radius: 12px; }
 #how .app b { display: block; font-size: 18px; } #how .app span { color: var(--muted); font-size: 14px; }
 #how ol { list-style: none; counter-reset: n; margin: 20px 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }

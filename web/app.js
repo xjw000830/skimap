@@ -774,6 +774,7 @@ const ICON = {
   again: '<svg viewBox="0 0 24 24"><path d="M19 13a7 7 0 1 1-7-7h2M11 2.5 14.5 6 11 9.5"/></svg>',
   tabs: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5.5 15A2.5 2.5 0 0 1 3 12.5V5.5A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5"/></svg>',
   temp: '<svg viewBox="0 0 24 24"><path d="M14 14V5a2.5 2.5 0 0 0-5 0v9a4.5 4.5 0 1 0 5 0zM11.5 9v8"/></svg>',
+  flag: '<svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.500 0 0 1 5.500 4h13A1.500 1.500 0 0 1 20 5.500v9a1.500 1.500 0 0 1-1.500 1.500H11l-4.500 4v-4h-1A1.500 1.500 0 0 1 4 14.500zM12 7v3.500M12 13v.01"/></svg>',
   dots: '<svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></svg>',
   dotsUp: '<svg viewBox="0 0 24 24"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="4"/></svg>',
 };
@@ -797,7 +798,7 @@ function addSteps() {                                       // as few words as p
    When only Share is left (a computer, or opened from the home screen), the button is Share itself */
 function renderMore() {
   $("#more").innerHTML = ICON.dotsUp; $("#more").classList.toggle("new", !!newVersion);
-  $("#menu").innerHTML = `${newVersion ? `<button role="menuitem" class="up">${ICON.again}Update to ${esc(newVersion)}</button>` : ""}<button role="menuitem">${ICON.share}Share</button>${canAdd() ? `<button role="menuitem" class="add">${ICON.add}Add to Home Screen</button>` : ""}<button role="menuitem" class="unit" aria-label="Temperature in ${unit()}, change">${ICON.temp}Temp<span class="seg2"><b${celsius ? "" : ' class="on"'}>°F</b><b${celsius ? ' class="on"' : ""}>°C</b></span></button><small>Version ${esc(VERSION)}</small>`;
+  $("#menu").innerHTML = `${newVersion ? `<button role="menuitem" class="up">${ICON.again}Update to ${esc(newVersion)}</button>` : ""}<button role="menuitem">${ICON.share}Share</button>${canAdd() ? `<button role="menuitem" class="add">${ICON.add}Add to Home Screen</button>` : ""}<button role="menuitem" class="unit" aria-label="Temperature in ${unit()}, change">${ICON.temp}Temp<span class="seg2"><b${celsius ? "" : ' class="on"'}>°F</b><b${celsius ? ' class="on"' : ""}>°C</b></span></button><button role="menuitem" class="say">${ICON.flag}Report a problem</button><small>Version ${esc(VERSION)}</small>`;
 }
 function switchUnit() {                                     // the menu stays open, so the change can be seen
   celsius = !celsius; localStorage.setItem("skiprep.unit", celsius ? "C" : "F");
@@ -815,6 +816,23 @@ async function addToHome() {
     <ol>${addSteps().map((t) => `<li><div>${t}</div></li>`).join("")}</ol><button class="ok">OK</button>`;
   el.onclick = (e) => { if (e.target === el || e.target.closest(".ok")) el.close(); };
   el.showModal();
+}
+/* "Report a problem": one sentence for the owner (web/report.js). At the top of the screen, because the keyboard covers the lower half. What was typed stays when it is closed or not sent */
+let said = "";
+function sayProblem() {
+  const el = $("#say"), a = Report.about(), where = a.part === "weather" ? "Weather" : S.resorts?.[a.part] ? shortName(a.part) : "start";
+  el.innerHTML = `<h3>Report a problem</h3><textarea maxlength="500" rows="4" placeholder="What went wrong?" aria-label="What went wrong?"></textarea><p class="bad" role="alert" hidden></p>
+    <p class="muted">Sent with it: version ${esc(a.version)}, ${esc(a.device)}, ${esc(where)}. No name, no position. Deleted after 30 days.</p><div><button class="no">Cancel</button><button class="ok">Send</button></div>`;
+  const box = el.querySelector("textarea"), bad = el.querySelector(".bad"), ok = el.querySelector(".ok"); box.value = said;
+  const ready = () => { said = box.value; ok.disabled = !said.trim(); bad.hidden = true; }; ready(); box.oninput = ready;
+  el.onkeydown = (e) => e.stopPropagation();               // the keys of the page (R, L, /) rest while somebody types
+  el.onclick = async (e) => {
+    e.stopPropagation(); if (e.target.closest(".no")) return el.close(); if (!e.target.closest(".ok")) return;
+    ok.disabled = true;
+    try { const saved = await Report.note(said.trim()); said = ""; el.close(); toast(saved ? "Thank you, sent" : "Sent, but the test page keeps nothing", 4000, saved ? "ok" : "warn"); }
+    catch { ok.disabled = false; bad.innerHTML = `${SIGNS.bad}Not sent. Try again with signal.`; bad.hidden = false; }
+  };
+  el.showModal(); box.focus();
 }
 /* One slim line at the top of the Weather page tells about this, and "⋮" gets a ring, because few people open "⋮". Only in a phone's
    browser, from the first visit on. A tap on the line opens the menu; × or "Add to Home Screen" ends it for good ("skiprep.card" = "no") */
@@ -1032,7 +1050,7 @@ async function show(key, refresh = false) {
     M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); }, onFriend: (n) => Friends.pick(n, false),
       avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)"), covered: () => (sheet() && $("#panel").dataset.at === "half" ? $("#panel").offsetHeight * .54 : 0) });
     if (!(await M3.load(key, file, items())) || S.cur !== key) return;
-  } catch (e) { console.error(e); bad = `The map did not load (${e.message}). Check the connection, then press ↻.`; }
+  } catch (e) { console.error(e); globalThis.Report?.error(e); bad = `The map did not load (${e.message}). Check the connection, then press ↻.`; }
   if (S.cur !== key) return;
   if (bad) { S.bad = bad; renderUpdated(); }                // stays until another view or a refresh
   renderList();
@@ -1072,7 +1090,7 @@ async function start() {
     if (b?.id === "more" && !open) { openMenu(true); return; }
     if (b?.className === "unit") return switchUnit();
     openMenu(false);
-    if (b?.className === "up") update(); else if (b && b.className === "add") addToHome(); else if (b && !(b.id === "more" && open)) share(); });
+    if (b?.className === "up") update(); else if (b && b.className === "add") addToHome(); else if (b?.className === "say") sayProblem(); else if (b && !(b.id === "more" && open)) share(); });
   $("#info").addEventListener("click", (e) => { if (e.target.closest(".x")) select(null); });
   $("#listSeg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;

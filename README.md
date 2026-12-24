@@ -91,6 +91,8 @@ Table `uses` (`period`, `what`, `n`) tells what people use, for each day, week a
 |---|---|
 | `weather`, `map`, `map_vail` …, `run`, `gps`, `stake`, `share` | devices that opened the Weather page, any map, this map, tapped a run or lift, used their position, opened a snow stake photo, tapped Share |
 | `friends_see`, `friends_in`, `friends_app` | devices that opened "Share location with friends", were in a group, had Traccar connected |
+| `setup_see`, `setup_connect`, `setup_go`, `setup_done` | first set-up of Traccar: devices that opened it, tapped "Connect", tapped "Go live", got the green check. A big fall from one to the next shows where people get stuck |
+| `live_go`, `live_ok` | the same on later days: tapped "Go live", got the green check |
 | `groups`, `groups_2`, `group_people` | groups made, groups with 2 or more people, people in all groups |
 | `positions`, `min_all`, `min_grey`, `min_app`, `min_app_grey` | positions sent; minutes shared, and how many of them grey (next position later than 3 minutes); the same only for people with Traccar |
 
@@ -100,6 +102,23 @@ server (`totals` in `groups.js`), when somebody joins and when the group ends; t
 The device remembers when it was counted and sends only yes/no marks, so the database holds no name, address or device number. A browser
 and the home-screen icon of one iPhone count as two devices, and a phone that deleted the page's data counts as new again.
 Visits without signal are not counted. Test: `node tools/check_count.mjs`.
+
+## Reports of problems
+
+`web/report.js` tells our own server (`report` in `worker.js`) when something breaks. Only the owner can read it, with the same key as the visitor numbers.
+
+| Table | One row | Limits |
+|---|---|---|
+| `errors` | equal errors of one day: `what` (the message), `place` (file:line), `part` (resort or Weather), `version`, `device` (such as "iPhone, Safari 27"), `n` (how many devices) | the same error once a day from each device, at most 5; 200 rows a day |
+| `notes` | one sentence from "⋮ › Report a problem": `at`, `text`, `part`, `version`, `device` | 500 letters, 100 a day |
+
+- Both are deleted after 30 days (at the next visit that is counted).
+- `clean()` takes web and mail addresses, long numbers (codes, positions), keys and text in quotes out of an error, on the phone and again on the server. So no name, position or group code is in it. A sentence that somebody writes is kept as it is.
+- Not reported: no signal, windows that somebody closed, add-ons of the browser. Without signal a report waits on the phone.
+- "The page stopped by itself": the phone closed the page, mostly because of too little memory. The page finds this out at its next start (a mark in `sessionStorage` that a normal end removes).
+- The test page has no database: it checks a report and keeps nothing. `localhost` sends no errors.
+
+Test: `node tools/check_report.mjs`.
 
 ## On a phone
 
