@@ -154,12 +154,10 @@ Test: `node tools/check_report.mjs`.
   For some minutes after a publish, Cloudflare may still send some old files. `sw.js` checks the fingerprint of each file and saves a
   new version only when it is complete; until then the phone keeps the old version and tries again at the next visit.
 
-## Share location with friends (hidden)
+## Share location with friends
 
-Friends in a group see each other on the map. The button with two people stands under the arrow button. On the public page it is
-hidden: it shows after a double tap on the logo of the info page (tap the logo in the top bar, then tap its copy twice), after
-an invitation link, or after one visit with `?friends=1`. A second double tap hides it again (not while in a group). Always on
-on this computer and on the test page.
+Friends in a group see each other on the map. The button with two people stands under the arrow button, for everybody since version 7.0
+(before, it was hidden and needed a double tap on the logo of the info page).
 
 - Create a group, or join with the link or the 6-digit code. No account. A name is enough; this phone remembers it. At most 12
   people; every group ends at 5 PM in Colorado (made from 4 PM on: at 10 PM, for night skiing; from 9 PM on: the next day at 5 PM; `endOf` in `groups.js`).

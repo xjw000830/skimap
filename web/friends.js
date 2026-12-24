@@ -5,8 +5,7 @@
  * or the server does it, when it can: see worker.js). Between two positions the dots move on along the run or lift (track.js).
  * The server (rules: groups.js) keeps only the newest position; leaving the group deletes it at once. Loaded before app.js, which
  * has the helpers used here ($, esc, S, M3, toast, ...).
- * Hidden on the public page: the button shows after a double tap on the logo of the info page (about.js -> Friends.toggle), after an
- * invitation link, or after a visit with "?friends=1"; always on the test page and on this computer (server.py). */
+ * The button is there for everybody since version 7.0. The server gives only so many places a day (RULE.today and RULE.net in groups.js). */
 "use strict";
 const Friends = (() => {
   const EVERY = 10e3, TICK = 5e3, LIVE = 3 * 60e3, NOW = 30e3;          // ask the server; coloured on the map until 3 min, then grey; "live" in the list until 30 s
@@ -28,10 +27,7 @@ const Friends = (() => {
   const nice = (c) => `${c.slice(0, 3)} ${c.slice(3)}`;
   const forget = () => { F.invite = null; sessionStorage.removeItem("skiprep.invite"); };
   readLink();
-  if (F.invite || new URLSearchParams(location.search).has("friends")) me.on = true;
-  const local = !/(^|\.)whereweskiing\.com$/.test(location.hostname);
-  let on = me.on || me.code || local, wired = false;
-  if (me.on) save();
+  let wired = false;
 
   const secret = () => [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -354,7 +350,7 @@ const Friends = (() => {
     el.scrollTop = top;
   }
   function renderButton() {
-    const b = $("#pals"); b.hidden = !on;
+    const b = $("#pals"); b.hidden = false;
     b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : "") + (me.code ? `<i>${appQuiet() ? "Check" : "Sharing"}</i>` : ""); b.classList.toggle("quiet", appQuiet());
     b.classList.toggle("on", !!me.code); b.classList.toggle("stop", !me.code && !!me.app?.on);       // off: only the picture; on: green, a slow ring and the word "Sharing", so nobody forgets it; quiet: yellow and "Check", the helper app does not send; stop: red, the helper app is still on
     b.setAttribute("aria-label", me.code ? `Sharing your location with your group, ${F.people.length} people` : "Share location with friends");
@@ -364,7 +360,6 @@ const Friends = (() => {
   const drawMap = () => onMap() && M3.setFriends(F.people.filter((p) => p.lat != null)      // I look like my friends, also with the position button on
     .map((p) => { const f = fix(p); return { ...f, n: p.n, mine: p.me, name: p.me ? "You" : p.name, letter: letter(p), color: p.color, sec: p.me || look(p) === "old" ? 0 : Math.max(0, (Date.now() - f.t) / 1e3), most: F.metres * .9, look: look(p), on: p.n === F.sel }; }));
   function draw() {                                                     // after news, and when a map is loaded
-    if (!on) return;
     renderButton(); renderPeople(); renderApp(); refit(); drawMap();
     if (F.sel != null) { const p = F.people.find((x) => x.n === F.sel); if (p?.lat != null && $("#info .palinfo")) info(p); else F.sel = null; }
   }
@@ -387,13 +382,7 @@ const Friends = (() => {
     copy: () => navigator.clipboard?.writeText(nice(me.code)).then(() => toast("Code copied", 2000, "ok"), () => {}) };
   const keepName = () => { const v = $("#friends [name=who]")?.value.trim(); if (v) { me.name = v; save(); } };
 
-  function start() { renderButton(); if (on) wire(); }                 // from app.js, before the first view
-  /* the secret switch: a double tap on the logo of the info page. On: the button appears. Off again only when not in a group */
-  function toggle() {
-    if (me.code) return toast("Leave the group first", 3500, "warn");
-    if (!on || !me.on && local) { me.on = true; save(); on = true; wire(); draw(); return toast("Friends button is on", 3500, "ok"); }
-    delete me.on; save(); on = local; if (opened()) close(); renderButton(); toast(local ? "Friends button stays on here (test page)." : "Friends button is off.");
-  }
+  function start() { renderButton(); wire(); }                 // from app.js, before the first view
   function wire() {
     if (wired) return; wired = true;
     $("#pals").onclick = () => (opened() ? close() : open());
@@ -416,5 +405,5 @@ const Friends = (() => {
     if (F.invite && F.invite.code === me.code) { forget(); open(); } else if (F.invite) open(); else if (me.code && testing()) open(); else if (!me.code) appOff();               // the helper app was forgotten?
     locate(); sync();
   }
-  return { start, draw, pick, toggle, invited: () => !!F.invite };
+  return { start, draw, pick, invited: () => !!F.invite };
 })();
