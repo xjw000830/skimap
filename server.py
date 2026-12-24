@@ -190,6 +190,7 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     load_disk_cache()
     PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    ThreadingHTTPServer.request_queue_size = 128      # several pages that open together ask for many files at once; with the usual 5 some are refused
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     print(f"Where We Skiing: http://localhost:{PORT}")
     srv.serve_forever()

@@ -9,7 +9,7 @@ const DIFF_ORDER = ["green", "blue", "blueblack", "black", "double", "park", nul
 const RANK = { open: 3, hold: 2, expected: 2, closed: 1, unknown: 0 };
 
 const S = {
-  resorts: {}, pass: new Set(), state: "co", cur: null, live: {},
+  resorts: {}, pass: new Set(), states: new Set(), cur: null, live: {},
   sel: null, q: "", filter: "open", asking: 0,
 };
 const $ = (s) => document.querySelector(s);
@@ -22,11 +22,11 @@ const SHORT = { "Arapahoe Basin": "A-Basin", "Copper Mountain": "Copper" };
 const PASSES = [["ikon", "Ikon"], ["epic", "Epic"], ["other", "Other"]];
 const PASS_HEAD = { ikon: "Ikon Pass", epic: "Epic Pass", other: "Other resorts" };
 const passOf = (k) => S.resorts[k].pass || "other";
-/* One state at a time: Colorado or Utah, chosen beside the names of the resorts and kept on this device. "?state=ut" in a link sets it too */
+/* The states, on or off like the passes, beside them and kept on this device too; the first visit starts with Colorado. "?state=ut" or "?state=co,ut" in a link sets them */
 const STATES = [["co", "Colorado"], ["ut", "Utah"]];
 const stateOf = (k) => S.resorts[k].state || "co";
-const inState = () => Object.keys(S.resorts).filter((k) => stateOf(k) === S.state);
-const mine = () => inState().filter((k) => S.pass.has(passOf(k)));
+const inState = () => Object.keys(S.resorts).filter((k) => S.states.has(stateOf(k)));
+const mine = () => PASSES.flatMap(([p]) => inState().filter((k) => S.pass.has(p) && passOf(k) === p));      // Ikon, Epic, other; in each Colorado first
 /* Temperatures in °F or °C, chosen in the ⋮ menu and kept on this device. The data are whole °F; everything else stays in inches, feet and mph */
 let celsius = localStorage.getItem("skiprep.unit") === "C";
 const deg = (f) => `${(celsius ? Math.round((f - 32) / 1.8) : f) || 0}°`, unit = () => (celsius ? "°C" : "°F");       // || 0: no "-0"
@@ -325,7 +325,7 @@ function renderWeatherTab() {
   if (S.slide) { S.later = true; return; }                 // a finger holds the line: draw when it lets go
   const el = $("#weather"), at = [el.scrollLeft, el.scrollTop], keys = mine();
   const ws = keys.map((k) => S.live[k]?.weather).filter((w) => w?.hourly?.length);
-  if (!ws.length) { el.innerHTML = `<div class="muted">${keys.length ? "Loading…" : "All passes are off. Switch one on at the top."}</div>`; return; }
+  if (!ws.length) { el.innerHTML = `<div class="muted">${keys.length ? "Loading…" : `${S.states.size ? "All passes are" : "Colorado and Utah are"} off. Switch one on at the top.`}</div>`; return; }
   const t0 = Math.min(...ws.map((w) => +new Date(w.hourly[0].t)));
   const t1 = Math.max(...ws.map((w) => +new Date(w.hourly.at(-1).t) + HR));
   // one scale for all resorts, so the rows can be compared
@@ -643,7 +643,7 @@ function noPos(e) {
 function tapOff(note) { ME.follow = true; tapMe(); ME.note = note; renderMe(); setTimeout(() => { if (ME.note === note) { ME.note = ""; renderMe(); } }, 12e3); }
 function turned(e) {
   if (e.webkitCompassHeading == null || e.webkitCompassAccuracy < 0) return;
-  const h = (e.webkitCompassHeading + DECL[S.state]) % 360;
+  const h = (e.webkitCompassHeading + DECL[S.resorts[S.cur]?.state || "co"]) % 360;
   ME.compass = h;
   if (ME.pos && (ME.face == null || Math.abs((h - ME.face + 540) % 360 - 180) > 3)) { ME.face = h; drawMe(); }       // small shakes are left out
 }
@@ -747,31 +747,24 @@ function renderPass() {
   $("#pass").innerHTML = PASSES.map(([p, n]) => `<button data-p="${p}" aria-pressed="${S.pass.has(p)}" aria-label="${n}" title="${n}: ${esc(inState().filter((k) => passOf(k) === p).map(shortName).join(", "))}"><svg><use href="#p-${p}"/></svg></button>`).join("");
 }
 function renderState() {
-  $("#state").innerHTML = STATES.map(([s, n]) => `<button data-s="${s}" aria-pressed="${s === S.state}" aria-label="${n}" title="${n}">${s.toUpperCase()}</button>`).join("");
+  $("#state").innerHTML = STATES.map(([s, n]) => `<button data-s="${s}" aria-pressed="${S.states.has(s)}" aria-label="${n}" title="${n}">${s.toUpperCase()}</button>`).join("");
 }
-function setState(s) { if (s === S.state) return; S.state = s; localStorage.setItem("skiprep.state", s); renderState(); renderPass(); }
-/* From a map to the other state: the map that was open there last, else the first resort. From the weather page: the weather there */
-const lastMap = {};
-function switchState(s) {
-  if (s === S.state) return;
-  const map = S.cur !== "weather"; if (map) lastMap[S.state] = S.cur;
-  setState(s);
-  show(map ? (mine().includes(lastMap[s]) ? lastMap[s] : mine()[0] || "weather") : "weather").then(loadRest);
-}
-/* the files of the other resorts of this state: the new snow under their names */
+/* the files of the other resorts: the new snow under their names */
 const loadRest = () => Promise.all(inState().filter((k) => needFile(k)).map((k) => loadLive(k).then(renderTabs).catch(() => {}))).then(freshenOthers);
-function switchPass(p) {                                    // on <-> off, like the buttons of the weather graph
-  if (!S.pass.delete(p)) S.pass.add(p);
-  const on = PASSES.map(([k]) => k).filter((k) => S.pass.has(k)), all = on.length === PASSES.length;
-  localStorage.setItem("skiprep.pass", all ? "all" : on.join());         // all off: the next visit starts with all on
-  renderPass(); $(`#pass [data-p="${p}"]`).focus({ preventScroll: true });
+function switchOn(what, x) {                                // a state or a pass: on <-> off, like the buttons of the weather graph
+  const [set, list] = what === "state" ? [S.states, STATES] : [S.pass, PASSES];
+  if (!set.delete(x)) set.add(x);
+  const on = list.map(([k]) => k).filter((k) => set.has(k));
+  localStorage.setItem(`skiprep.${what}`, on.length === list.length ? "all" : on.join());        // all off: the next visit starts as the first one
+  renderState(); renderPass(); $(`#${what} [data-${what[0]}="${x}"]`).focus({ preventScroll: true });
   if (S.cur === "weather" || !mine().includes(S.cur)) show("weather");
   else { renderTabs(); tabInView(); }
+  if (what === "state" && set.has(x)) loadRest();
 }
-/* The address always names what is on the screen: "?go=vail" = that resort, "?pass=ikon" = the Weather page of these passes, "?state=ut" = that of Utah.
+/* The address always names what is on the screen: "?go=vail" = that resort, "?pass=ikon" = the Weather page of these passes, "?state=ut" = that of Utah, "?state=co,ut" = of both.
    So the share button, and also the share menu of the browser, send friends to the same place */
 function address() {
-  const p = [...S.pass], q = [S.state !== "co" && `state=${S.state}`, p.length && p.length < PASSES.length && `pass=${PASSES.map(([k]) => k).filter((k) => S.pass.has(k))}`].filter(Boolean);
+  const p = [...S.pass], q = [[...S.states].join() !== "co" && S.states.size && `state=${STATES.map(([k]) => k).filter((k) => S.states.has(k))}`, p.length && p.length < PASSES.length && `pass=${PASSES.map(([k]) => k).filter((k) => S.pass.has(k))}`].filter(Boolean);
   return S.cur !== "weather" ? `?go=${S.cur}` : q.length ? `?${q.join("&")}` : location.pathname;
 }
 async function share(url = new URL(address(), location.href).href) {
@@ -1026,7 +1019,7 @@ function showPanel(on) {
 }
 
 async function show(key, refresh = false) {
-  if (key !== "weather") setState(stateOf(key));
+  if (key !== "weather" && !mine().includes(key)) { S.states.add(stateOf(key)); S.pass.add(passOf(key)); renderState(); renderPass(); }      // from a link or a friend: also shows its state and pass
   S.cur = key; S.sel = null; S.q = ""; S.bad = ""; $("#q").value = ""; $("#qx").hidden = true; showInfo(null);
   localStorage.setItem("skiprep.cur", key); history.replaceState(null, "", address());
   renderTabs(); tabInView();
@@ -1100,16 +1093,15 @@ async function refresh() {
 
 async function start() {
   S.resorts = await getJSON("api/resorts.json");
-  const link = new URLSearchParams(location.search), asked = link.get("pass"), go = link.get("go")?.toLowerCase(), names = PASSES.map(([k]) => k);
-  const read = (t) => (t === "all" ? names : names.filter((k) => t?.toLowerCase().split(",").includes(k)));
-  S.pass = new Set([read(asked), read(localStorage.getItem("skiprep.pass")), names].find((a) => a.length));
-  if (read(asked).length) localStorage.setItem("skiprep.pass", [...S.pass].join());
-  const state = [link.get("state")?.toLowerCase(), localStorage.getItem("skiprep.state")].find((x) => STATES.some(([k]) => k === x)) || "co";
-  S.state = Object.hasOwn(S.resorts, go ?? "") ? stateOf(go) : state; if (link.get("state")) localStorage.setItem("skiprep.state", S.state);
-  if (Object.hasOwn(S.resorts, go ?? "")) S.pass.add(passOf(go));       // a link to a resort also shows its pass
+  const link = new URLSearchParams(location.search), asked = link.get("pass"), go = link.get("go")?.toLowerCase();
+  const read = (list, t) => list.map(([k]) => k).filter((k) => t === "all" || t?.toLowerCase().split(",").includes(k));
+  const pick = (what, list, first) => {                     // the link first, then what this device kept
+    const wish = read(list, link.get(what)); if (wish.length) localStorage.setItem(`skiprep.${what}`, wish.join());
+    return new Set([wish, read(list, localStorage.getItem(`skiprep.${what}`)), read(list, first)].find((a) => a.length));
+  };
+  S.pass = pick("pass", PASSES, "all"); S.states = pick("state", STATES, "co");
   renderState(); renderPass(); renderMore();
-  $("#state").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) switchState(b.dataset.s); });
-  $("#pass").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) switchPass(b.dataset.p); });
+  for (const what of ["state", "pass"]) $(`#${what}`).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) switchOn(what, b.dataset[what[0]]); });
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); });
   document.addEventListener("click", (e) => {                // weather details: the next tap anywhere closes them; with a mouse the ×
     if (S.hour && !e.hour && !e.target.closest(".det a, .rf, .swb, #more, #menu") && (S.hour.touch || e.target.closest(".det .x"))) openHour(null);
@@ -1164,7 +1156,7 @@ async function start() {
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { fitList(); if (S.cur === "weather") renderWeatherTab(); }, 150); });
   // what this device saved last time is on the screen at once; newer data follow
   if (!SERVER) await Promise.all(Object.keys(S.resorts).map(async (k) => { const d = await savedLive(k); if (d?.items) { d.wx_fetched ||= d.fetched; S.live[k] = d; } }));
-  const first = Object.hasOwn(S.resorts, go ?? "") ? go : !read(asked).length && !link.get("state") && last && mine().includes(last) ? last : "weather";       // the link first, then the last page
+  const first = Object.hasOwn(S.resorts, go ?? "") ? go : !asked && !link.get("state") && last && mine().includes(last) ? last : "weather";       // the link first, then the last page
   Friends.start();
   await show(first === "weather" && Friends.invited() ? mine()[0] : first);       // an invitation needs a map
   loadRest();

@@ -373,7 +373,7 @@ const Friends = (() => {
     const { k } = place(p);
     if (!k) return toast(`${p.me ? "You are" : `${p.name} is`} not at a resort`);
     if (sheet()) showPanel(false);
-    if (k !== S.cur) { if (!S.pass.has(passOf(k))) { S.pass.add(passOf(k)); renderPass(); } await show(k); if (S.cur !== k) return; }
+    if (k !== S.cur) { await show(k); if (S.cur !== k) return; }
     select(null); F.sel = n; info(p); draw();
     if (fly) M3?.goTo(p.lat, p.lon, n);
   }
