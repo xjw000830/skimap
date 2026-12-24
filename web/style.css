@@ -47,13 +47,21 @@ button { font: inherit; cursor: pointer; }
 .brand { grid-area: 1 / 1; display: flex; align-items: center; gap: .18em; font-size: 36px; padding-left: 18px; }
 .brand { border: 0; background: none; padding-block: 0; padding-right: 0; color: inherit; position: relative; text-align: left; } .brand.quiet:focus-visible { outline: none !important; } .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 :is(.brand, .mark) svg { display: block; height: 1em; } :is(.brand, .mark) .sign { height: .8276em; margin-bottom: .065em; aspect-ratio: 107 / 62; overflow: visible; } :is(.brand, .mark) .name { aspect-ratio: 5123 / 2036; }
-.right { grid-area: 1 / 2; justify-self: end; position: relative; display: flex; align-items: center; gap: 8px; padding-right: 14px; } :is(#state, #pass) { display: flex; align-items: center; gap: 6px; } #state { padding-right: 9px; border-right: 1px solid var(--edge); }
-/* a state or a pass that is on has its own colours; off = only a dashed line and a grey logo */
-:is(#state, #pass) button { flex: none; display: flex; align-items: center; justify-content: center; position: relative; width: 58px; height: 26px; padding: 0; border: 1px solid var(--rim); border-radius: 999px; color: #fff; background: #4b5a6e; }
-#state button { width: 38px; background: #1f4e9e; font-size: 13px; font-weight: 700; } #pass button[data-p="ikon"] { background: #092340; color: #f6ca30; } #pass button[data-p="epic"] { background: #ee6b0a; }
-:is(#state, #pass) button[aria-pressed="false"] { background: none; border: 1.5px dashed var(--closed); color: var(--dim); }
-:is(#state, #pass) button::after { content: ""; position: absolute; inset: -10px -3px; }      /* a finger may also touch a little beside it */
-#pass svg { display: block; } #pass [data-p="ikon"] svg { width: 38px; height: 12px; } #pass [data-p="epic"] svg { width: 38px; height: 16.2px; margin-top: 3px; } #pass [data-p="other"] svg { width: 39px; height: 9.5px; }
+.right { grid-area: 1 / 2; justify-self: end; position: relative; display: flex; align-items: center; gap: 8px; padding-right: 14px; }
+/* Location and Pass: a small title, under it what is on; a tap opens the list */
+.pick { position: relative; flex: none; }
+.pick .ask { display: grid; grid-template: auto auto / auto 13px; column-gap: 5px; align-items: center; position: relative; height: 38px; padding: 3px 9px 4px 12px; border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); color: var(--ink); text-align: left; white-space: nowrap; }
+.pick .ask:hover, .pick .ask[aria-expanded="true"] { border-color: var(--accent); }
+.pick .ask small { font-size: 10.5px; line-height: 13px; font-weight: 550; color: var(--muted); } .pick .ask b { grid-row: 2; font-size: 13.5px; line-height: 16px; font-weight: 700; }
+.pick .ask svg { grid-area: 1 / 2 / 3 / 3; width: 13px; height: 13px; fill: none; stroke: var(--muted); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .pick .ask[aria-expanded="true"] svg { transform: rotate(180deg); }
+.pick .ask::after { content: ""; position: absolute; inset: -5px -3px; }
+.drop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 950; width: 212px; padding: 6px; border-radius: 16px; background: var(--raised); box-shadow: 0 8px 30px #0004, 0 0 0 1px var(--line); }
+.drop button { display: flex; align-items: center; gap: 10px; width: 100%; height: 46px; padding: 0 10px; border: 0; border-radius: 11px; background: none; color: var(--ink); font-size: 16px; font-weight: 600; white-space: nowrap; } .drop button:hover { background: var(--hover); }
+.drop small { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.drop i { display: flex; margin-left: auto; width: 24px; height: 24px; border: 2px solid var(--closed); border-radius: 50%; } .drop i svg { display: none; width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.drop [aria-pressed="true"] i { border-color: #1f4e9e; background: #1f4e9e; } .drop [aria-pressed="true"] i svg { display: block; } .drop [aria-pressed="false"] .n { opacity: .5; }
+#pass .n { display: flex; align-items: center; justify-content: center; width: 58px; height: 26px; border: 1px solid var(--rim); border-radius: 999px; color: #fff; background: #4b5a6e; } #pass .ikon { background: #092340; color: #f6ca30; } #pass .epic { background: #ee6b0a; }
+.n svg { display: block; } .n.ikon svg { width: 38px; height: 12px; } .n.epic svg { width: 38px; height: 16.2px; margin-top: 3px; } .n.other svg { width: 39px; height: 9.5px; }
 #tabs { grid-area: 2 / 1 / 3 / 3; display: flex; padding: 0 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: none; }
 #tabs::-webkit-scrollbar { display: none; }
 #tabs button { flex: none; border: 0; border-block: 3px solid transparent; background: none; color: var(--ink2); padding: 0 11px; font-weight: 550; white-space: nowrap; }
@@ -418,8 +426,8 @@ main { flex: 1; min-height: 0; }
     --foot: env(safe-area-inset-bottom, 0px); }      /* height of the iPhone's own line at the bottom: graphs and map go under it, buttons stay above it */
   main, #errors { background: var(--panel); } main { overflow: clip; }      /* the sheet reaches below the screen: nothing may scroll the page down to it */
   .top { grid-template: 46px 46px / auto 1fr; }
-  .brand { font-size: 29px; padding-left: 10px; }
-  .right { padding-right: 4px; gap: 4px; } :is(#state, #pass) { gap: 4px; } #state { padding-right: 5px; } #state button { width: 31px; font-size: 12px; } #pass button { width: 45px; } #pass svg { transform: scale(.88); } #more { width: 28px; }
+  .brand { font-size: 33px; padding-left: 11px; }
+  .right { padding-right: 5px; gap: 6px; } .pick .ask { padding: 3px 7px 4px 10px; column-gap: 3px; } #more { width: 28px; }
   /* the places slide sideways; a name cut at the edge shows that there are more */
   #tabs { padding: 0 22px 0 6px;
     mask-image: linear-gradient(90deg, transparent, #000 10px calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 10px calc(100% - 26px), transparent); }
@@ -474,9 +482,9 @@ main { flex: 1; min-height: 0; }
 @media (max-width: 700px) and (display-mode: standalone) { html, body { background-color: var(--bar); } }
 /* small phones: smaller logo */
 @media (max-width: 389px) { .wxr .inf { grid-template-columns: 1fr 88px 88px 29px; gap: 4px; padding-right: 4px; } .wxr .inf b, .wxr .rn { font-size: 13px; } .wxr .inf small { font-size: 10.5px; } }
-@media (max-width: 389px) { .brand { font-size: 27px; } :is(#state, #pass) { gap: 3px; } #state button { width: 29px; } #pass button { width: 42px; } #pass svg { transform: scale(.82); } }
-@media (max-width: 374px) { .brand { font-size: 24px; } }
-@media (max-width: 350px) { .brand .name { display: none; } .wxhead .swb { font-size: 12px; gap: 4px; } .wxr .rn i { display: none; } .wxr .inf { grid-template-columns: 1fr 78px 77px 27px; gap: 3px; } .wxr .inf small { font-size: 9.5px; } .wxr .sk { width: 27px; } }
+@media (max-width: 389px) { .brand { font-size: 30px; } }
+@media (max-width: 374px) { .brand { font-size: 27px; } .pick { position: static; } .drop { right: 8px; } }
+@media (max-width: 350px) { .brand { font-size: 21px; padding-left: 8px; } .right { gap: 4px; } .pick .ask { padding: 3px 5px 4px 7px; } .wxhead .swb { font-size: 12px; gap: 4px; } .wxr .rn i { display: none; } .wxr .inf { grid-template-columns: 1fr 78px 77px 27px; gap: 3px; } .wxr .inf small { font-size: 9.5px; } .wxr .sk { width: 27px; } }
 /* a phone held sideways: little height, so everything is in one row */
 @media (min-width: 701px) and (max-height: 500px) {
   .top { grid-template: 44px / auto minmax(0, 1fr) auto; } .top::before { display: none; }

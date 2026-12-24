@@ -743,11 +743,22 @@ function renderTabs() {
   const html = all.map(([k, n], i) => `<button${i && group(k) !== group(all[i - 1][0]) ? ' data-first' : ""} data-k="${k}"${S.cur === k ? ' class="on" aria-current="page"' : ""}>${esc(n)}<small>${line(k)}</small></button>`).join("");
   if (html !== tabsHTML) $("#tabs").innerHTML = tabsHTML = html;       // the same again would stop the row while it slides
 }
-function renderPass() {
-  $("#pass").innerHTML = PASSES.map(([p, n]) => `<button data-p="${p}" aria-pressed="${S.pass.has(p)}" aria-label="${n}" title="${n}: ${esc(inState().filter((k) => passOf(k) === p).map(shortName).join(", "))}"><svg><use href="#p-${p}"/></svg></button>`).join("");
+/* Location and Pass: two buttons at the top. Each shows what is on and opens a list, where every line turns on or off; the list stays open for the next tap */
+const PICKS = { state: ["Location", STATES, stateOf, () => S.states], pass: ["Pass", PASSES, passOf, () => S.pass] };
+function renderPicks() {
+  for (const [what, [title, list, of, on]] of Object.entries(PICKS)) {
+    const el = $(`#${what}`), names = list.filter(([k]) => on().has(k)), short = ([k, n]) => (what === "state" ? k.toUpperCase() : n);
+    if (!el.firstChild) el.innerHTML = `<button class="ask" aria-haspopup="true" aria-expanded="false"><small>${title}</small><b></b>${ICON.down}</button><div class="drop" role="group" aria-label="${title}" hidden>${list.map(([k, n]) => `<button data-x="${k}"><span class="n ${k}">${what === "pass" ? `<svg aria-hidden="true"><use href="#p-${k}"/></svg>` : n}</span><small>${Object.keys(S.resorts).filter((r) => of(r) === k).length} resorts</small><i>${ICON.check}</i></button>`).join("")}</div>`;
+    el.querySelector(".ask b").textContent = !names.length ? "None" : what === "pass" && names.length === list.length ? "All" : names.map(short).join(", ");
+    el.querySelector(".ask").setAttribute("aria-label", `${title}: ${names.map(([, n]) => n).join(", ") || "none"}`);
+    list.forEach(([k, n]) => { const b = el.querySelector(`[data-x="${k}"]`); b.setAttribute("aria-pressed", on().has(k)); b.setAttribute("aria-label", n); });
+  }
 }
-function renderState() {
-  $("#state").innerHTML = STATES.map(([s, n]) => `<button data-s="${s}" aria-pressed="${S.states.has(s)}" aria-label="${n}" title="${n}">${s.toUpperCase()}</button>`).join("");
+function openPick(what) {                                   // no name: close both
+  for (const k of Object.keys(PICKS)) { $(`#${k} .drop`).hidden = k !== what; $(`#${k} .ask`).setAttribute("aria-expanded", k === what); }
+}
+function tapPick(what, b) {
+  if (b.className === "ask") openPick($(`#${what} .drop`).hidden ? what : null); else switchOn(what, b.dataset.x);
 }
 /* the files of the other resorts: the new snow under their names */
 const loadRest = () => Promise.all(inState().filter((k) => needFile(k)).map((k) => loadLive(k).then(renderTabs).catch(() => {}))).then(freshenOthers);
@@ -756,7 +767,7 @@ function switchOn(what, x) {                                // a state or a pass
   if (!set.delete(x)) set.add(x);
   const on = list.map(([k]) => k).filter((k) => set.has(k));
   localStorage.setItem(`skiprep.${what}`, on.length === list.length ? "all" : on.join());        // all off: the next visit starts as the first one
-  renderState(); renderPass(); $(`#${what} [data-${what[0]}="${x}"]`).focus({ preventScroll: true });
+  renderPicks();
   if (S.cur === "weather" || !mine().includes(S.cur)) show("weather");
   else { renderTabs(); tabInView(); }
   if (what === "state" && set.has(x)) loadRest();
@@ -786,6 +797,7 @@ const ICON = {
   add: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M12 8v8M8 12h8"/></svg>',
   share: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7.5 7 12 2.5 16.5 7M8 10.5H5.5V21h13V10.5H16"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="M5.5 12.5 10 17l8.5-9.5"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   lines: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   page: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="10" rx="2.5"/><path d="M4 17h16M4 21h10"/></svg>',
@@ -1019,7 +1031,7 @@ function showPanel(on) {
 }
 
 async function show(key, refresh = false) {
-  if (key !== "weather" && !mine().includes(key)) { S.states.add(stateOf(key)); S.pass.add(passOf(key)); renderState(); renderPass(); }      // from a link or a friend: also shows its state and pass
+  if (key !== "weather" && !mine().includes(key)) { S.states.add(stateOf(key)); S.pass.add(passOf(key)); renderPicks(); }      // from a link or a friend: also shows its state and pass
   S.cur = key; S.sel = null; S.q = ""; S.bad = ""; $("#q").value = ""; $("#qx").hidden = true; showInfo(null);
   localStorage.setItem("skiprep.cur", key); history.replaceState(null, "", address());
   renderTabs(); tabInView();
@@ -1100,8 +1112,9 @@ async function start() {
     return new Set([wish, read(list, localStorage.getItem(`skiprep.${what}`)), read(list, first)].find((a) => a.length));
   };
   S.pass = pick("pass", PASSES, "all"); S.states = pick("state", STATES, "co");
-  renderState(); renderPass(); renderMore();
-  for (const what of ["state", "pass"]) $(`#${what}`).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) switchOn(what, b.dataset[what[0]]); });
+  renderPicks(); renderMore();
+  for (const what of ["state", "pass"]) $(`#${what}`).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) tapPick(what, b); });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".pick")) openPick(); });
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); });
   document.addEventListener("click", (e) => {                // weather details: the next tap anywhere closes them; with a mouse the ×
     if (S.hour && !e.hour && !e.target.closest(".det a, .rf, .swb, #more, #menu") && (S.hour.touch || e.target.closest(".det .x"))) openHour(null);
@@ -1129,7 +1142,7 @@ async function start() {
   });
   $("#list").addEventListener("click", (e) => { const r = e.target.closest(".row"); if (r) select([+r.dataset.i]); });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") openMenu(false);
+    if (e.key === "Escape") { openMenu(false); const a = $('.pick .ask[aria-expanded="true"]'); if (a) { openPick(); a.focus(); } }
     if (e.target.tagName === "INPUT") return;
     if (S.cur !== "weather") {
       if (e.key === "/") { e.preventDefault(); showPanel(true); $("#q").focus(); }
