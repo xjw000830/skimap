@@ -371,9 +371,10 @@ main { flex: 1; min-height: 0; }
 /* the last step on an iPhone: two still pictures side by side, the Home Screen and the question with the answer to tap */
 #friends.last #people, #friends.last .pair, #friends.last > :is(.appbox, .muted) { display: none; }
 .laststep { text-align: center; } #friends .laststep h3 { margin: 0 0 10px; font-size: 19px; } #friends .laststep .hint { margin: 12px 0 4px; }
-.two-pics { display: flex; justify-content: center; gap: 10px; } .two-pics figure { margin: 0; flex: 0 0 122px; } .two-pics figure + figure { flex: 0 1 190px; }
-.two-pics figcaption { display: flex; align-items: flex-start; justify-content: center; gap: 6px; margin-top: 8px; font-size: 14.5px; line-height: 1.25; text-align: left; } .two-pics strong { font-weight: 700; }
-.two-pics figcaption b { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--panel); font-size: 12.5px; }
+.two-pics { display: flex; justify-content: center; gap: 22px; } .two-pics > div { position: relative; } .two-pics > div + div { flex: 0 1 190px; }
+.two-pics b, .laststep li::before { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--panel); font-size: 14px; font-weight: 700; }
+.two-pics b { position: absolute; z-index: 1; top: -7px; left: -9px; box-shadow: 0 0 0 3px var(--panel); }
+.laststep ol { list-style: none; counter-reset: step; display: grid; gap: 8px; width: fit-content; margin: 14px auto 0; padding: 0; font-size: 16px; text-align: left; } .laststep li { counter-increment: step; display: flex; align-items: center; gap: 9px; } .laststep li::before { content: counter(step); flex: none; } .laststep strong { font-weight: 700; }
 .phone { position: relative; box-sizing: border-box; width: 92px; height: 172px; margin: 0 auto; border: 4px solid #334155; border-radius: 20px; overflow: hidden; background: linear-gradient(160deg, #7dd3fc, #6366f1); } .phone.wide { width: 100%; display: grid; place-items: center; }
 .phone .grid { position: absolute; inset: 16px 10px auto; height: 52px; background: radial-gradient(circle at 50% 50%, #fff 0 6px, transparent 7px) 0 0 / 16px 26px; opacity: .85; }
 .phone svg { position: absolute; left: 50%; bottom: 14px; width: 40px; height: 68px; margin-left: -20px; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }

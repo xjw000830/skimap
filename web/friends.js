@@ -154,11 +154,11 @@ const Friends = (() => {
   const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1, ANDROID = /Android/.test(navigator.userAgent);
   const GO = '<button class="big green" data-do="startApp">Go live, also when locked</button>';
   /* The last step on an iPhone: two still pictures, "go to the Home Screen" and the answer to tap. The other answers work too, with one more tap later (README.md, "Permissions") */
-  const SWIPE = Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height) > 2;       // else a phone with a Home button
-  const LAST = `<div class="laststep"><h3>Last step</h3><div class="two-pics">
-    <figure><div class="phone${SWIPE ? "" : " button"}" aria-hidden="true"><i class="grid"></i>${SWIPE ? '<svg viewBox="0 0 24 40"><path d="M12 38V5M3 14l9-10 9 10"/></svg>' : ""}<i class="home"></i></div><figcaption><b>1</b><span>${SWIPE ? "<strong>Swipe up</strong> to Home Screen" : "Press the <strong>Home button</strong>"}</span></figcaption></figure>
-    <figure><div class="phone wide" aria-hidden="true"><div class="ask"><p>Allow “Traccar Client” to also use your location?</p><span>Keep Only While Using</span><span class="yes">Change to Always Allow</span></div></div><figcaption><b>2</b><span>Tap <strong>Change to Always Allow</strong></span></figcaption></figure>
-    </div><p class="hint">Then come back here.</p></div>`;
+  const SWIPE = Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height) > 2;       // else the picture has a Home button (iPhone SE); the words fit both
+  const LAST = `<div class="laststep"><h3>Last step</h3><div class="two-pics" aria-hidden="true">
+    <div><b>1</b><div class="phone${SWIPE ? "" : " button"}"><i class="grid"></i>${SWIPE ? '<svg viewBox="0 0 24 40"><path d="M12 38V5M3 14l9-10 9 10"/></svg>' : ""}<i class="home"></i></div></div>
+    <div><b>2</b><div class="phone wide"><div class="ask"><p>Allow “Traccar Client” to also use your location?</p><span>Keep Only While Using</span><span class="yes">Change to Always Allow</span></div></div></div></div>
+    <ol><li><span>Return to the <strong>Home Screen</strong></span></li><li><span>Tap <strong>Change to Always Allow</strong></span></li></ol><p class="hint">Then come back here.</p></div>`;
   const STORE = IPHONE ? "https://apps.apple.com/app/id843156974" : "https://play.google.com/store/apps/details?id=org.traccar.client";
   /* Open Traccar. A web page cannot ask whether an app is installed; it only sees whether it went away. Still here after 2.5 s: Traccar is
    * not on this phone (Safari says "cannot open the page"), and `gone` runs. If the page goes away a little later (a slow tap on "Open in

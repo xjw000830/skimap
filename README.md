@@ -182,7 +182,7 @@ on this computer and on the test page.
     - So the page works with every answer (many users just tap one); only the last question has a picture of the best one. The set-up has 4 steps: get the app, connect, "Go live", and the test (`first`, `testing`, `again`, `testView` in `web/friends.js`).
       A green check comes only at the real end, when a position came from the background; before, people saw a check and then one more step. Step 4:
       1. Back from Traccar: a bar "Setting up…", 13 s on an iPhone. Later "Go live" taps, from the group: only a small line "Setting up…" or "Going live…".
-      2. First time on an iPhone, when the bar is full: two still pictures, "Swipe up to Home Screen" and "Tap Change to Always Allow" (`LAST`; a moving picture was hard to understand). On the Home Screen the second question comes. Who goes there earlier by themself gets the
+      2. First time on an iPhone, when the bar is full: two still pictures, "Return to the Home Screen" and "Tap Change to Always Allow" (`LAST`; a moving picture was hard to understand). On the Home Screen the second question comes. Who goes there earlier by themself gets the
          question there too, if it is more than about 12 s after Traccar. Step 4 has no "Later" or "Back"; who closes the card (×) finds a button "Finish setup" in the group. After "Allow Once" it is not needed.
          Why 13 s (log of `locationd` in the simulator, and the recording of 2026-12-23): iOS counts Traccar as "in use" for 10 s after it left the screen; after that it needs one new position; and it asks only at
          the moment somebody arrives on the Home Screen. Who arrives too early waits there for nothing (8 s after Traccar: no question in 16 s; the next arrival: at once).
