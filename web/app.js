@@ -362,22 +362,23 @@ const withUnits = (text) => text.replace(/\b(?:high|low|temperatures?|wind chill
   part.replace(/(^|[^\d.:-])(-?\d+)(?![\d:]|\s?(?:mph|%|percent|inch|feet|ft|am\b|pm\b))/g, (_, before, n) => before + deg(+n) + (celsius ? "C" : "F")))
   .replace(/\b(?:a )?half (?:an |a )?inch\b/gi, '0.5"').replace(/\b(?:one|an) inch\b/gi, '1"').replace(/(\d) ?inch(?:es)?\b/gi, '$1"');
 /* The snow stake under the graph: the newest picture, loaded from the resort's own camera service, only after a tap. It shows the snow
-   since the stake was swept off, so it says since when. Time of the picture: two services tell it to any page, two only to a server
-   (relay/stake,<resort> of worker.js); the others tell none, so there it is the time of loading (measured: each has a new picture about every 5 minutes or sooner) */
+   since the stake was swept off, so it says since when. Time of the picture: some services tell it to any page, some only to a server
+   (relay/stake,<resort> of worker.js); the others tell none, so there it is the time of loading (measured: each has a new picture about every 5 minutes or sooner).
+   "_ts" in the address asks for a fresh picture: Ski Utah's server (Brighton) refuses any other word there */
 const CAM = '<svg viewBox="1 3 28 24"><path class="bd" d="M5 7h4.6l1.9-3h7l1.9 3H25a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V10a3 3 0 0 1 3-3z"/><path class="fl" d="M15 16.3L15 9.3M13 10.9L15 12.9L17 10.9M15 16.3L21.1 12.8M18.7 11.9L17.9 14.6L20.7 15.3M15 16.3L21.1 19.8M20.7 17.3L17.9 18L18.7 20.7M15 16.3L15 23.3M17 21.7L15 19.7L13 21.7M15 16.3L8.9 19.8M11.3 20.7L12.1 18L9.3 17.3M15 16.3L8.9 12.8M9.3 15.3L12.1 14.6L11.3 11.9"/></svg>';      // a camera with a snowflake on it
 const stakes = {};                                         // resort -> { box, n }: the same picture for 5 minutes, also when the row is drawn again
 function stakeBox(k) {
   const s = S.resorts[k].stake, n = Math.floor(Date.now() / 3e5); if (stakes[k]?.n === n) return stakes[k].box;
   const times = [...(s.cleared || "").matchAll(/(\d+):?(\d*) ([AP])M/g)].map(([say, h, m, half]) => ({ say, t: lastAt(h % 12 + (half === "P" ? 12 : 0), +m || 0) }));       // Alta: twice a day
   const last = times.sort((a, b) => b.t - a.t)[0], day = (x) => fmt(x, { day: "numeric" });
-  const clock = (x) => fmt(x, { hour: "numeric", minute: "2-digit" }), link = `href="${s.page}" target="_blank" rel="noopener"`, url = `${s.img}${s.img.includes("?") ? "&" : "?"}t=${n}`;
+  const clock = (x) => fmt(x, { hour: "numeric", minute: "2-digit" }), link = `href="${s.page}" target="_blank" rel="noopener"`, url = `${s.img}${s.img.includes("?") ? "&" : "?"}_ts=${n}`;
   const box = document.createElement("div"); box.className = "stake";
   box.innerHTML = `<div class="hr"><b>Snow stake</b>${last ? ` · snow since ${day(last.t) === day(Date.now()) ? "" : "yesterday, "}about ${last.say}` : ""}</div>
     <a class="pic" ${link}><img alt="Snow stake at ${esc(shortName(k))}" src="${url}" style="aspect-ratio:auto ${s.shape || "16/9"}${s.light ? `;filter:brightness(${s.light})` : ""}"></a>
     <div class="txt"><span class="when">Loading…</span> · <a ${link}>${esc(shortName(k))} cameras ↗</a></div><button class="x" title="Close">×</button>`;
   const when = box.querySelector(".when"), img = box.querySelector("img");
-  const time = /ipcamlive|cache\.snow\.com|storage\.googleapis|8611e276/.test(url) ? fetch(url, { method: "HEAD" }).then((r) => r.headers.get("last-modified"))
-    : k === "copper" || k === "loveland" ? fetch(`relay/stake,${k}`).then((r) => (r.ok ? r.json() : {})).then((a) => a.at) : Promise.resolve();
+  const time = /ipcamlive|cache\.snow\.com|storage\.googleapis/.test(url) ? fetch(url, { method: "HEAD" }).then((r) => r.headers.get("last-modified"))
+    : ["copper", "loveland", "snowbird", "snowbasin", "brighton"].includes(k) ? fetch(`relay/stake,${k}`).then((r) => (r.ok ? r.json() : {})).then((a) => a.at) : Promise.resolve();
   img.onload = async () => {
     const now = Date.now(), at = Date.parse(await time.catch(() => "") || ""), old = Math.floor((now - at) / HR);
     when.textContent = !at ? `Live picture, loaded ${clock(now)}` : old >= 1 ? `Old picture: ${fmt(at, { weekday: "short", hour: "numeric", minute: "2-digit" })}` : `Picture from ${clock(at)}`; when.classList.toggle("late", old >= 1);

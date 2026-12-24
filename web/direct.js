@@ -7,7 +7,7 @@
  *   public project "Ski Run Scraper" (Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Park City)
  *   (&t = number of this 5 minutes: the feed's network keeps copies, and a copy first asked for by a program has no
  *   permission for web pages; with an own address the copy is made for us; worker.js has another one, "s...")
- * The servers of Eldora, Copper, Aspen Snowmass, Loveland, Snowbird, Alta, Brighton, Snowbasin and Powder Mountain do not answer other web pages. Where the small server worker.js runs (Cloudflare), it
+ * The servers of Eldora, Copper, Aspen Snowmass, Loveland, Snowbird, Alta, Brighton, Snowbasin, Powder Mountain and Sundance do not answer other web pages. Where the small server worker.js runs (Cloudflare), it
  * passes their data on at relay/<resort>; elsewhere their status comes only from api/live.
  * The same rules as in sources.py: a change there must be made here too (tools/check_direct.mjs compares the two).
  * newest(d) gives a copy of the answer d (api/live/<resort>.json) with newer parts. A part that fails stays as it was. */
@@ -180,7 +180,22 @@ const Direct = (() => {
     }
     return { now, summary: { new_24h_in: num(w.freshSnowFallDepth24H?.countryValue), base_depth_in: num(w.snowTotalDepth?.countryValue), snow_at: zoned(w.lastModified) } };
   }
-  const READ = { loveland, snowmass: aspen, aspen, alta, brighton, snowbasin, powdermountain };   // the others at relay/: powdr
+  function sundance({ page }) {                        // tables of lifts, trails (with a row for each area) and terrain parks; see sources.py
+    const now = new Map(), s = page.replace(/\s+/g, " "), text = (h) => letters(h.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim(); let area = "";
+    const day = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", weekday: "short" }).format(new Date());
+    for (const [, row] of s.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)) {
+      if (row.includes("rowgroup")) area = text(row);
+      const kind = /data-status="(lift-status|grooming|terrain-parks)\./.exec(row)?.[1], c = [...row.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((m) => text(m[1])); if (!kind || / Gate \d$/.test(c[0])) continue;
+      const st = word(c[1]);
+      if (kind === "lift-status") {                    // "Daily: 9:00am - 4:30pm, Mon/Wed/Fri/Sat: 4:30pm - 9:00pm" -> the hours of today
+        const all = [...c[2].matchAll(/([^,:]+): (\d+:\d\d[ap]m) [-–] (\d+:\d\d[ap]m)/g)], today = all.filter((p) => p[1].includes("Daily") || p[1].includes(day)), own = today.length ? today : all.slice(0, 1);
+        const hours = between(own[0]?.[2], own.at(-1)?.[3]); now.set(key("lift", "Lifts", c[0]), lift(st, hours, st === "open" && off(hours)));
+      } else now.set(kind === "grooming" ? key("run", area, c[0]) : key("run", "Terrain Parks", `${c[0]} Park`), { status: st, groomed: false });
+    }
+    const number = (k) => num(new RegExp(`data-lookup="snow-weather\\.${k}_snow">([\\d.]+)<`).exec(s)?.[1]);
+    return { now, summary: { new_24h_in: number("24hr"), base_depth_in: number("base"), snow_at: null } };
+  }
+  const READ = { loveland, snowmass: aspen, aspen, alta, brighton, snowbasin, powdermountain, sundance };   // the others at relay/: powdr
   function applyStatus(d, { now, summary }) {          // new status for the lifts and runs that we know
     let known = 0;
     const items = d.items.map((it) => { const n = now.get(key(it.kind, it.area, it.name)); known += !!n; return n ? { ...it, ...n } : it; });

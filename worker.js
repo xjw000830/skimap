@@ -4,7 +4,7 @@
  *                    4 sources itself. It is read with the page's own program web/direct.js, from the same sources.
  *                    now/<resort>,<resort>,... gives in one answer those that are kept at the moment; the page asks for a missing one
  *                    alone (a free server may ask only 50 questions for one answer, so it cannot read all resorts at once).
- *   relay/<resort>   Eldora, Copper, Aspen Snowmass, Loveland, Snowbird, Alta, Brighton, Snowbasin and Powder Mountain do not answer web
+ *   relay/<resort>   Eldora, Copper, Aspen Snowmass, Loveland, Snowbird, Alta, Brighton, Snowbasin, Powder Mountain and Sundance do not answer web
  *                    pages of others: their lifts, runs and snow reports, passed on unchanged (of long pages only the part that is needed).
  *   count            counts a visit (web/count.js). It only takes.
  *   report           a problem: an error of the page, or a sentence that somebody wrote (web/report.js). It only takes.
@@ -29,6 +29,10 @@ const UTAH = {                                                         // resort
     const s = await read("https://www.snowbasin.com/the-mountain/mountain-report/", /accordion__heading/), a = s.indexOf('mc__num-sm">'), end = s.indexOf("</table>", s.lastIndexOf('class="mc__table '));
     return { page: s.slice(a, end + 8).replace(/<svg[^]*?<\/svg>|\s+(?=\s)/g, "") };
   },
+  sundance: async () => {
+    const s = await read("https://www.sundanceresort.com/mountain-report/", /id="trails-winter"/), a = s.indexOf("mountain-info__container--conditions"), end = s.indexOf('id="nordic-center"');
+    return { page: s.slice(a, end).replace(/<svg[^]*?<\/svg>|\s+(?=\s)/g, "") };
+  },
   powdermountain: async () => { const d = JSON.parse(await read("https://powdermountain.com/api/conditions", /^\s*{/)); return { sectors: d.status.sectorsData, snow: d.conditions.currentSnow }; },
 };
 const KEEP = 120, WAIT = 7e3;                                          // seconds; milliseconds
@@ -41,7 +45,9 @@ async function read(url, good = /^\s*\[/) {
   return text;
 }
 // the snow stake cameras that tell the time of their picture only to a server: relay/stake,<resort> -> {"at": time}. The picture itself goes straight to the page
-const STAKE = { copper: "https://img.hdrelay.com/frames/fb469125-f1f3-459f-aeb4-98cb674e395f/default/last.jpg", loveland: "https://cams.skiloveland.com/snowcam/snowcam.jpg" };
+const STAKE = { copper: "https://img.hdrelay.com/frames/fb469125-f1f3-459f-aeb4-98cb674e395f/default/last.jpg", loveland: "https://cams.skiloveland.com/snowcam/snowcam.jpg",
+  snowbird: "https://img.hdrelay.com/frames/8611e276-7ee5-42c0-b8cd-d9e1890e1cd4/default/last.jpg",
+  snowbasin: "https://img.hdrelay.com/frames/09f922af-169d-4949-9bb7-295c6a859daa/default/last.jpg", brighton: "https://www.skiutah.com/files/blob/webcam/LBSKmCQHw9GVGF5AcHnE2o" };
 async function relay(key) {                                            // -> JSON text, or null when this resort needs no relay
   const cam = key.startsWith("stake,") && STAKE[key.slice(6)];
   if (cam) {
@@ -87,7 +93,7 @@ async function ready(keys, { url }) {                                  // -> JSO
  * A 4th table, uses (period, what, n), counts what people use: from the page the devices that used a part of it (1 = first time today,
  * 2 = also this week, 3 = also ever), from the groups of friends sums such as the minutes shared (totals in groups.js). */
 const RESORTS = ["abasin", "aspen", "beavercreek", "breckenridge", "copper", "crestedbutte", "eldora", "keystone", "loveland", "snowmass", "steamboat", "vail", "winterpark",
-  "alta", "brighton", "deervalley", "parkcity", "powdermountain", "snowbasin", "snowbird", "solitude"];
+  "alta", "brighton", "deervalley", "parkcity", "powdermountain", "snowbasin", "snowbird", "solitude", "sundance"];
 const USES = new Set(["weather", "map", "run", "gps", "stake", "share", "friends_see", "friends_in", "friends_app", "setup_see", "setup_connect", "setup_go", "setup_done", "live_go", "live_ok", ...RESORTS.map((k) => `map_${k}`)]);
 const periods = () => {                                                // today, this week, all time; Denver time
   const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), mon = new Date(day + "T12:00Z");

@@ -24,7 +24,7 @@ export const RULE = { people: 12, pos: 2 * 3600e3, name: 20, every: 10e3, slow: 
 /* The resorts: middle of the lifts and their reach in km (made from data/geo_*.json, checked by tools/check_groups.mjs) */
 export const HILLS = [[39.628, -105.877, 1.6], [39.174, -106.845, 4.3], [39.6, -106.53, 4.6], [39.474, -106.078, 3.5], [39.478, -106.158, 2.6], [38.899, -106.946, 1.9], [39.941, -105.594, 1.4],
   [39.576, -105.936, 3.7], [39.678, -105.9, 2.3], [39.186, -106.949, 3.8], [40.453, -106.772, 2.7], [39.603, -106.355, 5.6], [39.864, -105.777, 3.3],
-  [40.57, -111.653, 2.2], [40.579, -111.623, 1.8], [40.591, -111.579, 1.6], [40.613, -111.604, 1.6], [40.619, -111.484, 3.8], [41.201, -111.863, 2.0], [40.65, -111.546, 6.0], [41.382, -111.769, 4.2]];
+  [40.57, -111.653, 2.2], [40.579, -111.623, 1.8], [40.591, -111.579, 1.6], [40.613, -111.604, 1.6], [40.619, -111.484, 3.8], [41.201, -111.863, 2.0], [40.65, -111.546, 6.0], [41.382, -111.769, 4.2], [40.38, -111.588, 1.8]];
 export const atResort = (p) => HILLS.some(([lat, lon, km]) => meters(p, { lat, lon }) < (km + 3) * 1000);      // 3 km more: parking lots and the village
 
 /* Every group ends at 5 PM in Colorado: the lifts are closed, and nobody shares a position by mistake on the way home. A group made from 4 PM on is

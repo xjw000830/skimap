@@ -319,5 +319,23 @@
    "Rail Garden",
    "Pinball Alley"
   ]
+ },
+ "sundance": {
+  "Warren Miller's Beyond The Edge": "Beyond the Edge",
+  "Jamie's Run": "Jaime's",
+  "Diamond Back": "way/1117231982",
+  "Diamond Back Cat Track": [
+   "way/1039811251",
+   "way/769427715"
+  ],
+  "Draw": [
+   "Draw",
+   "way/1117230357"
+  ],
+  "Cassidy's Traverse": [
+   "Cassidy's Traverse",
+   "Cassidy Traverse"
+  ],
+  "Moonrise Park": "Moonrise"
  }
 }

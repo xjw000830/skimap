@@ -14,8 +14,10 @@ stake = the snow stake: img = its newest picture at the resort's own camera serv
         the snow is swept off, so the picture shows the snow since then; page = the resort's page with the camera. The times are from the resorts
         (Winter Park, Loveland, Eldora, Aspen Snowmass, Crested Butte, Breckenridge) or from the camera names at opensnow.com (Dec 2026).
         The page loads a picture straight from there and only on a tap; nothing is copied.
-        No "cleared": the resort does not say when (Snowbird, Deer Valley). No stake at all: Park City's public picture stood still in Dec 2026,
-        Brighton and Snowbasin show only video.
+        No "cleared": the resort does not say when (Snowbird, Deer Valley, Brighton, Park City). Snowbasin's time is from skiutah.com/webcams.
+        Brighton: its own page has only a video, so this is the still of the same camera at Ski Utah, the club of the Utah resorts.
+        Park City has two; this is the one at 9,200 ft near the Summit House (the other: parkcitycvsnowstake, Canyons, 8,600 ft).
+        No stake at all: Sundance has no such camera (Dec 2026); "Snow Stake" in its list is a run.
         light = how much brighter the page shows it: the camera of A-Basin is set too dark (white snow = 115 of 255).
         shape = width/height when it is not 16/9, so the page keeps the right space free before the picture is there.
 """
@@ -130,6 +132,7 @@ RESORTS = {
         "name": "Brighton", "state": "ut", "pass": "ikon", "feed": ("brighton", "https://www.brightonresort.com/api/reportpal?resortName=br&useReportPal=true"),
         "bbox": (40.5765, -111.607, 40.608, -111.5535),
         "wx": (40.588, -111.578), "bearing": 150,
+        "stake": {"img": "https://www.skiutah.com/files/blob/webcam/LBSKmCQHw9GVGF5AcHnE2o", "page": "https://www.skiutah.com/webcams"},
     },
     "solitude": {
         "name": "Solitude", "state": "ut", "pass": "ikon", "feed": ("mtnpowder", 65),
@@ -149,11 +152,15 @@ RESORTS = {
         "name": "Snowbasin", "state": "ut", "pass": "ikon", "feed": ("snowbasin", "https://www.snowbasin.com/the-mountain/mountain-report/"),
         "bbox": (41.1755, -111.8925, 41.225, -111.833),
         "wx": (41.194, -111.874), "bearing": 225,
+        "stake": {"img": "https://img.hdrelay.com/frames/09f922af-169d-4949-9bb7-295c6a859daa/default/last.jpg", "cleared": "4 PM",
+                  "page": "https://www.snowbasin.com/the-mountain/web-cams/"},
     },
     "parkcity": {
         "name": "Park City", "state": "ut", "pass": "epic", "feed": ("epic", "parkcity"),
         "bbox": (40.602, -111.608, 40.706, -111.489),
         "wx": (40.625, -111.532), "bearing": 220,
+        "stake": {"img": "https://player.brownrice.com/snapshot/parkcitymvsnowstake",
+                  "page": "https://www.parkcitymountain.com/the-mountain/mountain-conditions/mountain-cams.aspx"},
     },
     "powdermountain": {
         "name": "Powder Mountain", "state": "ut", "pass": "other", "feed": ("powdermountain", "https://powdermountain.com/api/conditions"),
@@ -161,5 +168,10 @@ RESORTS = {
         "wx": (41.378, -111.765), "bearing": 170,
         "stake": {"img": "https://storage.googleapis.com/prism-cam-00107/1080.jpg", "cleared": "4 PM", 
                   "page": "https://powdermountain.com/conditions"},
+    },
+    "sundance": {
+        "name": "Sundance", "state": "ut", "pass": "other", "feed": ("sundance", "https://www.sundanceresort.com/mountain-report/"),
+        "bbox": (40.359, -111.612, 40.401, -111.566),
+        "wx": (40.371, -111.592), "bearing": 225,
     },
 }

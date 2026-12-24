@@ -32,7 +32,7 @@
     ["Open runs, lifts and snow: the other resorts", [["https://www.winterparkresort.com", "Winter Park"], ["https://www.steamboat.com", "Steamboat"], ["https://www.arapahoebasin.com", "A-Basin"], ["https://www.eldora.com", "Eldora"],
       ["https://www.coppercolorado.com", "Copper"], ["https://www.aspensnowmass.com", "Aspen Snowmass"], ["https://skiloveland.com", "Loveland"],
       ["https://www.snowbird.com", "Snowbird"], ["https://www.alta.com", "Alta"], ["https://www.brightonresort.com", "Brighton"], ["https://www.solitudemountain.com", "Solitude"],
-      ["https://www.deervalley.com", "Deer Valley"], ["https://www.snowbasin.com", "Snowbasin"], ["https://powdermountain.com", "Powder Mountain"]].map((x) => link(...x)).join(", "), "The public reports of the resorts"],
+      ["https://www.deervalley.com", "Deer Valley"], ["https://www.snowbasin.com", "Snowbasin"], ["https://powdermountain.com", "Powder Mountain"], ["https://www.sundanceresort.com", "Sundance"]].map((x) => link(...x)).join(", "), "The public reports of the resorts"],
     ["Program for the 3D map", link("https://threejs.org", "three.js"), "MIT License"],
     ["Letters of the logo", link("https://fonts.google.com/specimen/Anybody", "Anybody"), "SIL Open Font License"],
   ];

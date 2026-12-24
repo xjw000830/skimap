@@ -898,5 +898,41 @@
    "Powder Country": "Powder Country",
    "Woody's World": "Woody's World"
   }
+ },
+ "sundance": {
+  "peaks": [
+   {
+    "name": "Bearclaw Summit",
+    "lat": 40.3686,
+    "lon": -111.5946,
+    "ele": 2515
+   },
+   {
+    "name": "Mandan Summit",
+    "lat": 40.3819,
+    "lon": -111.5912,
+    "ele": 2260
+   }
+  ],
+  "bases": [
+   {
+    "name": "Resort Village",
+    "lift": "Outlaw Express"
+   },
+   {
+    "name": "Mountain Camp",
+    "lift": "Jake's"
+   }
+  ],
+  "areas": {
+   "Lifts": null,
+   "Terrain Parks": null,
+   "Front Mountain": null,
+   "Mid Mountain": null,
+   "Back Mountain": null,
+   "Bishop's Bowl": null,
+   "Upper Storyteller": null,
+   "Lower Storyteller": null
+  }
  }
 }

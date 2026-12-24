@@ -90,5 +90,12 @@
    "way/776844932",
    "way/776844933"
   ]
+ },
+ "sundance": {
+  "name": {
+   "way/1117238059": "Magic Carpet 1",
+   "way/1117238057": "Magic Carpet 2",
+   "way/1117238058": "Magic Carpet 3"
+  }
  }
 }

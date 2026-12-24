@@ -16,6 +16,8 @@ away); and buildings in the last EDGE m of the map, where the ground has faded o
 """
 import json
 
+from itertools import combinations
+
 import numpy as np
 from shapely import prepare
 from shapely.geometry import LineString, Point, Polygon
@@ -41,11 +43,17 @@ def right_names(key, g, b):
         pk["name"] = names.get(pk["name"], pk["name"]) or None
         P = Polygon(pk["ring"]) if len(pk["ring"]) > 3 else None
         here = [(q, n) for q, n in at if P and Polygon(g.xy(pk["ring"])).buffer(0).contains(q)]; used |= {n for _, n in here}
-        if len(here) == 2:                                             # one shape, two lots: cut half way between the points
-            (p, _), (q, _) = here; k = g.xy([[0, 0], [1, 1]]); one = k[1] - k[0]; o = k[0]          # metres of 1 degree, and the place of 0, 0
-            m, v = np.array([p.x + q.x, p.y + q.y]) / 2, np.array([p.y - q.y, q.x - p.x]) * 50
-            for part in split(Polygon(g.xy(pk["ring"])), LineString([m - v, m + v])).geoms:
-                n = min(here, key=lambda h: part.distance(h[0]))[1]
+        if len(here) > 1:                                              # one shape, several lots: cut half way between the points
+            k = g.xy([[0, 0], [1, 1]]); one = k[1] - k[0]; o = k[0]    # metres of 1 degree, and the place of 0, 0
+            parts = [Polygon(g.xy(pk["ring"]))]
+            for (p, _), (q, _) in combinations(here, 2):
+                m, v = np.array([p.x + q.x, p.y + q.y]) / 2, np.array([p.y - q.y, q.x - p.x]) * 50
+                parts = [x for part in parts for x in split(part, LineString([m - v, m + v])).geoms]
+            named = [(min(here, key=lambda h: x.distance(h[0]))[1], x) for x in parts]       # each piece belongs to the nearest point
+            if len(here) > 2:                                          # several cuts make small pieces: join those of one lot; only the largest has the name
+                joined = [(n, unary_union([x for m, x in named if m == n])) for _, n in here]
+                named = [(n if i == 0 else None, x) for n, u in joined for i, x in enumerate(sorted(getattr(u, "geoms", [u]), key=lambda x: -x.area))]
+            for n, part in named:
                 lots.append({**pk, "name": n, "ring": [[(y - o[1]) / one[1], (x - o[0]) / one[0]] for x, y in part.exterior.coords]})
             continue
         if here: pk["name"] = here[0][1]

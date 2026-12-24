@@ -385,10 +385,44 @@ def powdermountain(url):
     return out, {"night": any(x.get("night") for x in out), "new_24h_in": inch("freshSnowFallDepth24H"), "base_depth_in": inch("snowTotalDepth"), "snow_at": _report_time(re.sub(r"\.\d+", "", w.get("lastModified") or ""), "%Y-%m-%dT%H:%M:%S%z")}
 
 
+def _today_hours(words):
+    """Sundance: "Daily: 9:00am - 4:30pm, Mon/Wed/Fri/Sat: 4:30pm - 9:00pm" -> today "9:00am – 9:00pm"; on a day without hours: the first ones."""
+    parts = re.findall(r"([^,:]+): (\d+:\d\d[ap]m) [-–] (\d+:\d\d[ap]m)", words)
+    day = datetime.now(ZoneInfo("America/Denver")).strftime("%a")
+    own = [p for p in parts if "Daily" in p[0] or day in p[0]] or parts[:1]
+    return f"{own[0][1]} – {own[-1][2]}" if own else None
+
+
+def sundance(page):
+    """Sundance's public report page: tables of lifts, trails (with a row for each area) and terrain parks. The gates are left out.
+    It keeps the status of the day at night, says nothing about grooming, and gives no time: "Snow totals are updated daily at 5 AM"."""
+    s = re.sub(r"\s+", " ", get_text(page))
+    text = lambda h: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", h))).strip()
+    lifts, runs, area = [], [], None
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", s):
+        if "rowgroup" in row:
+            area = text(row)
+        kind, c = re.search(r'data-status="(lift-status|grooming|terrain-parks)\.', row), [text(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", row)]
+        if not kind or re.search(r" Gate \d$", c[0]):
+            continue
+        st = norm_status(c[1])
+        if kind[1] == "lift-status":
+            hours = _today_hours(c[2])
+            lifts.append(_lift(c[0], "Lifts", st, hours, st == "open" and _off(hours)))
+        elif kind[1] == "grooming":
+            runs.append({"name": c[0], "kind": "run", "status": st, "area": area, "difficulty": re.search(r"difficulty-indicator--(\w+)", row)[1], "groomed": False})
+        else:                                           # the park on the run Stampede is not the run
+            runs.append({"name": c[0] + " Park", "kind": "run", "status": st, "area": "Terrain Parks", "difficulty": "park", "groomed": False})
+    if not lifts or not runs:
+        raise ValueError("the report page has changed")
+    number = lambda k: next((_num(m) for m in re.findall(rf'data-lookup="snow-weather\.{k}_snow">([\d.]+)<', s)), None)
+    return lifts + runs, {"night": any(x.get("night") for x in lifts), "new_24h_in": number("24hr"), "base_depth_in": number("base"), "snow_at": None}
+
+
 def resort_status(cfg):
     kind, arg = cfg["feed"]
     return {"mtnpowder": mtnpowder, "powdr": powdr, "epic": epic, "loveland": loveland, "aspen": aspen, "alta": alta, "brighton": brighton,
-            "snowbasin": snowbasin, "powdermountain": powdermountain}[kind](arg)
+            "snowbasin": snowbasin, "powdermountain": powdermountain, "sundance": sundance}[kind](arg)
 
 
 # ---------- weather.gov ----------

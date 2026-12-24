@@ -2,13 +2,13 @@
 
 **https://whereweskiing.com/** (see "Public page")
 
-A web page for 20 ski resorts: 12 in Colorado with 13 tabs (Aspen Snowmass has two: its mountains are 16 km apart) and 8 in Utah:
+A web page for 21 ski resorts: 12 in Colorado with 13 tabs (Aspen Snowmass has two: its mountains are 16 km apart) and 9 in Utah:
 
 | Pass | Colorado | Utah |
 |---|---|---|
 | Ikon | Eldora, Winter Park, Copper, A-Basin, Steamboat, Snowmass, Aspen (Aspen Mountain, Highlands, Buttermilk) | Snowbird, Alta, Brighton, Solitude, Deer Valley, Snowbasin |
 | Epic | Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte | Park City |
-| Other | Loveland | Powder Mountain |
+| Other | Loveland | Powder Mountain, Sundance |
 
 - **Colorado or Utah** (CO | UT, in front of the resorts): the page shows the resorts of one state at a time and remembers it. `?state=ut` opens Utah
   directly. The offline copy holds the maps of both states. Resorts of Utah lie side by side; a map leaves out the runs of the neighbours
@@ -28,7 +28,7 @@ A web page for 20 ski resorts: 12 in Colorado with 13 tabs (Aspen Snowmass has t
   or it is older than 36 h) and the forecast total of the next 7 days. From 2 AM until the report of the new
   morning is there, the number is grey and carries its day ("to Tue 5 AM"), so nobody takes it for this morning's; `snow_at` in the data is the time of
   the report. The camera button opens the **snow stake** below the graph: the resort's own live picture, loaded only on a tap and linked to its page. It shows
-  the snow since the resort last swept the stake (`stake` in resorts.py: picture, usual clearing time, page). Steamboat and Winter Park stream on YouTube, so theirs is the still of the live stream. Below it stands the time of the picture, or of loading when the camera tells none. Two fingers make the picture larger inside its frame; it goes back when both let go. Hover = all values for one hour; click = weather.gov text for that day or night.
+  the snow since the resort last swept the stake (`stake` in resorts.py: picture, usual clearing time, page). Steamboat and Winter Park stream on YouTube, so theirs is the still of the live stream. Brighton's is the still at Ski Utah. Sundance has no such camera. Below it stands the time of the picture, or of loading when the camera tells none. Two fingers make the picture larger inside its frame; it goes back when both let go. Hover = all values for one hour; click = weather.gov text for that day or night.
 - **Map** of each resort: drawn from data in 3D (see "The map" below). Open runs are colored by difficulty, closed runs
   and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll to
   zoom, Cmd + drag (or right-drag) to turn and tilt, Q / E to turn.
@@ -63,7 +63,7 @@ https://whereweskiing.com/ runs at Cloudflare. `wrangler.jsonc` and `worker.js` 
 server `worker.js` gives the newest status and weather of a resort in one small answer (`now/<resort>`, kept for 2 minutes).
 The page asks for the resort on the screen, then for all others in one question (`now/<resort>,<resort>,...`), then alone for those that were not ready: the free plan of
 Cloudflare counts questions (100,000 a day), not their size.
-It also passes on the data of Eldora, Copper, Loveland, Snowmass, Aspen, Snowbird, Alta, Brighton, Snowbasin and Powder Mountain (`relay/<resort>`), which
+It also passes on the data of Eldora, Copper, Loveland, Snowmass, Aspen, Snowbird, Alta, Brighton, Snowbasin, Powder Mountain and Sundance (`relay/<resort>`), which
 do not answer other web pages. The page asks for newer data itself when it is opened, so no timer is needed.
 Settings at Cloudflare (Workers Builds, connected to this repository): build command `python3 build_site.py`, deploy command
 `npx wrangler deploy`. Every push to `main` builds and publishes again.
@@ -239,7 +239,7 @@ on this computer and on the test page.
 | Lift/run status, Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Park City | the public project [Ski Run Scraper](https://github.com/jacobschulman/ski-run-scraper) by Jacob Schulman (`data/<resort>/terrain/latest.json`, every 15 minutes; `snow/latest.json` = the resort's snow report, once a day about 5:30 AM) |
 | Lift/run status, Snowmass, Aspen | `aspensnowmass.com/AspenSnowmass/{LiftStatus,GroomingReport,SnowReport}/Feed?mountain=…` (the feeds behind the resort's own report pages) |
 | Lift/run status, Loveland | the public report page `skiloveland.com/trail-lift-report/` (read from its tables) |
-| Lift/run status, Alta, Snowbasin | the data inside their report pages `alta.com/lift-terrain-status`, `snowbasin.com/the-mountain/mountain-report/` |
+| Lift/run status, Alta, Snowbasin, Sundance | the data inside their report pages `alta.com/lift-terrain-status`, `snowbasin.com/the-mountain/mountain-report/`, `sundanceresort.com/mountain-report/` (says nothing about grooming) |
 | Lift/run status, Brighton, Powder Mountain | the data behind their report pages: `brightonresort.com/api/reportpal`, `powdermountain.com/api/conditions` |
 | Run/lift shapes, buildings, roads | OpenStreetMap via Overpass API, saved in `data/osm_*.json`, `data/base_*.json` |
 | Forest | Eldora, Winter Park, Copper: OpenStreetMap; all others: ESA WorldCover 2021 (satellite, 10 m) |
@@ -335,7 +335,7 @@ Notes:
 - Live data on the public page: the files api/live/*.json are only as new as the last build. web/direct.js gets newer data in
   two ways: first from our own server (`now/<resort>` in worker.js, which runs the same direct.js), and when that fails from the
   sources themselves: weather.gov, mtnpowder.com, the Ski Run Scraper project, and `relay/<resort>` for Eldora, Copper,
-  Loveland, Snowmass, Aspen, Snowbird, Alta, Brighton, Snowbasin and Powder Mountain, whose servers do not answer other web pages. When all fail, the page shows its last data and their age.
+  Loveland, Snowmass, Aspen, Snowbird, Alta, Brighton, Snowbasin, Powder Mountain and Sundance, whose servers do not answer other web pages. When all fail, the page shows its last data and their age.
   direct.js repeats rules of sources.py; check both with
   `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site` (and once more with `now` at the end).
 - Light on phones: the ground has a point every 12 m and the forest one every 3 m (finer steps could not be seen), and only the
