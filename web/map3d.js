@@ -1415,7 +1415,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       for (const q of [ring, ...holes].flat()) { pos.push(q.x, y, -q.y); nrm.push(0, 127, 0, 0); col.push(...c); win.push(-9, 0); }
       for (const f of THREE.ShapeUtils.triangulateShape(ring, holes)) idx.push(v + f[0], v + f[1], v + f[2]);
     };
-    const ringOf = (p) => { const o = []; for (let k = 0, x = 0, y = 0; k < p.length; k += 2) o.push(new THREE.Vector2(x += p[k] / 10, y += p[k + 1] / 10)); return o; };
+    const ringOf = (p) => { const o = []; for (let k = 0, x = 0, y = 0; k < p.length; k += 2) o.push(new THREE.Vector2(x += p[k] / 10, y += p[k + 1] / 10)); return o.filter((q, k) => !q.equals(o[(k + 1) % o.length])); };       // without double corners: a wall of 0 m has no direction
     list.forEach(([h0, hm, h, kind, outline, angle = 0, wings = [], yards = []], n) => {
       const ring = ringOf(outline), holes = yards.map(ringOf); if (ring.length < 3) return;
       if (THREE.ShapeUtils.area(ring) < 0) ring.reverse();

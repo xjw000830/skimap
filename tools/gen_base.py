@@ -1,6 +1,6 @@
 """Base-area shapes for the 3D map: ski area boundary, parking lots, buildings and roads (used by tools/gen_3d.py).
 
-Input: data/base_<resort>.json (tools/fetch_base.py). shapes() returns, in metres (x = east, y = north):
+Input: data/base_<resort>.json (tools/fetch_base.py) and data/lots.json (the right names of parking lots). shapes() returns, in metres (x = east, y = north):
     boundary, roads:  [line, ...]   a point every 5 m
     road_class: [class of each road]   0 motorway/trunk, 1 primary/secondary, 2 other roads, 3 service roads
     tunnels:   [{"p": line, "c": class, "a": start is a portal, "b": end is a portal, "L": metres}, ...]
@@ -18,8 +18,8 @@ import json
 
 import numpy as np
 from shapely import prepare
-from shapely.geometry import LineString, Polygon
-from shapely.ops import unary_union
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import split, unary_union
 
 import houses
 from terrain import ROOT, resample
@@ -31,12 +31,40 @@ MAIN = ("motorway", "trunk", "primary", "secondary")
 CLASS = {"motorway": 0, "trunk": 0, "primary": 1, "secondary": 1, "service": 3}      # else 2
 
 
+def right_names(key, g, b):
+    """Corrects the parking lots in b with data/lots.json (what its parts mean: "_doc" there)."""
+    fix = json.loads((ROOT / "data" / "lots.json").read_text()).get(key, {})
+    names, at = fix.get("names", {}), [(Point(g.xy([[la, lo]])[0]), n) for la, lo, n in fix.get("at", [])]
+    found = {pk["name"] for pk in b["parking"]} | {bd.get("park") for bd in b["buildings"]}; used = set(); lots = []
+    for pk in b["parking"]:
+        pk["name"] = names.get(pk["name"], pk["name"]) or None
+        P = Polygon(pk["ring"]) if len(pk["ring"]) > 3 else None
+        here = [(q, n) for q, n in at if P and Polygon(g.xy(pk["ring"])).buffer(0).contains(q)]; used |= {n for _, n in here}
+        if len(here) == 2:                                             # one shape, two lots: cut half way between the points
+            (p, _), (q, _) = here; k = g.xy([[0, 0], [1, 1]]); one = k[1] - k[0]; o = k[0]          # metres of 1 degree, and the place of 0, 0
+            m, v = np.array([p.x + q.x, p.y + q.y]) / 2, np.array([p.y - q.y, q.x - p.x]) * 50
+            for part in split(Polygon(g.xy(pk["ring"])), LineString([m - v, m + v])).geoms:
+                n = min(here, key=lambda h: part.distance(h[0]))[1]
+                lots.append({**pk, "name": n, "ring": [[(y - o[1]) / one[1], (x - o[0]) / one[0]] for x, y in part.exterior.coords]})
+            continue
+        if here: pk["name"] = here[0][1]
+        lots.append(pk)
+    for bd in b["buildings"]:
+        if "park" in bd:
+            bd["park"] = names.get(bd["park"], bd["park"])
+            for q, n in at:
+                if Polygon(g.xy(bd["ring"])).buffer(0).contains(q): bd["park"] = n; used.add(n)
+    b["parking"] = lots + [{"type": None, **x} for x in fix.get("add", [])]
+    for x in [n for n in names if n not in found] + [n for _, n in at if n not in used]: print(f"  data/lots.json: {key}: no lot for {x!r}")
+
+
 def shapes(key, g, ski):
     """ski = the runs and lifts, as lines in metres."""
     f = ROOT / "data" / f"base_{key}.json"
     if not f.exists():
         return None
     b = json.loads(f.read_text())
+    right_names(key, g, b)
     big = [Polygon(xy).buffer(0) for xy in (g.xy(pk["ring"]) for pk in b["parking"]) if len(xy) > 3 and g.inside(xy).all()]
     base_ = unary_union([LineString(p).buffer(NEAR) for p in ski])
     zone = unary_union([base_] + [P.buffer(NEAR / 2) for P in big if P.area > BIG_LOT and P.distance(base_) < NEAR])

@@ -305,6 +305,7 @@ Add a resort:
    has little forest there: `python3 tools/fetch_cover.py <resort>` (tree cover from satellite).
 3. Optional, when OpenStreetMap differs from the resort's map:
    - `data/edits.json`: OSM pieces to drop, to rename, to show without status, or to draw as a zone;
+   - `data/lots.json`: names of parking lots as on the resorts' own maps, where OSM has an old name or none (used by `tools/gen_base.py`);
    - `data/trace_spec.json` + `python3 tools/trace_runs.py <resort>`: runs that OSM lacks, placed from the
      painted map ("along a lift", "between two runs", "down the fall line", "around learning lifts").
 4. `python3 tools/gen_3d.py <resort>` builds `web/gen/<resort>.bin`. It first applies the edits and cuts Upper/Lower
