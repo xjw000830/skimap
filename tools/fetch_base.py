@@ -49,6 +49,7 @@ def add(out, elements):
     rg = lambda g: [[round(p["lat"], 7), round(p["lon"], 7)] for p in g]
     for el in elements:
         t = el.get("tags", {})
+        if t.get("type") == "building": continue              # a house and its parts (towers): the outline of the house is in the list as a way
         if el["type"] == "relation":
             outer = join_rings([rg(m["geometry"]) for m in el.get("members", []) if m.get("geometry") and m.get("role") != "inner"])
             rings = [list(map(list, r)) for r in outer if len(r) > 3]

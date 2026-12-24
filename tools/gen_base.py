@@ -78,6 +78,12 @@ def shapes(key, g, ski):
 
     out = {"boundary": [p for p in map(line, own_outline(key)[0]) if p is not None], "roads": [], "road_class": [], "parking": [], "buildings": [], "tunnels": []}
     built = []; garages = []
+    # a garage that is mapped twice, as a lot and as a house (Vail, Lionshead): one garage, with the courtyards of the house
+    for bd in b["buildings"]:
+        for pk in b["parking"] if bd["type"] == "garages" and "park" not in bd else []:
+            if pk.get("type") != "multi-storey": continue
+            P, Q = Polygon(g.xy(bd["ring"])).buffer(0), Polygon(g.xy(pk["ring"])).buffer(0)
+            if P.intersection(Q).area > 0.9 * max(P.area, Q.area): bd["park"] = pk["name"] or ""; b["parking"].remove(pk); break
     for pk in b["parking"]:
         if pk.get("type") == "underground": continue
         if pk.get("type") == "multi-storey": garages.append(pk); continue
