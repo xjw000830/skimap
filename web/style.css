@@ -48,20 +48,20 @@ button { font: inherit; cursor: pointer; }
 .brand { border: 0; background: none; padding-block: 0; padding-right: 0; color: inherit; position: relative; text-align: left; } .brand.quiet:focus-visible { outline: none !important; } .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 :is(.brand, .mark) svg { display: block; height: 1em; } :is(.brand, .mark) .sign { height: .8276em; margin-bottom: .065em; aspect-ratio: 107 / 62; overflow: visible; } :is(.brand, .mark) .name { aspect-ratio: 5123 / 2036; }
 .right { grid-area: 1 / 2; justify-self: end; position: relative; display: flex; align-items: center; gap: 8px; padding-right: 14px; }
-/* State and Pass: words like the places under them, with a dot in its own colour for every choice that is on; a tap opens the list */
+/* State and Pass: words like the places under them. Under each word a bar with one part for every choice: in its own colour = on, faint = off,
+   so the width is always the same. A tap opens the list */
 .pick { position: relative; flex: none; }
-.pick .ask { display: flex; align-items: center; gap: 6px; position: relative; height: 34px; padding: 0 7px; border: 0; border-radius: 10px; background: none; color: var(--ink2); font-size: 15px; font-weight: 600; white-space: nowrap; }
+.pick .ask { display: flex; flex-direction: column; justify-content: center; gap: 4px; position: relative; height: 38px; padding: 0 7px; border: 0; border-radius: 10px; background: none; color: var(--ink2); font-size: 15px; line-height: 17px; font-weight: 600; white-space: nowrap; }
 .pick .ask:hover, .pick .ask[aria-expanded="true"] { color: var(--accent); }
-.pick .ask svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; } .pick .ask[aria-expanded="true"] svg { transform: rotate(180deg); }
-.pick .ask::after { content: ""; position: absolute; inset: -6px -2px; }
-.dots { display: flex; gap: 3px; } .pick u { flex: none; width: 10px; height: 10px; border: 1.5px solid var(--closed); border-radius: 50%; }
-.pick u[class] { border: 0; background: var(--c); } u.co { --c: #1f6fe5; } u.ut { --c: #1fa463; } u.ikon { --c: #092340; } u.epic { --c: #ee6b0a; } u.other { --c: #7a8798; }
+.pick .ask::after { content: ""; position: absolute; inset: -4px -1px; }
+.parts { display: flex; gap: 2px; align-self: stretch; height: 5px; border-radius: 3px; overflow: hidden; } .parts u { flex: 1; } .parts .off { background: var(--closed); opacity: .38; }
+.pick u { background: var(--c); } u.co { --c: #1f6fe5; } u.ut { --c: #1fa463; } u.ikon { --c: #092340; } u.epic { --c: #ee6b0a; } u.other { --c: #7a8798; }
 @media (prefers-color-scheme: dark) { u.co { --c: #4d92ff; } u.ut { --c: #35c27e; } u.ikon { --c: #4f82ba; } u.other { --c: #9aa7b8; } }
 .drop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 950; width: 226px; padding: 6px; border-radius: 16px; background: var(--raised); box-shadow: 0 8px 30px #0004, 0 0 0 1px var(--line); }
 .drop button { display: flex; align-items: center; gap: 10px; width: 100%; height: 46px; padding: 0 10px; border: 0; border-radius: 11px; background: none; color: var(--ink); font-size: 16px; font-weight: 600; white-space: nowrap; } .drop button:hover { background: var(--hover); }
 .drop small { font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .drop i { flex: none; margin-left: auto; width: 24px; height: 24px; border: 2px solid var(--closed); border-radius: 50%; } .drop i svg { display: none; width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.drop [aria-pressed="true"] i { border-color: #1f4e9e; background: #1f4e9e; } .drop [aria-pressed="true"] i svg { display: block; } .drop [aria-pressed="false"] .n { opacity: .5; } #state .n { display: flex; align-items: center; gap: 9px; } #state .n u { width: 12px; height: 12px; }
+.drop [aria-pressed="true"] i { border-color: #1f4e9e; background: #1f4e9e; } .drop [aria-pressed="true"] i svg { display: block; } .drop [aria-pressed="false"] .n { opacity: .5; } #state .n { display: flex; align-items: center; gap: 9px; } #state .n u { width: 12px; height: 12px; border-radius: 50%; }
 #pass .n { display: flex; align-items: center; justify-content: center; width: 58px; height: 26px; border: 1px solid var(--rim); border-radius: 999px; color: #fff; background: #4b5a6e; } #pass .n.ikon { background: #092340; color: #f6ca30; } #pass .n.epic { background: #ee6b0a; }
 .n svg { display: block; } .n.ikon svg { width: 38px; height: 12px; } .n.epic svg { width: 38px; height: 16.2px; margin-top: 3px; } .n.other svg { width: 39px; height: 9.5px; }
 #tabs { grid-area: 2 / 1 / 3 / 3; display: flex; padding: 0 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: none; }
@@ -429,7 +429,7 @@ main { flex: 1; min-height: 0; }
   main, #errors { background: var(--panel); } main { overflow: clip; }      /* the sheet reaches below the screen: nothing may scroll the page down to it */
   .top { grid-template: 46px 46px / auto 1fr; }
   .brand { font-size: 33px; padding-left: 11px; }
-  .right { padding-right: 5px; gap: 2px; } .pick .ask { padding: 0 5px; gap: 5px; } #more { width: 28px; }
+  .right { padding-right: 5px; gap: 2px; } .pick .ask { padding: 0 6px; } #more { width: 28px; }
   /* the places slide sideways; a name cut at the edge shows that there are more */
   #tabs { padding: 0 22px 0 6px;
     mask-image: linear-gradient(90deg, transparent, #000 10px calc(100% - 26px), transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 10px calc(100% - 26px), transparent); }
@@ -484,9 +484,7 @@ main { flex: 1; min-height: 0; }
 @media (max-width: 700px) and (display-mode: standalone) { html, body { background-color: var(--bar); } }
 /* small phones: smaller logo */
 @media (max-width: 389px) { .wxr .inf { grid-template-columns: 1fr 88px 88px 29px; gap: 4px; padding-right: 4px; } .wxr .inf b, .wxr .rn { font-size: 13px; } .wxr .inf small { font-size: 10.5px; } }
-@media (max-width: 389px) { .brand { font-size: 30px; } }
-@media (max-width: 374px) { .brand { font-size: 27px; } .pick { position: static; } .drop { right: 8px; } }
-@media (max-width: 350px) { .brand { font-size: 21px; padding-left: 8px; } .right { gap: 0; } .pick .ask { font-size: 14px; padding: 0 4px; gap: 4px; } .wxhead .swb { font-size: 12px; gap: 4px; } .wxr .rn i { display: none; } .wxr .inf { grid-template-columns: 1fr 78px 77px 27px; gap: 3px; } .wxr .inf small { font-size: 9.5px; } .wxr .sk { width: 27px; } }
+@media (max-width: 350px) { .brand { font-size: 28px; } .wxhead .swb { font-size: 12px; gap: 4px; } .wxr .rn i { display: none; } .wxr .inf { grid-template-columns: 1fr 78px 77px 27px; gap: 3px; } .wxr .inf small { font-size: 9.5px; } .wxr .sk { width: 27px; } }
 /* a phone held sideways: little height, so everything is in one row */
 @media (min-width: 701px) and (max-height: 500px) {
   .top { grid-template: 44px / auto minmax(0, 1fr) auto; } .top::before { display: none; }
