@@ -368,24 +368,21 @@ main { flex: 1; min-height: 0; }
 #friends .steps b.now { background: var(--accent); color: #fff; } #friends .steps b.done { background: #16a34a; } #friends .steps svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 #friends .hint { margin: 10px 0 0; text-align: center; font-size: 15px; color: var(--ink2); } #friends .hint b { color: var(--ink); }
 #friends .bar { height: 8px; margin: 10px 12px 0; border-radius: 4px; background: var(--soft, #e8edf4); overflow: hidden; } #friends .bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); animation: fill 13s linear both; } @keyframes fill { from { width: 3%; } to { width: 97%; } }
-/* the last step on an iPhone: a small phone, a finger swipes the page up, the question comes, a tap on "Always" */
-#friends.last #people, #friends.last .pair, #friends.last > :is(.appbox, .two, .muted) { display: none; }
-.laststep { text-align: center; } #friends .laststep h3 { margin: 12px 0 4px; font-size: 19px; } #friends .laststep p { margin: 0 0 14px; font-size: 14.5px; color: var(--ink2); }
-.phone { position: relative; width: 118px; height: 212px; margin: 4px auto 0; border: 4px solid #1f2937; border-radius: 22px; overflow: hidden; background: linear-gradient(160deg, #7dd3fc, #6366f1); }
-.phone > * { position: absolute; }
-@media (max-height: 640px) { .phone { zoom: .54; } }       /* a small phone: the words and the button must fit too */
-.phone .grid { inset: 22px 13px auto; height: 78px; background: radial-gradient(circle at 50% 50%, #fff 0 7px, transparent 8px) 0 0 / 21px 26px; opacity: .85; }
-.phone .page { inset: 0; border-radius: 18px; background: linear-gradient(#dbe7f7 0 26px, #fff 26px 32px, #cfe3dc 32px 128px, #fff 128px); animation: lastpage 6s infinite; }
-.phone .ask { left: 7px; right: 7px; top: 58px; padding: 8px 6px 6px; border-radius: 11px; background: #f8fafc; box-shadow: 0 3px 12px #0005; animation: lastask 6s infinite; }
-.phone .ask u { display: block; height: 4px; margin: 0 6px 4px; border-radius: 2px; background: #94a3b8; } .phone .ask u + u { margin-right: 28px; }
-.phone .ask b { display: block; margin-top: 4px; padding: 5px 0; border-radius: 8px; background: #dbe2ea; color: #1f2937; font-size: 7.5px; line-height: 1.2; } .phone .ask b + b { animation: lastyes 6s infinite; }
-.phone .bar { left: 36px; right: 36px; bottom: 5px; height: 3px; border-radius: 2px; background: #1f2937; }
-.phone .finger { left: 47px; bottom: 0; width: 20px; height: 20px; border-radius: 50%; background: #0b57a4aa; border: 2px solid #fff; box-sizing: border-box; animation: lastfinger 6s infinite; }
-@keyframes lastpage { 0%, 12% { transform: none; opacity: 1; } 30% { transform: translateY(-55%) scale(.55); opacity: 1; } 36%, 100% { transform: translateY(-70%) scale(.2); opacity: 0; } }
-@keyframes lastask { 0%, 46% { transform: scale(.7); opacity: 0; } 52%, 94% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
-@keyframes lastyes { 0%, 74% { background: #dbe2ea; color: #1f2937; } 78%, 100% { background: #16a34a; color: #fff; } }
-@keyframes lastfinger { 0% { transform: none; opacity: 0; } 8%, 12% { transform: none; opacity: 1; } 30% { transform: translateY(-110px); opacity: 1; } 36%, 60% { transform: translateY(-110px); opacity: 0; } 61% { transform: translateY(-40px); opacity: 0; } 68% { transform: translateY(-72px); opacity: 1; } 74% { transform: translateY(-72px) scale(.75); opacity: 1; } 84%, 100% { transform: translateY(-72px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .phone .page { display: none; } .phone .ask, .phone .ask b + b, .phone .finger { animation: none; } .phone .ask b + b { background: #16a34a; color: #fff; } .phone .finger { opacity: 0; } }
+/* the last step on an iPhone: two still pictures side by side, the Home Screen and the question with the answer to tap */
+#friends.last #people, #friends.last .pair, #friends.last > :is(.appbox, .muted) { display: none; }
+.laststep { text-align: center; } #friends .laststep h3 { margin: 0 0 10px; font-size: 19px; } #friends .laststep .hint { margin: 12px 0 4px; }
+.two-pics { display: flex; justify-content: center; gap: 10px; } .two-pics figure { margin: 0; flex: 0 0 122px; } .two-pics figure + figure { flex: 0 1 190px; }
+.two-pics figcaption { display: flex; align-items: flex-start; justify-content: center; gap: 6px; margin-top: 8px; font-size: 14.5px; line-height: 1.25; text-align: left; } .two-pics strong { font-weight: 700; }
+.two-pics figcaption b { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--panel); font-size: 12.5px; }
+.phone { position: relative; box-sizing: border-box; width: 92px; height: 172px; margin: 0 auto; border: 4px solid #334155; border-radius: 20px; overflow: hidden; background: linear-gradient(160deg, #7dd3fc, #6366f1); } .phone.wide { width: 100%; display: grid; place-items: center; }
+.phone .grid { position: absolute; inset: 16px 10px auto; height: 52px; background: radial-gradient(circle at 50% 50%, #fff 0 6px, transparent 7px) 0 0 / 16px 26px; opacity: .85; }
+.phone svg { position: absolute; left: 50%; bottom: 14px; width: 40px; height: 68px; margin-left: -20px; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.phone .home { position: absolute; left: 24px; right: 24px; bottom: 5px; height: 4px; border-radius: 2px; background: #fff; }
+.phone.button { border-bottom-width: 38px; overflow: visible; } .phone.button .home { left: 50%; right: auto; bottom: -33px; width: 22px; height: 22px; margin-left: -14px; border: 3px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px #1a73e8; }
+.phone .ask { width: calc(100% - 16px); box-sizing: border-box; padding: 9px 8px 8px; border-radius: 15px; background: #f8fafc; color: #1f2937; box-shadow: 0 3px 12px #0005; }
+#friends .phone .ask p { margin: 0 2px 7px; font-size: 11px; line-height: 1.25; font-weight: 600; } .phone .ask span { display: block; padding: 7px 2px; border-radius: 12px; background: #dbe2ea; color: #64748b; font-size: 11.5px; line-height: 1.2; }
+.phone .ask .yes { margin-top: 6px; background: #1a73e8; color: #fff; font-weight: 700; font-size: 12.5px; box-shadow: 0 0 0 3px #1a73e855; }
+@media (max-height: 640px) { .phone { height: 144px; } .phone svg { height: 52px; } .phone .grid { top: 9px; } #friends .phone .ask p { display: none; } #friends .laststep h3 { display: none; } }       /* a small phone: all must fit */
 @media (prefers-color-scheme: dark) { #friends .okay { color: #4ade80; } }
 #friends .appbox { display: flex; gap: 12px; align-items: center; } #friends .appbox img { flex: none; border-radius: 10px; } #friends .appbox p { font-size: 14px; } #friends .red { background: var(--lift); color: #fff; }
 #friends .pair { flex: none; display: flex; gap: 10px; } #friends .pair .big { flex: 1; }
