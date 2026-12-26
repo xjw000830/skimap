@@ -90,7 +90,7 @@ const CSS = `
        box-shadow: 0 2px 8px #0003; white-space: nowrap; z-index: 3; }
 .m3d .tip .pill { margin-left: 6px; }
 .m3d .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; }
-.m3d .help { position: absolute; right: 12px; bottom: 12px; font-size: 11px; color: var(--muted); background: var(--glass);
+.m3d .help { position: absolute; right: 12px; bottom: 12px; font-size: 11px; line-height: 1.5; text-align: center; color: var(--muted); background: var(--glass);
         border-radius: 8px; padding: 3px 8px; pointer-events: none; }
 /* "you are here": blue dot, accuracy on the ground, and a pointer for the direction you face */
 .m3d .me { pointer-events: none; }
@@ -106,9 +106,11 @@ const CSS = `
 .m3d .pal .in { font-size: 12px; font-weight: 700; fill: #fff; text-anchor: middle; } .m3d .pal .nm { font-size: 12.5px; font-weight: 700; fill: var(--c); } .m3d .pal rect { fill: #fff; filter: drop-shadow(0 1px 1.5px #0006); }
 .m3d .pal.old circle:not(.tap) { fill: #9aa2ab; } .m3d .pal.old .nm { fill: #6b737c; }       /* grey: no news for 3 minutes */
 .m3d .pal.on circle:not(.tap) { stroke: #ffd43b; stroke-width: 3.5; }
+@media (min-width: 701px) and (max-width: 1210px) { .m3d .help { bottom: 56px; } }       /* a narrow window: above the legend, not under it */
 @media (max-width: 700px) {
   .m3d .by { display: none; }
   .m3d .help { top: 70px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); font-size: 12px; white-space: nowrap; background: var(--glass); }
+  @media (max-width: 374px) { .m3d .help { left: calc(50% - 29px); } }       /* a narrow phone: in the middle of the place beside the buttons */
 }
 `;
 
@@ -122,7 +124,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       <button class="compass" title="Back to the resort's usual view" aria-label="Back to the resort's usual view"><svg viewBox="-23 -23 46 46"><g class="needle">
         <path d="M0,-7 L4.4,4 H-4.4Z" fill="#e5342b"/><path d="M0,15 L4.4,4 H-4.4Z" fill="#b8c0ca"/><text y="-9">N</text></g></svg></button>
     </div>
-    <div class="help">${TOUCH ? "1 finger: move · 2 fingers: zoom, turn, tilt" : `drag: move · scroll or double-click: zoom · ${/Mac/.test(navigator.userAgent) ? "⌘" : "Ctrl"} + drag: turn and tilt`}</div>
+    <div class="help">${TOUCH ? "1 finger: move · 2 fingers: zoom, turn, tilt<br>Double tap: zoom in · 2-finger tap: zoom out" : `Drag: move · scroll or double-click: zoom<br>${/Mac/.test(navigator.userAgent) ? "⌘" : "Ctrl"} + drag: turn and tilt`}</div>
     <div class="tip" hidden></div>
     <div class="loading">Drawing the mountain…</div>`;
   container.append(root);
@@ -1248,7 +1250,9 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   }
   /* Zoom by f around a point of the screen: the ground there stays there. Several double taps in a row add up, although a new touch stops the movement */
   let goal = null;
+  const learnt = () => { if (TOUCH) q(".help").hidden = true; };       // the hint goes away with the first movement of the map
   function zoomAt({ clientX, clientY }, f) {
+    learnt();
     const at = { clientX, clientY }, ground = groundAt(at), t = performance.now(), mpp = limitZoom((goal && t - goal.t < 600 ? goal.mpp : V.mpp) * f);
     goal = { t, mpp }; animate({ mpp }, 300, () => holdGround(ground, at));
   }
@@ -1307,7 +1311,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     S.touched = performance.now(); S.anim++; lifted = null;
     if (!fingers.size) S.dragged = false;
     if (fingers.size < 2) { fingers.set(e.pointerId, e); startTouch(); newTrail(); }
-    if (fingers.size > 1) S.dragged = true;
+    if (fingers.size > 1) { S.dragged = true; learnt(); }
   });
   root.addEventListener("pointermove", (e) => {
     if (!fingers.has(e.pointerId)) return;
@@ -1315,7 +1319,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     if (fingers.size === 1) {
       if (!S.dragged) {                                  // a tap may shake a little
         const dx = e.clientX - g.p.clientX, dy = e.clientY - g.p.clientY, way = Math.hypot(dx, dy); if (way < 8) return;
-        S.dragged = true; onDrag(); q(".help").hidden = true;
+        S.dragged = true; onDrag(); learnt();
         g.ground = groundAt({ clientX: g.p.clientX + dx * 8 / way, clientY: g.p.clientY + dy * 8 / way });       // only these 8 pixels are lost: a busy phone puts a long way into its first report
       }
       root.setPointerCapture(e.pointerId);               // keep the finger although the name under it may go away
