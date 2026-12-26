@@ -30,7 +30,7 @@ A web page for 21 ski resorts: 12 in Colorado with 13 tabs (Aspen Snowmass has t
   the snow since the resort last swept the stake (`stake` in resorts.py: picture, usual clearing time, page). Steamboat and Winter Park stream on YouTube, so theirs is the still of the live stream. Brighton's is the still at Ski Utah. Sundance has no such camera. Below it stands the time of the picture, or of loading when the camera tells none. Two fingers make the picture larger inside its frame; it goes back when both let go. Hover = all values for one hour; click = weather.gov text for that day or night.
 - **Map** of each resort: drawn from data in 3D (see "The map" below). Open runs are colored by difficulty, closed runs
   and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll or
-  double-click to zoom (with Shift: out), Cmd + drag (or right-drag) to turn and tilt (drag left = the map turns clockwise), Q / E to turn.
+  double-click to zoom (with Shift: out), Cmd + drag (or right-drag) to turn and tilt (drag left = the map turns clockwise), Q / E to turn. On the trackpad of a Mac: pinch to zoom; twist to turn (only Safari tells a page about a twist).
 - **Search** box (key `/`): type a run or lift name; click a row to highlight it on the map. `×` or `Esc` clears it.
   Enter takes the first result; on a phone (blue Search key) it only closes the keyboard. "Open / All" filters the list; a search looks at all.
 - **Right column**: the `›` handle on the map's right edge (or key `L`) hides it, so the map gets the full width;

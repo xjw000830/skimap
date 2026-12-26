@@ -106,7 +106,7 @@ const CSS = `
 .m3d .pal .in { font-size: 12px; font-weight: 700; fill: #fff; text-anchor: middle; } .m3d .pal .nm { font-size: 12.5px; font-weight: 700; fill: var(--c); } .m3d .pal rect { fill: #fff; filter: drop-shadow(0 1px 1.5px #0006); }
 .m3d .pal.old circle:not(.tap) { fill: #9aa2ab; } .m3d .pal.old .nm { fill: #6b737c; }       /* grey: no news for 3 minutes */
 .m3d .pal.on circle:not(.tap) { stroke: #ffd43b; stroke-width: 3.5; }
-@media (min-width: 701px) and (max-width: 1210px) { .m3d .help { bottom: 56px; } }       /* a narrow window: above the legend, not under it */
+@media (min-width: 701px) and (max-width: 1250px) { .m3d .help { bottom: 56px; } }       /* a narrow window: above the legend, not under it */
 @media (max-width: 700px) {
   .m3d .by { display: none; }
   .m3d .help { top: 70px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); font-size: 12px; white-space: nowrap; background: var(--glass); }
@@ -124,7 +124,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       <button class="compass" title="Back to the resort's usual view" aria-label="Back to the resort's usual view"><svg viewBox="-23 -23 46 46"><g class="needle">
         <path d="M0,-7 L4.4,4 H-4.4Z" fill="#e5342b"/><path d="M0,15 L4.4,4 H-4.4Z" fill="#b8c0ca"/><text y="-9">N</text></g></svg></button>
     </div>
-    <div class="help">${TOUCH ? "1 finger: move · 2 fingers: zoom, turn, tilt<br>Double tap: zoom in · 2-finger tap: zoom out" : `Drag: move · scroll or double-click: zoom<br>${/Mac/.test(navigator.userAgent) ? "⌘" : "Ctrl"} + drag: turn and tilt`}</div>
+    <div class="help">${TOUCH ? "1 finger: move · 2 fingers: zoom, turn, tilt<br>Double tap: zoom in · 2-finger tap: zoom out" : `Drag: move · scroll or double-click: zoom<br>${/Mac/.test(navigator.userAgent) ? "⌘" : "Ctrl"} + drag: turn and tilt${window.GestureEvent ? "<br>Trackpad: pinch to zoom, twist to turn" : ""}`}</div>
     <div class="tip" hidden></div>
     <div class="loading">Drawing the mountain…</div>`;
   container.append(root);
@@ -1294,6 +1294,31 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
 
   /* touch: one finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). The ground under
      the fingers stays under them. g: the gesture since the number of fingers last changed */
+  /* How far the map turns when two fingers have turned by `now` degrees (clockwise = +) and moved apart by `scale` since the start g. A hand that zooms
+     also twists a little: that does not turn the map. Without a zoom 5 degrees are enough. The map starts behind the fingers, without a jump, and has
+     caught up 25 degrees later */
+  function twistOf(g, now, scale) {
+    if (!g.off && Math.abs(now) > (Math.abs(scale - 1) > 0.12 ? 10 : 5)) g.off = Math.sign(now) * (Math.abs(scale - 1) > 0.12 ? 10 : 5);
+    if (!g.off) return 0;
+    g.late = Math.min(g.late, Math.max(0, 1 - (Math.abs(now) - Math.abs(g.off)) / 25));
+    return now - g.off * g.late;
+  }
+  /* Two fingers on the trackpad of a Mac: zoom and turn around the mouse. Only Safari tells a page about them; Chrome, Edge and Firefox send a pinch as a
+     "wheel" (above) and nothing for a twist. An iPhone sends these events too, but there the pointer events below do the work. No tilt, as in Apple Maps */
+  if (!TOUCH) {
+    root.addEventListener("gesturestart", (e) => {
+      if (!M || !onMap(e)) return;
+      e.preventDefault(); S.anim++; trail = [];          // without preventDefault Safari enlarges the whole page
+      const on = e.target, at = { clientX: e.clientX, clientY: e.clientY }, two = { v: { ...V }, off: 0, late: 1 }, ground = groundAt(at); note();
+      const change = (e) => {
+        e.preventDefault(); S.anim++;
+        V.mpp = limitZoom(two.v.mpp / e.scale); V.bearing = two.v.bearing - twistOf(two, e.rotation, e.scale);
+        holdGround(ground, at); note();
+      };
+      on.addEventListener("gesturechange", change);      // on the thing under the mouse: Safari sends all to it, also when it is a name that goes away while the map turns
+      on.addEventListener("gestureend", (e) => { e.preventDefault(); on.removeEventListener("gesturechange", change); glide("pinch", speedNow(), ground, at); }, { once: true });
+    });
+  }
   const fingers = new Map(); let g = null, lifted = null;       // lifted: one of two fingers left the map a moment ago
   const setTilt = (t) => { V.tilt = Math.max(18, Math.min(80, t)); moved(); };
   const pair = () => {
@@ -1345,16 +1370,11 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         if (mode === "zoom") { g.p.d = o.d + Math.max(-8, Math.min(8, p.d - o.d)); g.p.turn = o.turn; }
       }
       g.mode = mode;
-      // a hand that zooms also twists a little: that does not turn the map. Without a zoom 5 degrees are enough
-      const least = Math.abs(p.d / g.p.d - 1) > 0.12 ? 10 : 5, now = turned(p, g.p);
-      if (!g.off && Math.abs(now) > least) g.off = Math.sign(now) * least;
+      twistOf(g, turned(p, g.p), p.d / g.p.d);           // may start the turn
     }
     if (g.mode === "tilt") { setTilt(g.v.tilt + (p.clientY - g.p.clientY) * 0.3); return; }
     V.mpp = limitZoom(g.v.mpp * g.p.d / p.d);
-    if (g.off) {                                         // the map starts behind the fingers, without a jump, and has caught up 25 degrees later
-      const now = turned(p, g.p); g.late = Math.min(g.late, Math.max(0, 1 - (Math.abs(now) - Math.abs(g.off)) / 25));
-      V.bearing = g.v.bearing - (now - g.off * g.late);
-    }
+    if (g.off) V.bearing = g.v.bearing - twistOf(g, turned(p, g.p), p.d / g.p.d);
     g.last = p; holdGround(g.ground, p); note();
   });
   for (const t of ["pointerup", "pointercancel"]) addEventListener(t, (e) => {
