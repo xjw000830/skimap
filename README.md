@@ -29,8 +29,8 @@ A web page for 21 ski resorts: 12 in Colorado with 13 tabs (Aspen Snowmass has t
   the report. The camera button opens the **snow stake** below the graph: the resort's own live picture, loaded only on a tap and linked to its page. It shows
   the snow since the resort last swept the stake (`stake` in resorts.py: picture, usual clearing time, page). Steamboat and Winter Park stream on YouTube, so theirs is the still of the live stream. Brighton's is the still at Ski Utah. Sundance has no such camera. Below it stands the time of the picture, or of loading when the camera tells none. Two fingers make the picture larger inside its frame; it goes back when both let go. Hover = all values for one hour; click = weather.gov text for that day or night.
 - **Map** of each resort: drawn from data in 3D (see "The map" below). Open runs are colored by difficulty, closed runs
-  and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll to
-  zoom, Cmd + drag (or right-drag) to turn and tilt, Q / E to turn.
+  and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll or
+  double-click to zoom (with Shift: out), Cmd + drag (or right-drag) to turn and tilt (drag left = the map turns clockwise), Q / E to turn.
 - **Search** box (key `/`): type a run or lift name; click a row to highlight it on the map. `×` or `Esc` clears it.
   Enter takes the first result; on a phone (blue Search key) it only closes the keyboard. "Open / All" filters the list; a search looks at all.
 - **Right column**: the `›` handle on the map's right edge (or key `L`) hides it, so the map gets the full width;
@@ -139,7 +139,8 @@ Test: `node tools/check_report.mjs`.
 - One line at the top of the Weather page ("Save to your Home Screen") and a ring around **⋮** point to this. They show only in a
   phone's browser, from the first visit on. × or a tap on Add to Home Screen ends them for good on that phone.
   An iPhone does not tell a page that it was already added, so the line may show once more in Safari.
-- One finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). Tap a run for its status.
+- One finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). Double tap = zoom in, a short tap with two
+  fingers = zoom out. Tap a run for its status (it waits 0.28 s for a second tap).
 - Arrow button: blue dot = you, light circle = accuracy, small pointer = the direction you face (iPhone compass, else
   the direction you move). The box at the top names the nearest run or lift, its status and the ground height. Tap once
   more to turn it off. Dragging the map stops the centring; tap the button to centre again. Grey dot = no news for 30 s.

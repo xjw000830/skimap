@@ -13,7 +13,8 @@
  *                                        -> false when another load was started meanwhile; throws when the file is bad
  *   map.setItems(items)                  after a refresh
  *   map.selectItems([i, ...], zoom)      highlight (and fly to) the runs of these status items
- * Controls: drag = move, wheel = zoom to the mouse, Cmd/Ctrl + drag or right-drag = turn and tilt, Q / E = turn.
+ * Controls: drag = move, wheel = zoom to the mouse, double click = zoom in (with Shift: out), Cmd/Ctrl + drag or right-drag = turn and tilt, Q / E = turn.
+ * Touch: see "touch" below; double tap = zoom in, a tap with two fingers = zoom out.
  */
 import * as THREE from "three";
 import { Line2 } from "three/addons/lines/Line2.js";
@@ -121,7 +122,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         <g class="needle"><path d="M0,-14 L5,2 L0,-1 L-5,2Z" fill="#e03131"/><path d="M0,14 L5,2 L0,-1 L-5,2Z" fill="#adb5bd"/>
         <text y="-15.5" text-anchor="middle" font-size="7" font-weight="700" fill="#e03131">N</text></g></svg>
     </div>
-    <div class="help">${TOUCH ? "1 finger: move · 2 fingers: zoom, turn, tilt" : "drag: move · scroll: zoom · ⌘ + drag: turn and tilt"}</div>
+    <div class="help">${TOUCH ? "1 finger: move · 2 fingers: zoom, turn, tilt" : `drag: move · scroll or double-click: zoom · ${/Mac/.test(navigator.userAgent) ? "⌘" : "Ctrl"} + drag: turn and tilt`}</div>
     <div class="tip" hidden></div>
     <div class="loading">Drawing the mountain…</div>`;
   container.append(root);
@@ -1174,13 +1175,13 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   }
   // smooth move to a new centre and zoom; aims at the ground there (a high glade would sit at the screen's top)
   const flyTo = (tx, tz, mpp) => animate({ tx, tz, ty: Math.max(groundY(tx, tz), 0), mpp }, 550);
-  function animate(to, ms = 450) {
+  function animate(to, ms = 450, then = moved) {                          // then: after each step
     const from = { ...V }, t0 = performance.now(), me = ++S.anim;          // a newer move or the mouse stops this one
     const step = (t) => {
       if (me !== S.anim) return;
       const k = Math.max(0, Math.min(1, (t - t0) / ms)), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       for (const n in to) V[n] = n === "mpp" ? from.mpp * Math.pow(to.mpp / from.mpp, e) : from[n] + (to[n] - from[n]) * e;
-      moved(); if (k < 1) requestAnimationFrame(step);
+      then(); if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
@@ -1194,12 +1195,30 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     e.preventDefault();
     S.anim++;
     const g = groundAt(e);
-    V.mpp = limitZoom(V.mpp * Math.exp(e.deltaY * 0.0015));
+    V.mpp = limitZoom(V.mpp * Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));       // ctrlKey: two fingers on a trackpad (Chrome, Firefox), which send small numbers
     holdGround(g, e);
   }, { passive: false });
   let drag = null;
-  // a drag is not a click (S.dragged is cleared when the next press starts)
-  root.addEventListener("click", (e) => { if (S.dragged && onMap(e)) e.stopPropagation(); }, true);
+  /* Zoom by f around a point of the screen: the ground there stays there. Several double taps in a row add up, although a new touch stops the movement */
+  let goal = null;
+  function zoomAt({ clientX, clientY }, f) {
+    const at = { clientX, clientY }, ground = groundAt(at), t = performance.now(), mpp = limitZoom((goal && t - goal.t < 600 ? goal.mpp : V.mpp) * f);
+    goal = { t, mpp }; animate({ mpp }, 300, () => holdGround(ground, at));
+  }
+  /* A drag is not a click (S.dragged is cleared when the next press starts). Two clicks or taps at one place = zoom in, as in other maps. So one click
+     waits TAP ms for a second one; then it goes on to what was clicked: a run, a name, a friend */
+  const TAP = 280; let tap = null;
+  root.addEventListener("click", (e) => {
+    if (!onMap(e)) return;
+    if (S.dragged) return e.stopPropagation();
+    if (!M || !e.isTrusted) return;                       // not trusted = the click below, sent on after the wait
+    e.stopPropagation(); clearTimeout(tap?.id);
+    if (tap && performance.now() - tap.t < TAP && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30) { tap = null; zoomAt(e, e.shiftKey ? 2 : 0.5); return; }
+    const { target, clientX, clientY } = e;
+    tap = { t: performance.now(), x: clientX, y: clientY, id: setTimeout(() => {
+      tap = null; if (!S.dragged) (target.isConnected ? target : cv).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX, clientY }));       // dragged: the map moved away under the click
+    }, TAP) };
+  }, true);
   root.addEventListener("contextmenu", (e) => { if (onMap(e)) e.preventDefault(); });
   root.addEventListener("mousedown", (e) => {
     if (!M || !onMap(e) || byTouch()) return;
@@ -1215,8 +1234,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3 && !S.dragged) { S.dragged = true; onDrag(); }
-    if (drag.turn) {                         // ⌘ + drag: turn (left-right) and tilt (up-down)
-      V.bearing = drag.v.bearing - dx * 0.3;
+    if (drag.turn) {                         // ⌘ + drag: turn (the near side goes with the mouse, as in other maps) and tilt (up-down)
+      V.bearing = drag.v.bearing + dx * 0.3;
       setTilt(drag.v.tilt + dy * 0.25);
     } else holdGround(drag.g, e);            // drag: the ground point under the mouse follows the mouse
   });
@@ -1235,7 +1254,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   function startTouch() {
     if (!fingers.size) { g = null; return; }
     const p = fingers.size > 1 ? pair() : [...fingers.values()][0];
-    g = { p, v: { ...V }, ground: groundAt(p), mode: null, off: 0 };
+    g = { p, v: { ...V }, ground: groundAt(p), mode: null, off: 0, t: performance.now(), two: fingers.size > 1 };
   }
   root.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" || !M || !onMap(e)) return;
@@ -1281,6 +1300,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   });
   for (const t of ["pointerup", "pointercancel"]) addEventListener(t, (e) => {
     if (!fingers.delete(e.pointerId)) return;
+    if (e.type === "pointerup" && g?.two && !g.mode && performance.now() - g.t < TAP) zoomAt(g.p, 2);       // a short tap with two fingers
     S.touched = performance.now(); startTouch();
   });
   cv.addEventListener("click", (e) => { if (S.laid) pickFeature(pick(e)); });
