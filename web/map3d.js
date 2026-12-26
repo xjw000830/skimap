@@ -1150,7 +1150,9 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
            `<div style="color:var(--muted);font-size:12px;margin-top:2px">${kind}${it?.hours ? " · " + esc(it.hours) : ""}` +
            `${it?.night ? " · stopped for the night" : ""}</div>`;
   }
+  let quiet = null;                                      // a run whose choice was just ended: it does not glow again until the mouse has left it
   function setHover(f) {
+    if (f !== quiet) quiet = null; else f = null;
     if (f === S.hov || (f && byTouch())) return;
     S.hov = f; tipEl.hidden = !f; if (f) tipEl.innerHTML = tipHTML(f);
     renderer.domElement.style.cursor = f ? "pointer" : "";
@@ -1175,11 +1177,17 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     }
     return best;
   }
-  const pickFeature = (f) => onSelect(f ? f.itemIdx : []);     // a click on the map: tell the page which items
+  /* A click on the map: the run glows at once, where the eye is. The page hears of it TAP ms later and shows the card, so a double click on a run
+     zooms without a card that comes and goes. A click on the chosen run, or beside the runs, ends the choice */
+  const TAP = 300, mark = (idx) => { S.sel = new Set(idx); highlight(); }; let cardT = 0;
+  function pickFeature(f) {
+    const again = f && isSel(f), idx = f && !again ? f.itemIdx : [];
+    if (again) { setHover(null); quiet = f; }
+    mark(idx); clearTimeout(cardT); cardT = setTimeout(onSelect, TAP, idx);
+  }
   function selectItems(idx, zoom = true) {
-    S.sel = new Set(idx || []);
+    clearTimeout(cardT); mark(idx || []);
     const fs = shown.filter(isSel);
-    highlight();
     if (fs.length && zoom) {
       const xs = [], zs = []; for (const f of fs) for (const p of f.pts) for (let k = 0; k < p.length; k += 3) { xs.push(p[k]); zs.push(p[k + 2]); }
       const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
@@ -1244,18 +1252,16 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     const at = { clientX, clientY }, ground = groundAt(at), t = performance.now(), mpp = limitZoom((goal && t - goal.t < 600 ? goal.mpp : V.mpp) * f);
     goal = { t, mpp }; animate({ mpp }, 300, () => holdGround(ground, at));
   }
-  /* A drag is not a click (S.dragged is cleared when the next press starts). Two clicks or taps at one place = zoom in, as in other maps. The first one
-     works at once, nobody waits; when the second one comes within TAP ms, what the first one chose is taken back. The second is looked for on the whole
-     page, because the card of the first may lie under the finger now */
-  const TAP = 300; let tap = null;
-  addEventListener("click", (e) => {
-    const first = tap; tap = null; if (!M || !e.isTrusted || !root.isConnected) return;
-    if (first && !S.dragged && performance.now() - first.t < TAP && Math.hypot(e.clientX - first.x, e.clientY - first.y) < 30) {
-      e.preventDefault(); e.stopPropagation(); if ([...S.sel].join() !== first.sel.join()) onSelect(first.sel);
-      zoomAt(e, e.shiftKey ? 2 : 0.5);
-    } else if (onMap(e)) {
-      if (S.dragged) e.stopPropagation(); else tap = { t: performance.now(), x: e.clientX, y: e.clientY, sel: [...S.sel] };
-    }
+  /* A drag is not a click (S.dragged is cleared when the next press starts). Two clicks or taps at one place = zoom in, as in other maps:
+     then the choice of the first one is taken back, before its card came (see pickFeature) */
+  let tap = null;
+  root.addEventListener("click", (e) => {
+    if (!M || !onMap(e)) return;
+    const first = tap; tap = null;
+    if (S.dragged) return e.stopPropagation();
+    if (first && performance.now() - first.t < TAP && Math.hypot(e.clientX - first.x, e.clientY - first.y) < 30) {
+      e.stopPropagation(); clearTimeout(cardT); quiet = null; mark(first.sel); zoomAt(e, e.shiftKey ? 2 : 0.5);
+    } else tap = { t: performance.now(), x: e.clientX, y: e.clientY, sel: [...S.sel] };
   }, true);
   root.addEventListener("contextmenu", (e) => { if (onMap(e)) e.preventDefault(); });
   root.addEventListener("mousedown", (e) => {
@@ -1267,7 +1273,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   });
   addEventListener("mousemove", (e) => {
     if (!drag) {
-      if (M && S.laid && e.target === cv) { const f = pick(e); setHover(f); if (f) moveTip(e); }
+      if (M && S.laid && e.target === cv) { setHover(pick(e)); if (S.hov) moveTip(e); }
       return;
     }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -1613,7 +1619,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         key = k; M = m; Hgrid = H; PLACES = pl; highest();
         terrainMesh = terrain(cover); treeMesh = null; coverMap = cover; scene.add(terrainMesh);
         buildBase(M.base); buildFeatures(M.lines);
-        S.sel = new Set(); S.hov = null; S.anim++; V.bearing = M.bearing; V.tilt = M.tilt || 38;
+        clearTimeout(cardT); S.sel = new Set(); S.hov = null; S.anim++; V.bearing = M.bearing; V.tilt = M.tilt || 38;
         fitted = false;
       } finally { if (me === S.loading) q(".loading").hidden = true; }
     }
