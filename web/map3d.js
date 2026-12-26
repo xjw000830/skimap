@@ -173,7 +173,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   }
   /* unpack web/gen/<resort>.bin (see tools/gen_3d.py) */
   async function unpack(file) {
-    const all = await new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    const gz = new DecompressionStream("gzip"), w = gz.writable.getWriter(); w.write(new Uint8Array(file)).catch(() => {}); w.close().catch(() => {});       // no Blob: an iPhone can put it on its disk and then fail to read it. A broken file fails in the next line
+    const all = await new Response(gz.readable).arrayBuffer();
     const len = new DataView(all).getUint32(0, true), m = JSON.parse(new TextDecoder().decode(new Uint8Array(all, 4, len)));
     const n = m.nx * m.ny, lo = new Uint8Array(all, 4 + len, n), hi = new Uint8Array(all, 4 + len + n, n), q = new Int32Array(n), H = new Float32Array(n);
     for (let k = 0; k < n; k++) {
@@ -1551,5 +1552,6 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   const itemsOnMap = (k) => (k === key ? new Set(shown.flatMap((f) => f.itemIdx)) : null);   // status items with a drawn line (null: map of k not loaded yet)
   const isZone = (it) => (it.osm || []).some((o) => F[o]?.area);       // drawn as a glade area
   const liftOf = (it) => { const f = (it.osm || []).map((o) => F[o]).find((f) => f?.kind === "lift"); return f && { type: f.lift_type, seats: f.seats, fast: f.fast }; };       // from OpenStreetMap
-  return { load, setItems, selectItems, itemsOnMap, isZone, liftOf, track, where, hereHidden, setHere, goHere, setFriends, goTo, _debug: { V, S, E, shown: () => shown, labels, leaving, layout, moved, toScreen } };
+  const lost = () => renderer.getContext().isContextLost();           // the phone took the drawing away
+  return { lost, load, setItems, selectItems, itemsOnMap, isZone, liftOf, track, where, hereHidden, setHere, goHere, setFriends, goTo, _debug: { V, S, E, shown: () => shown, labels, leaving, layout, moved, toScreen } };
 }

@@ -247,7 +247,7 @@ const Friends = (() => {
     F.last = html.includes(LAST); $("#friends").classList.toggle("last", F.last);       // the last step stands alone: no list, no other buttons
     if (el.dataset.is === html) return;                                 // not again and again under a finger
     el.innerHTML = html; el.dataset.is = html;
-    const bar = el.querySelector(".bar i"), to = IPHONE && !me.app.home ? F.ready : F.due;       // full when the picture comes, or when the test is over; it goes on where it was when the card opens again
+    const bar = el.querySelector(".bar i"), to = IPHONE && !me.app?.home ? F.ready : F.due;       // full when the picture comes, or when the test is over; it goes on where it was when the card opens again
     if (bar && to > F.from) { bar.style.animationDuration = `${to - F.from}ms`; bar.style.animationDelay = `${F.from - Date.now()}ms`; if (to === F.due) bar.style.animationTimingFunction = "cubic-bezier(.1, .7, .3, 1)"; }       // the end of the test is not known: fast first, then slow
   }
 

@@ -4,7 +4,7 @@
  * Never a name, a position, a group code or a number of the device. clean() takes out what could be private; the server does it once more. */
 globalThis.Report = (() => {
   const clean = (t) => String(t ?? "").replace(/\S+@\S+/g, "…").replace(/\b[a-z][\w.+-]*:\/\/\S+/gi, (u) => /([\w-]+\.js)\b/.exec(u)?.[1] || "(address)")
-    .replace(/"[^]*"|"[^]*$/, "“…”").replace(/'([^']*)'/g, (all, x) => (/^[\w.#$ -]{0,30}$/.test(x) ? all : "‘…’"))      // text in quotes can be saved data: all from the first " to the last goes
+    .replace(/"[^]*"|"[^]*$/, "“…”").replace(/'([^']*)'/g, (all, x, i, t) => (/^[\w.#$ -]{0,30}$/.test(x) || /\(evaluating $/.test(t.slice(0, i)) && /^[\w.#$ ()[\]?!=&|+-]{0,60}$/.test(x) ? all : "‘…’"))      // text in quotes can be saved data: all from the first " to the last goes
     .replace(/-?\d+\.\d{3,}/g, "#").replace(/\d[\d\s-]{3,}\d/g, "#").replace(/\b[0-9a-f]{12,}\b/gi, "#").replace(/[\u0000-\u001f\s]+/g, " ").trim().slice(0, 200);
   if (typeof document === "undefined") return { clean };                // the server uses only this
 
@@ -26,12 +26,12 @@ globalThis.Report = (() => {
     } catch { /* later; a report must never disturb the page */ }
     busy = false;
   }
-  const SKIP = /^(AbortError|NotAllowedError|TimeoutError)|Failed to fetch|Load failed|NetworkError|network connection|timed? ?out|cancell?ed|ResizeObserver|^Script error|connection was lost|Internet connection|importing a module script|dynamically imported module/i;      // no signal, or not from our code
+  const SKIP = /^(AbortError|NotAllowedError|TimeoutError)|Failed to fetch|Load failed|NetworkError|network connection|timed? ?out|cancell?ed|ResizeObserver|^Script error|connection was lost|Internet connection|importing a module script|dynamically imported module|creating WebGL context|\bruntime\.sendMessage|contentScript/i;      // no signal, a browser without 3D (the page says it), or an add-on of the browser
   function error(e, place = "") {                                       // e: an error, or words
     try {
       const text = e?.name && e.name !== "Error" ? `${e.name}: ${e.message}` : e?.message ?? String(e), what = clean(text);
       if (!what || SKIP.test(what) || !navigator.onLine && /: 5\d\d$/.test(what)) return;
-      if (/-extension:\/\//.test(e?.stack || "")) return;               // an add-on of the browser
+      const from = String(e?.stack || ""); if (/-extension:\/\/|webkit-masked-url/.test(from) || /\w:\/\//.test(from) && !from.includes(location.hostname)) return;               // an add-on of the browser: no line of it is ours
       const at = place || /([\w-]+\.js)[^\s:)]*:(\d+)/.exec(e?.stack || "")?.slice(1).join(":") || "", id = `${what} ${at}`, o = read();
       if (o.seen.includes(id) || o.seen.length >= MOST) return;
       o.seen.push(id); o.wait = [...o.wait, { what, place: at, part: part(), version, device }].slice(-10); save(o); send();
@@ -39,7 +39,6 @@ globalThis.Report = (() => {
   }
   addEventListener("error", (e) => { if (e.message) error(e.error || e.message, e.filename ? `${e.filename.split(/[?#]/)[0].split("/").pop() || "index.html"}:${e.lineno}` : ""); });
   addEventListener("unhandledrejection", (e) => error(e.reason));
-  addEventListener("webglcontextlost", () => { if (!document.hidden) error("The phone stopped the 3D picture"); }, true);
   /* A phone with too little memory closes the page without an error. "alive" is there only while the page is on the screen; still there at the start: it was closed that way. Only phones: a computer copies the mark into a second tab */
   const ALIVE = "skiprep.alive", alive = () => { try { if (document.hidden) sessionStorage.removeItem(ALIVE); else sessionStorage.setItem(ALIVE, part()); } catch { /* no storage */ } };
   try { const was = sessionStorage.getItem(ALIVE); if (was && /iPhone|iPad|Android/.test(phone)) error(`The page stopped by itself while “${was}” was open`, "memory?"); } catch { /* same */ }

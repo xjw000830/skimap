@@ -922,7 +922,7 @@ function renderUpdated() {
   const old = keys.filter((k) => stamp(k) && Date.now() - new Date(stamp(k)) > 3 * HR);
   if (none.length) errs.push(`No ${what} for ${names(none)} at the moment.`);
   if (old.length && !S.asking) errs.push(`The ${what}${wx && old.length < keys.length ? ` for ${names(old)}` : ""} is ${Math.round(age)} hours old and may have changed.`);
-  if (S.bad) errs.push(S.bad);
+  if (S.bad) errs.push(S.bad); else if (S.lost && !wx) errs.push("The 3D map stopped. Press ↻ to show it again.");
   $("#errors").innerHTML = errs.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join("");
 }
 
@@ -1082,7 +1082,7 @@ async function show(key, refresh = false) {
     M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); }, onFriend: (n) => Friends.pick(n, false),
       avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)"), covered: () => (sheet() && $("#panel").dataset.at === "half" ? $("#panel").offsetHeight * .54 : 0) });
     if (!(await M3.load(key, file, items())) || S.cur !== key) return;
-  } catch (e) { console.error(e); globalThis.Report?.error(e); bad = `The map did not load (${e.message}). Check the connection, then press ↻.`; }
+  } catch (e) { console.error(e); globalThis.Report?.error(e); bad = /WebGL/.test(e.message) ? "This browser cannot draw the 3D map now. Close the browser, open it again, then press ↻." : `The map did not load (${e.message}). Check the connection, then press ↻.`; }
   if (S.cur !== key) return;
   if (bad) { S.bad = bad; renderUpdated(); }                // stays until another view or a refresh
   renderList();
@@ -1092,7 +1092,17 @@ async function show(key, refresh = false) {
   freshenOthers();
 }
 
+/* A phone may take the 3D drawing away to get memory. Most give it back at once, and the map draws itself again. If not after 4 s, the page says it, and ↻ loads the page again */
+let lostTimer = 0;
+const lookMap = (wait) => { clearTimeout(lostTimer); lostTimer = setTimeout(() => {
+  const lost = !!M3?.lost(); if (document.hidden || lost === !!S.lost) return;
+  S.lost = lost; renderUpdated(); if (lost) globalThis.Report?.error("The phone stopped the 3D picture and did not give it back");
+}, wait); };
+addEventListener("webglcontextlost", () => lookMap(4000), true); addEventListener("webglcontextrestored", () => lookMap(0), true);
+document.addEventListener("visibilitychange", () => lookMap(4000));
+
 async function refresh() {
+  if (S.lost && S.cur !== "weather") return location.reload();
   if (S.busy) return;
   S.busy = true; renderRefresh();
   const key = S.cur;
