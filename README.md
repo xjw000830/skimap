@@ -140,7 +140,8 @@ Test: `node tools/check_report.mjs`.
   phone's browser, from the first visit on. × or a tap on Add to Home Screen ends them for good on that phone.
   An iPhone does not tell a page that it was already added, so the line may show once more in Safari.
 - One finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). Double tap = zoom in, a short tap with two
-  fingers = zoom out. Tap a run for its status (it waits 0.28 s for a second tap).
+  fingers = zoom out. Tap a run for its status (it waits 0.28 s for a second tap). When the finger leaves during a movement, the map
+  goes on a little and slows down.
 - Arrow button: blue dot = you, light circle = accuracy, small pointer = the direction you face (iPhone compass, else
   the direction you move). The box at the top names the nearest run or lift, its status and the ground height. Tap once
   more to turn it off. Dragging the map stops the centring; tap the button to centre again. Grey dot = no news for 30 s.

@@ -468,11 +468,25 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     return [name.slice(0, c), name.slice(c + 1)];
   }
   function isSeen(x, y, z) {                         // true when no terrain lies between the point and the viewer
-    const top = wy(M.hmax) + 5;
-    for (let t = 12; ; t += 12) {
-      const yy = y - E.ly * t; if (yy > top) return true;
-      if (groundY(x - E.lx * t, z - E.lz * t) > yy + 2) return false;
+    const top = wy(M.hmax) + 5, skip = Math.max(1, Math.floor((BLOCK - 1) * M.step / (12 * Math.max(Math.abs(E.lx), Math.abs(E.lz))))) * 12;
+    for (let t = 12; ;) {
+      const yy = y - E.ly * t, px = x - E.lx * t, pz = z - E.lz * t; if (yy > top) return true;
+      const i = Math.floor((px - M.x0) / M.step / BLOCK), j = Math.floor((M.y1 + pz) / M.step / BLOCK);
+      if (i >= 0 && j >= 0 && i < high.w && j < high.h && high.y[j * high.w + i] < yy + 2) { t += skip; continue; }       // free air: all ground around is lower
+      if (groundY(px, pz) > yy + 2) return false;
+      t += 12;
     }
+  }
+  /* the highest ground in squares of BLOCK x BLOCK points, each with the 8 squares around it: isSeen() is asked for thousands of points each time the map turns */
+  const BLOCK = 8; let high = null;
+  function highest() {
+    const w = Math.ceil(M.nx / BLOCK), h = Math.ceil(M.ny / BLOCK), one = new Float32Array(w * h).fill(-1e9), y = new Float32Array(w * h).fill(-1e9);
+    for (let j = 0; j < M.ny; j++) for (let i = 0; i < M.nx; i++) { const b = (j >> 3) * w + (i >> 3), v = Hgrid[j * M.nx + i]; if (v > one[b]) one[b] = v; }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      let m = -1e9; for (let b = Math.max(0, j - 1); b <= Math.min(h - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(w - 1, i + 1); a++) m = Math.max(m, one[b * w + a]);
+      y[j * w + i] = wy(m) + 0.01;
+    }
+    high = { w, h, y };
   }
 
   /* (Re)build the 3D lines of a run; hide[part][point] = true leaves a gap there (under its name) */
@@ -531,7 +545,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   function moved() {                                    // the view changed: drawn in the next frame, names checked soon
     if (!M) return;
     S.moved = S.dirty = true; S.laid = false; tipEl.hidden = true;
-    S.timer ||= setTimeout(() => { S.timer = 0; layout(); }, Math.max(120, S.cost * 5));   // at most 1/5 of the time goes to names
+    S.timer ||= setTimeout(() => { S.timer = 0; layout(); }, Math.max(120, S.cost * 10));   // at most 1/10 of the time goes to names
   }
   function fit() {
     // frame what the resort lists (runs and lifts), not the whole elevation box
@@ -1198,7 +1212,32 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     V.mpp = limitZoom(V.mpp * Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));       // ctrlKey: two fingers on a trackpad (Chrome, Firefox), which send small numbers
     holdGround(g, e);
   }, { passive: false });
-  let drag = null;
+  /* After the hand lets go in the middle of a movement, the map goes on a little and slows down, as in other maps. trail: the views of the last 0.1 s.
+     how: "pan", "turn" (mouse) or "pinch" (zoom and turn around the ground between the fingers) */
+  let trail = [], drag = null; const CALM = matchMedia("(prefers-reduced-motion: reduce)");
+  const note = () => { const t = performance.now(); trail = trail.filter((p) => t - p.t < 100); trail.push({ ...V, t }); };
+  function speedNow() {                                  // for each ms; null: the hand stood still before it let go
+    const a = trail[0], b = trail.at(-1), dt = b ? b.t - a.t : 0;
+    if (dt < 15 || performance.now() - b.t > 40 || CALM.matches) return null;
+    return { x: (b.tx - a.tx) / dt, z: (b.tz - a.tz) / dt, turn: (b.bearing - a.bearing) / dt, zoom: Math.log(b.mpp / a.mpp) / dt };
+  }
+  function glide(how, v, ground, at) {
+    if (!v) return;
+    const from = { ...V }, t0 = performance.now(), me = ++S.anim, long = how === "pan" ? 220 : 120, most = (n, m) => Math.max(-m, Math.min(m, n));
+    const px = Math.hypot(v.x, v.z) / V.mpp, slow = Math.min(1, 2 / px), turn = most(v.turn, 0.12), zoom = most(v.zoom, 0.003);       // at most 2 pixels a ms, 15 degrees and 1.4 x: the mountain stays on the screen
+    if (how === "pan" ? px < 0.1 : Math.abs(turn) < 0.02 && Math.abs(zoom) < 0.0003) return;
+    // not beyond the edge of the map: both directions stop together, so the path stays straight
+    const room = (n, old, lo, hi) => (n > 0 ? Math.max(0, hi - old) / n : n < 0 ? Math.max(0, old - lo) / -n : Infinity);
+    const end = Math.min(room(v.x * slow, from.tx, M.x0, M.x1), room(v.z * slow, from.tz, -M.y1, -M.y0));
+    const step = (t) => {
+      if (me !== S.anim) return;
+      const s = Math.max(0, t - t0), k = long * (1 - Math.exp(-s / long));
+      if (how === "pan") { const n = Math.min(k, end); V.tx = from.tx + v.x * slow * n; V.tz = from.tz + v.z * slow * n; moved(); }
+      else { V.bearing = from.bearing + turn * k; if (how === "pinch") { V.mpp = limitZoom(from.mpp * Math.exp(zoom * k)); holdGround(ground, at); } else moved(); }
+      if (s < long * 5) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
   /* Zoom by f around a point of the screen: the ground there stays there. Several double taps in a row add up, although a new touch stops the movement */
   let goal = null;
   function zoomAt({ clientX, clientY }, f) {
@@ -1222,7 +1261,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   root.addEventListener("contextmenu", (e) => { if (onMap(e)) e.preventDefault(); });
   root.addEventListener("mousedown", (e) => {
     if (!M || !onMap(e) || byTouch()) return;
-    S.dragged = false;
+    S.dragged = false; trail = [];
     drag = { x: e.clientX, y: e.clientY, turn: e.metaKey || e.ctrlKey || e.button === 2, v: { ...V }, g: groundAt(e) };
     S.anim++;
     cv.classList.add("drag");
@@ -1238,29 +1277,31 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       V.bearing = drag.v.bearing + dx * 0.3;
       setTilt(drag.v.tilt + dy * 0.25);
     } else holdGround(drag.g, e);            // drag: the ground point under the mouse follows the mouse
+    note();
   });
   addEventListener("mouseup", () => {
-    cv.classList.remove("drag"); drag = null;
+    cv.classList.remove("drag"); if (drag && S.dragged) glide(drag.turn ? "turn" : "pan", speedNow()); drag = null;
   });
 
   /* touch: one finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). The ground under
      the fingers stays under them. g: the gesture since the number of fingers last changed */
-  const fingers = new Map(); let g = null;
+  const fingers = new Map(); let g = null, lifted = null;       // lifted: one of two fingers left the map a moment ago
   const setTilt = (t) => { V.tilt = Math.max(18, Math.min(80, t)); moved(); };
   const pair = () => {
     const [a, b] = [...fingers.values()], dx = b.clientX - a.clientX, dy = b.clientY - a.clientY;
     return { a, b, clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2, d: Math.hypot(dx, dy) || 1, turn: Math.atan2(dy, dx) / R };
   };
+  const newTrail = () => { trail = []; if (fingers.size) note(); };
   function startTouch() {
     if (!fingers.size) { g = null; return; }
     const p = fingers.size > 1 ? pair() : [...fingers.values()][0];
-    g = { p, v: { ...V }, ground: groundAt(p), mode: null, off: 0, t: performance.now(), two: fingers.size > 1 };
+    g = { p, v: { ...V }, ground: groundAt(p), mode: null, off: 0, late: 1, t: performance.now(), two: fingers.size > 1 };
   }
   root.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" || !M || !onMap(e)) return;
-    S.touched = performance.now(); S.anim++;
+    S.touched = performance.now(); S.anim++; lifted = null;
     if (!fingers.size) S.dragged = false;
-    if (fingers.size < 2) { fingers.set(e.pointerId, e); startTouch(); }
+    if (fingers.size < 2) { fingers.set(e.pointerId, e); startTouch(); newTrail(); }
     if (fingers.size > 1) S.dragged = true;
   });
   root.addEventListener("pointermove", (e) => {
@@ -1268,11 +1309,12 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     fingers.set(e.pointerId, e); S.touched = performance.now();
     if (fingers.size === 1) {
       if (!S.dragged) {                                  // a tap may shake a little
-        if (Math.hypot(e.clientX - g.p.clientX, e.clientY - g.p.clientY) < 8) return;
-        S.dragged = true; onDrag(); startTouch(); q(".help").hidden = true;
+        const dx = e.clientX - g.p.clientX, dy = e.clientY - g.p.clientY, way = Math.hypot(dx, dy); if (way < 8) return;
+        S.dragged = true; onDrag(); q(".help").hidden = true;
+        g.ground = groundAt({ clientX: g.p.clientX + dx * 8 / way, clientY: g.p.clientY + dy * 8 / way });       // only these 8 pixels are lost: a busy phone puts a long way into its first report
       }
       root.setPointerCapture(e.pointerId);               // keep the finger although the name under it may go away
-      holdGround(g.ground, e);
+      holdGround(g.ground, e); note();
       return;
     }
     const turned = (p, o) => (p.turn - o.turn + 540) % 360 - 180;
@@ -1285,23 +1327,35 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       const cx = (ax + bx) / 2, cy = (ay + by) / 2, both = Math.hypot(cx, cy), differ = Math.hypot(bx - ax, by - ay) / 2;
       const way = Math.hypot(ax, ay) + Math.hypot(bx, by), twist = turned(p, o);
       let mode = g.mode;
-      if (both > (mode ? 20 : 8) && differ < both / 2 && Math.abs(cy) > Math.abs(cx) && Math.abs(p.d / o.d - 1) < 0.15 && Math.abs(twist) < 12) mode = "tilt";
-      else if (!mode && (way > 26 || (way > 14 && differ > 1.2 * both) || (way > 20 && differ < both / 2))) mode = "zoom";
+      if (both > (mode ? 20 : 8) && differ < both / 2 && Math.abs(cy) > Math.abs(cx) && Math.abs(p.d / o.d - 1) < 0.15 && Math.abs(twist) < 12 && !g.off) mode = "tilt";
+      else if (!mode && (way > 26 || (way > 8 && differ > 1.2 * both) || (way > 20 && differ < both / 2))) mode = "zoom";
       if (!mode) return;
       if (mode !== g.mode) for (const id of fingers.keys()) root.setPointerCapture(id);
-      if (mode === "tilt") startTouch();                 // from here on, so the map does not jump
+      if (mode !== g.mode) {                             // from here on, so the map does not jump. A zoom loses only the first 8 pixels between the fingers, a turn is counted from the start
+        startTouch();
+        if (mode === "zoom") { g.p.d = o.d + Math.max(-8, Math.min(8, p.d - o.d)); g.p.turn = o.turn; }
+      }
       g.mode = mode;
-      if (!g.off && Math.abs(twist) > 10) g.off = Math.sign(twist) * 10;   // a small twist while zooming does not turn the map
+      // a hand that zooms also twists a little: that does not turn the map. Without a zoom 5 degrees are enough
+      const least = Math.abs(p.d / g.p.d - 1) > 0.12 ? 10 : 5, now = turned(p, g.p);
+      if (!g.off && Math.abs(now) > least) g.off = Math.sign(now) * least;
     }
     if (g.mode === "tilt") { setTilt(g.v.tilt + (p.clientY - g.p.clientY) * 0.3); return; }
     V.mpp = limitZoom(g.v.mpp * g.p.d / p.d);
-    if (g.off) V.bearing = g.v.bearing - (turned(p, g.p) - g.off);
-    holdGround(g.ground, p);
+    if (g.off) {                                         // the map starts behind the fingers, without a jump, and has caught up 25 degrees later
+      const now = turned(p, g.p); g.late = Math.min(g.late, Math.max(0, 1 - (Math.abs(now) - Math.abs(g.off)) / 25));
+      V.bearing = g.v.bearing - (now - g.off * g.late);
+    }
+    g.last = p; holdGround(g.ground, p); note();
   });
   for (const t of ["pointerup", "pointercancel"]) addEventListener(t, (e) => {
     if (!fingers.delete(e.pointerId)) return;
     if (e.type === "pointerup" && g?.two && !g.mode && performance.now() - g.t < TAP) zoomAt(g.p, 2);       // a short tap with two fingers
-    S.touched = performance.now(); startTouch();
+    const t = S.touched = performance.now();
+    if (g?.two && g.mode === "zoom") lifted = { t, v: speedNow(), ground: g.ground, at: g.last };
+    else if (e.type === "pointerup" && !fingers.size && lifted && t - lifted.t < 120) glide("pinch", lifted.v, lifted.ground, lifted.at);       // both fingers left almost together
+    else if (e.type === "pointerup" && !fingers.size && S.dragged && g && !g.two && !lifted) glide("pan", speedNow());
+    startTouch(); newTrail();
   });
   cv.addEventListener("click", (e) => { if (S.laid) pickFeature(pick(e)); });
   const turnBy = (d) => M && animate({ bearing: V.bearing + d });
@@ -1557,7 +1611,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         for (const o of [terrainMesh, treeMesh]) if (o) { scene.remove(o); for (const m of o.children) m.geometry.dispose(); o.material.dispose(); }
         for (const f of Object.values(F)) drop(f.objs);
         clearLabels(); setHere(null); setFriends([]); netOf = "";
-        key = k; M = m; Hgrid = H; PLACES = pl;
+        key = k; M = m; Hgrid = H; PLACES = pl; highest();
         terrainMesh = terrain(cover); treeMesh = null; coverMap = cover; scene.add(terrainMesh);
         buildBase(M.base); buildFeatures(M.lines);
         S.sel = new Set(); S.hov = null; S.anim++; V.bearing = M.bearing; V.tilt = M.tilt || 38;
