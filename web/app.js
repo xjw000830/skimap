@@ -758,6 +758,7 @@ function renderPicks() {
 function openPick(what) {                                   // no name: close both
   for (const k of Object.keys(PICKS)) { $(`#${k} .drop`).hidden = k !== what; $(`#${k} .ask`).setAttribute("aria-expanded", k === what); }
 }
+const menuOpen = () => !$("#menu").hidden || Object.keys(PICKS).some((k) => !$(`#${k} .drop`).hidden), closeMenus = () => { openPick(); openMenu(false); };
 function tapPick(what, b) {
   if (b.className === "ask") openPick($(`#${what} .drop`).hidden ? what : null); else switchOn(what, b.dataset.x);
 }
@@ -1079,7 +1080,7 @@ async function show(key, refresh = false) {
   const newer = freshen(key, refresh).then((x) => { if (S.cur === key) { if (x) status(); else renderUpdated(); } return x; });
   status();
   try {
-    M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { ME.follow = false; renderMe(); }, onFriend: (n) => Friends.pick(n, false),
+    M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { closeMenus(); ME.follow = false; renderMe(); }, onFriend: (n) => Friends.pick(n, false),
       avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)"), covered: () => (sheet() && $("#panel").dataset.at === "half" ? $("#panel").offsetHeight * .54 : 0) });
     if (!(await M3.load(key, file, items())) || S.cur !== key) return;
   } catch (e) { console.error(e); globalThis.Report?.error(e); bad = /WebGL/.test(e.message) ? "This browser cannot draw the 3D map now. Close the browser, open it again, then press ↻." : `The map did not load (${e.message}). Check the connection, then press ↻.`; }
@@ -1126,6 +1127,10 @@ async function start() {
   renderPicks(); renderMore();
   for (const what of ["state", "pass"]) $(`#${what}`).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) tapPick(what, b); });
   document.addEventListener("click", (e) => { if (!e.target.closest(".pick")) openPick(); });
+  addEventListener("click", (e) => {                        // an open menu (State, Pass, ⋮): a tap anywhere else only closes it, nothing under the finger is chosen
+    if (!menuOpen() || e.target.closest(".pick, #more, #menu")) return;
+    e.preventDefault(); e.stopImmediatePropagation(); closeMenus();
+  }, true);
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.k); });
   document.addEventListener("click", (e) => {                // weather details: the next tap anywhere closes them; with a mouse the ×
     if (S.hour && !e.hour && !e.target.closest(".det a, .rf, .swb, #more, #menu") && (S.hour.touch || e.target.closest(".det .x"))) openHour(null);

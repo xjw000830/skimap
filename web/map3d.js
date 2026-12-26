@@ -79,11 +79,13 @@ const CSS = `
                   text-transform: uppercase; fill: #fff; }
 .m3d .lift-lbl rect { stroke: #fff; stroke-width: 1.2; }
 .m3d .lift-lbl.hl rect { stroke: #ffd43b; stroke-width: 3.5; }
-.m3d .turn { position: absolute; right: 12px; top: 12px; background: var(--glass); border-radius: 12px; padding: 6px 9px;
-        box-shadow: 0 1px 6px #0002; display: flex; align-items: center; gap: 7px; font-size: 12px; }
-.m3d .turn button { border: 0; color: var(--ink); background: var(--soft); border-radius: 8px; height: 28px; min-width: 28px; font-size: 14px; cursor: pointer; }
-.m3d .turn .dir { width: 88px; color: var(--muted); }
-.m3d .turn svg { width: 32px; height: 32px; cursor: pointer; }
+.m3d .turn { position: absolute; right: 12px; top: 12px; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.m3d .by { background: var(--glass); border-radius: 12px; padding: 6px 9px; box-shadow: 0 1px 6px #0002; display: flex; align-items: center; gap: 7px; }
+.m3d .by button { border: 0; color: var(--ink); background: var(--soft); border-radius: 8px; height: 28px; min-width: 28px; padding: 0; font-size: 19px; line-height: 1; cursor: pointer; }
+.m3d .by .dir { width: 88px; color: var(--muted); }
+/* the compass: a round button like the two under it (#me and #pals in style.css) */
+.m3d .compass { width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: var(--raised); box-shadow: 0 1px 6px #0004; cursor: pointer; }
+.m3d .compass svg { display: block; width: 46px; height: 46px; } .m3d .compass text { font: 800 9.5px -apple-system, "Segoe UI", sans-serif; text-anchor: middle; fill: var(--ink); }
 .m3d .tip { position: absolute; pointer-events: none; background: var(--raised); border-radius: 8px; padding: 4px 8px; font-size: 12.5px;
        box-shadow: 0 2px 8px #0003; white-space: nowrap; z-index: 3; }
 .m3d .tip .pill { margin-left: 6px; }
@@ -105,7 +107,7 @@ const CSS = `
 .m3d .pal.old circle:not(.tap) { fill: #9aa2ab; } .m3d .pal.old .nm { fill: #6b737c; }       /* grey: no news for 3 minutes */
 .m3d .pal.on circle:not(.tap) { stroke: #ffd43b; stroke-width: 3.5; }
 @media (max-width: 700px) {
-  .m3d .turn { padding: 5px; } .m3d .turn button, .m3d .turn .dir { display: none; } .m3d .turn svg { width: 40px; height: 40px; }
+  .m3d .by { display: none; }
   .m3d .help { top: 70px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); font-size: 12px; white-space: nowrap; background: var(--glass); }
 }
 `;
@@ -116,11 +118,9 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   root.innerHTML = `
     <svg class="lay"></svg>
     <div class="turn">
-      <button data-t="-30" title="Turn left (Q)">⟲</button><button data-t="30" title="Turn right (E)">⟳</button>
-      <span class="dir"></span>
-      <svg viewBox="-20 -20 40 40" class="compass"><title>Back to the resort's usual view</title><circle r="18" fill="#fff" stroke="#d5dbe3"/>
-        <g class="needle"><path d="M0,-14 L5,2 L0,-1 L-5,2Z" fill="#e03131"/><path d="M0,14 L5,2 L0,-1 L-5,2Z" fill="#adb5bd"/>
-        <text y="-15.5" text-anchor="middle" font-size="7" font-weight="700" fill="#e03131">N</text></g></svg>
+      <div class="by"><button data-t="-30" title="Turn left (Q)">⟲</button><button data-t="30" title="Turn right (E)">⟳</button><span class="dir"></span></div>
+      <button class="compass" title="Back to the resort's usual view" aria-label="Back to the resort's usual view"><svg viewBox="-23 -23 46 46"><g class="needle">
+        <path d="M0,-7 L4.4,4 H-4.4Z" fill="#e5342b"/><path d="M0,15 L4.4,4 H-4.4Z" fill="#b8c0ca"/><text y="-9">N</text></g></svg></button>
     </div>
     <div class="help">${TOUCH ? "1 finger: move · 2 fingers: zoom, turn, tilt" : `drag: move · scroll or double-click: zoom · ${/Mac/.test(navigator.userAgent) ? "⌘" : "Ctrl"} + drag: turn and tilt`}</div>
     <div class="tip" hidden></div>
@@ -1244,19 +1244,18 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     const at = { clientX, clientY }, ground = groundAt(at), t = performance.now(), mpp = limitZoom((goal && t - goal.t < 600 ? goal.mpp : V.mpp) * f);
     goal = { t, mpp }; animate({ mpp }, 300, () => holdGround(ground, at));
   }
-  /* A drag is not a click (S.dragged is cleared when the next press starts). Two clicks or taps at one place = zoom in, as in other maps. So one click
-     waits TAP ms for a second one; then it goes on to what was clicked: a run, a name, a friend */
-  const TAP = 280; let tap = null;
-  root.addEventListener("click", (e) => {
-    if (!onMap(e)) return;
-    if (S.dragged) return e.stopPropagation();
-    if (!M || !e.isTrusted) return;                       // not trusted = the click below, sent on after the wait
-    e.stopPropagation(); clearTimeout(tap?.id);
-    if (tap && performance.now() - tap.t < TAP && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30) { tap = null; zoomAt(e, e.shiftKey ? 2 : 0.5); return; }
-    const { target, clientX, clientY } = e;
-    tap = { t: performance.now(), x: clientX, y: clientY, id: setTimeout(() => {
-      tap = null; if (!S.dragged) (target.isConnected ? target : cv).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX, clientY }));       // dragged: the map moved away under the click
-    }, TAP) };
+  /* A drag is not a click (S.dragged is cleared when the next press starts). Two clicks or taps at one place = zoom in, as in other maps. The first one
+     works at once, nobody waits; when the second one comes within TAP ms, what the first one chose is taken back. The second is looked for on the whole
+     page, because the card of the first may lie under the finger now */
+  const TAP = 300; let tap = null;
+  addEventListener("click", (e) => {
+    const first = tap; tap = null; if (!M || !e.isTrusted || !root.isConnected) return;
+    if (first && !S.dragged && performance.now() - first.t < TAP && Math.hypot(e.clientX - first.x, e.clientY - first.y) < 30) {
+      e.preventDefault(); e.stopPropagation(); if ([...S.sel].join() !== first.sel.join()) onSelect(first.sel);
+      zoomAt(e, e.shiftKey ? 2 : 0.5);
+    } else if (onMap(e)) {
+      if (S.dragged) e.stopPropagation(); else tap = { t: performance.now(), x: e.clientX, y: e.clientY, sel: [...S.sel] };
+    }
   }, true);
   root.addEventListener("contextmenu", (e) => { if (onMap(e)) e.preventDefault(); });
   root.addEventListener("mousedown", (e) => {
