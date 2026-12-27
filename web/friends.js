@@ -241,7 +241,7 @@ const Friends = (() => {
     const set = me.app?.m === setup(), now = first() ? 4 : set ? 3 : me.app?.got || me.app?.ok ? 2 : 1;       // connected, with the rule of today; the step to do now. Only this one shows: nobody reads three
     const html = F.form === "app" || first() ? `${F.gone ? note("bad", "Traccar did not open. Get it first.") : ""}<div class="steps" aria-label="Step ${now} of 4">${[1, 2, 3, 4].map((n) => `<b class="${n < now ? "done" : n === now ? "now" : ""}">${n < now ? CHECK : n}</b>`).join("<i></i>")}</div>${
         now === 1 ? `<a class="big" href="${STORE}" target="_blank" rel="noopener" data-do="getApp">Get Traccar Client</a><button class="big two" data-do="gotApp">I have it</button>`
-        : now === 2 ? '<p class="tapit">Tap <b>OK</b> in Traccar</p><button class="big" data-do="setUpApp">Connect</button>'
+        : now === 2 ? '<p class="tapit">Tap <b>OK</b> for new configuration</p><button class="big" data-do="setUpApp">Connect</button>'
         : now === 4 ? testView()
         : `<p class="tapit">${IPHONE ? "Tap <b>Allow While Using App</b>" : "Allow all it asks, location <b>all the time</b>. Battery: Unrestricted"}</p><button class="big green" data-do="startApp">Go live</button>`}`       // Android: README.md, "Permissions"
       : me.app?.on && F.home ? `${STILL()}<button class="big red" data-do="stopApp">Stop Traccar</button>`
