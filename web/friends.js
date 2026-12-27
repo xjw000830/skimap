@@ -34,7 +34,7 @@ const Friends = (() => {
   /* ---------- the server ---------- */
   async function ask(what, code, name, twin) {
     if (!me.key) { me.key = secret(); save(); }
-    const live = me.app && (what === "leave" || what === "create" || me.app.code !== code) ? me.app.key : undefined;       // once in each group
+    const live = me.app && (what === "leave" || what === "create" || me.app.code !== code || waiting() && testing()) ? me.app.key : undefined;       // once in each group, and during each test: another window of this phone may have told the group its own
     const pos = F.pos && what !== "leave" ? { ...F.pos, age: Math.max(0, Date.now() - F.posAt) } : undefined;
     let r; try {
       r = await fetch("group", { method: "POST", body: JSON.stringify({ do: what, code, key: me.key, live, name, pos, twin }), signal: AbortSignal.timeout(10e3) });
@@ -190,7 +190,8 @@ const Friends = (() => {
   const setup = () => `${rule().distance}/${rule().interval}/always`;       // another value: the page asks to connect again
   const gotApp = (ms) => { F.gone = false; me.app.got = true; save(); setTimeout(() => { if (F.form === "app") { render(); fit(); } }, ms); };       // to the App Store: the next button is there when this page comes back
   function setUpApp() {
-    globalThis.Used?.("setup_connect"); me.app.m = setup(); me.app.linked = Date.now(); delete me.app.ok; save(); F.gone = false; renderApp(); let undo;
+    globalThis.Used?.("setup_connect"); me.app.m = setup(); me.app.linked = Date.now(); if (me.app.ok) me.app.home = true;       // connected again: the iPhone asked its last question long ago
+    me.app.on = false; for (const k of ["ok", "test", "code"]) delete me.app[k]; F.tapped = F.due = 0; save(); F.gone = false; renderApp(); let undo;
     openApp("config?" + new URLSearchParams({ url: `${location.origin}/live`, id: me.app.key, accuracy: "high", ...rule(), heartbeat: 0, stop_detection: false, buffer: false }), () => { undo = noApp(); }, () => undo?.());
   }
   /* The test after each "Go live": a position counts only when it was sent after this page came back, so while Traccar is in the background. Why: README.md, "Permissions".
@@ -212,8 +213,9 @@ const Friends = (() => {
     const wait = (text, hint) => { if (F.lost) text = "Waiting for signal…"; return first() ? `<p class="hint"><b>${text}</b></p><div class="bar" role="progressbar" aria-label="${text}"><i></i></div><p class="hint">${hint}</p>` : `<p class="testing"><i></i>${text}</p>`; };
     if (!judged()) return wait(me.app.ok ? GOING : me.app.home ? "Almost done…" : "Setting up…", IPHONE && !me.app.home ? "Keep this page open." : "You can use the map now.");
     if (!IPHONE) return waiting() ? wait(me.app.ok ? GOING : "Setting up…", "You can use the map now.") : note("warn", "Not live yet. Set Traccar’s location to “Allow all the time”. Then tap Go live.") + GO;
-    if (F.at && !F.lost && !sent && me.app.ok && !waiting()) return note("warn", "Nothing from Traccar yet. Tap Go live again. Still nothing? Turn on “Continuous tracking” in Traccar.") + GO;       // it worked before, so its location is allowed
-    if (F.at && !F.lost && !sent && !me.app.ok && Date.now() - F.tapped > 20e3) return note("warn", "Traccar gets no position. Turn it on: Settings › Apps › Traccar Client › Location. Then tap Go live.") + GO;       // the first set-up: "Don't Allow". Not later: a Traccar that runs already sends only once a minute, and a new group knows nothing of the minute before
+    const before = me.app.ok || me.app.home;                            // it worked before, so its location is allowed
+    if (F.at && !F.lost && !sent && before && !waiting()) return note("warn", "Nothing comes from Traccar.") + '<button class="big" data-do="relink">Connect Traccar again</button>';       // "Go live" alone cannot help when Traccar has another name or address (see README.md)
+    if (F.at && !F.lost && !sent && !before && Date.now() - F.tapped > 20e3) return note("warn", "Traccar gets no position. Turn it on: Settings › Apps › Traccar Client › Location. Then tap Go live.") + GO;       // the first set-up: "Don't Allow". Not later: a Traccar that runs already sends only once a minute, and a new group knows nothing of the minute before
     if (!me.app.home && (!me.app.ok || !waiting())) return Date.now() < F.ready || !sent ? wait("Setting up…", "Keep this page open.")
       : F.later ? `${ONLY()}<button class="big" data-do="finish">Finish setup</button>` : LAST;       // the picture comes by itself when the iPhone is ready. Who went to the Home Screen before, got the question there
     return waiting() ? wait(me.app.ok ? GOING : "Almost done…", "You can use the map now.") : note("warn", me.app.home === 2 ? "Not live yet. Open Settings › Apps › Traccar Client › Location and tap “Always”. Then tap Go live." : "Almost done. Tap Go live one more time.") + GO;       // "Keep Only While Using" works after Traccar was opened again
@@ -381,7 +383,7 @@ const Friends = (() => {
 
   const invite = () => share(new URL(`?go=${S.cur}#g=${me.code}&by=${encodeURIComponent(me.name || "")}`, location.href).href);
   const DO = { close, setUpApp, startApp, stopApp, app: () => { globalThis.Used?.("setup_see"); me.app ||= { key: secret() }; save(); F.gone = false; F.form = "app"; render(); fit(); sync(); },       // the group must know the app before its first position
-    create: () => go("create"), join: () => go("join"), twinYes: () => go("join", "yes"), twinNo: () => go("join", "no"), invite, leave, code: () => { F.form = "code"; F.err = F.typed = ""; keepName(); render(); startTyping($(`#friends [name=${me.name ? "code" : "who"}]`)); }, getApp: () => { gotApp(1500); }, gotApp: () => { gotApp(0); }, finish: () => { F.later = false; render(); fit(); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); fit(); },
+    create: () => go("create"), join: () => go("join"), twinYes: () => go("join", "yes"), twinNo: () => go("join", "no"), invite, leave, code: () => { F.form = "code"; F.err = F.typed = ""; keepName(); render(); startTyping($(`#friends [name=${me.name ? "code" : "who"}]`)); }, getApp: () => { gotApp(1500); }, gotApp: () => { gotApp(0); }, relink: () => { delete me.app.m; DO.app(); }, finish: () => { F.later = false; render(); fit(); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); fit(); },
     no: () => { forget(); if (me.code) render(); else close(); }, sure: () => { F.sure = true; render(); refit(); }, stay: () => { F.sure = false; render(); refit(); },
     edit: () => { F.edit = true; renderPeople(); const b = $("#people input"); startTyping(b); b.select(); },
     copy: () => navigator.clipboard?.writeText(nice(me.code)).then(() => toast("Code copied", 2000, "ok"), () => {}) };
