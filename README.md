@@ -203,11 +203,11 @@ Friends in a group see each other on the map. The button with two people stands 
   - Links: `org.traccar.client://config?...` (Traccar asks "change the settings?", OK), `org.traccar.client://action/start` and `.../action/stop`.
     It posts a form to `/live`: id, lat, lon, timestamp (seconds), accuracy, speed (knots), bearing, battery.
   - Set-up on the page: 1 get the app, 2 "Connect", 3 "Go live", then allow location (next point). Only the button of the step to do now shows; "I have it" skips the first one.
-    On an iPhone steps 2 and 3 show two pictures of what comes next (`soon`): the question with the answer to tap, and the small ◀ at the top left that leads back. Only an app itself can call
-    its location question, so our page can prepare people but not ask for Traccar.
+    Each step has one short line (the answer to tap) above one button: people read no more than that, and they know how to come back. Only an app itself can call its location question,
+    so our page can prepare people but not ask for Traccar.
   - **The switch "Continuous tracking" in Traccar itself** (source of 10.3.1: `main_screen.dart`, `preferences.dart`; `Tracker.kt` of its SDK 1.1.5). It does the same as our link `action/start`.
     - Turned on before "Connect": Traccar sends to the demo server of its maker (`http://demo.traccar.org:5055`, not encrypted) with a random number as its name, every 300 s or 75 m, and it uses battery.
-      "Connect" then gives it our address, and it goes on with it. So step 1 says "come back here first".
+      "Connect" then gives it our address, and it goes on with it.
     - Turned on after "Connect": it sends to us. The page notices the first position (`linked` in `web/friends.js`), skips "Go live" and starts the test of step 4.
     - Turned off: nothing is sent; the button on the map gets yellow after 3 minutes, and "Go live" starts it again.
   - **Permissions** (source of Traccar Client 10.3.1, `IosLocationSource.kt`, `Permissions.kt`; the iPhone part also tested on 2026-12-23 in the simulator with a small app

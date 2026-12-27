@@ -160,14 +160,7 @@ const Friends = (() => {
   const LAST = `<div class="laststep"><h3>Last step</h3><div class="two-pics" aria-hidden="true">
     <div><b>1</b><div class="phone${SWIPE ? "" : " button"}"><i class="grid"></i>${SWIPE ? '<svg viewBox="0 0 24 40"><path d="M12 38V5M3 14l9-10 9 10"/></svg>' : ""}<i class="home"></i></div></div>
     <div><b>2</b><div class="phone wide"><div class="ask"><p>Allow “Traccar Client” to also use your location?</p><span>Keep Only While Using</span><span class="yes">Change to Always Allow</span></div></div></div></div>
-    <ol><li><span>Return to the <strong>Home Screen</strong></span></li><li><span>Tap <strong>Change to Always Allow</strong></span></li></ol><p class="hint">Then come back here.</p></div>`;
-  /* Before the button that opens Traccar: what comes next, and the answer to tap. Only an app itself can call the iPhone's question, so Traccar does it; our page can only prepare people.
-   * Traccar has no link back (lib/main.dart): the small arrow of the iPhone, at the top left, is the shortest way */
-  const HERE = navigator.standalone ? "Where We…" : /CriOS/.test(navigator.userAgent) ? "Chrome" : /FxiOS/.test(navigator.userAgent) ? "Firefox" : "Safari";
-  const soon = (ask, answers, yes) => `<div class="laststep soon"><div class="two-pics" aria-hidden="true">
-    <div><b>1</b><div class="phone wide"><div class="ask"><p>${ask}</p>${answers.map((a) => `<span${a === yes ? ' class="yes"' : ""}>${a}</span>`).join("")}</div></div></div>
-    <div><b>2</b><div class="phone"><em>◀ ${HERE}</em><i class="home"></i></div></div></div>
-    <ol><li><span>Tap <strong>${yes}</strong></span></li><li><span>Come back: tap <strong>◀</strong> at the top left</span></li></ol></div>`;
+    <ol><li><span>Return to the <strong>Home Screen</strong></span></li><li><span>Tap <strong>Change to Always Allow</strong></span></li></ol></div>`;
   const STORE = IPHONE ? "https://apps.apple.com/app/id843156974" : "https://play.google.com/store/apps/details?id=org.traccar.client";
   /* Open Traccar. A web page cannot ask whether an app is installed; it only sees whether it went away. Still here after 2.5 s: Traccar is
    * not on this phone (Safari says "cannot open the page"), and `gone` runs. If the page goes away a little later (a slow tap on "Open in
@@ -247,10 +240,10 @@ const Friends = (() => {
       : F.heard && !waiting() ? `<p class="okay">${CHECK}Live, also when locked · ${min < 1 ? "now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`}</p>` : quiet ? GO : '<p class="testing"><i></i>Waiting for Traccar…</p>';
     const set = me.app?.m === setup(), now = first() ? 4 : set ? 3 : me.app?.got || me.app?.ok ? 2 : 1;       // connected, with the rule of today; the step to do now. Only this one shows: nobody reads three
     const html = F.form === "app" || first() ? `${F.gone ? note("bad", "Traccar did not open. Get it first.") : ""}<div class="steps" aria-label="Step ${now} of 4">${[1, 2, 3, 4].map((n) => `<b class="${n < now ? "done" : n === now ? "now" : ""}">${n < now ? CHECK : n}</b>`).join("<i></i>")}</div>${
-        now === 1 ? `<a class="big" href="${STORE}" target="_blank" rel="noopener" data-do="getApp">Get Traccar Client</a><button class="big two" data-do="gotApp">I have it</button><p class="hint">After it installs, come back here first.</p>`
-        : now === 2 ? `${IPHONE ? soon("Apply new configuration?", ["Cancel", "OK"], "OK") : ""}<button class="big" data-do="setUpApp">Connect</button>${IPHONE ? "" : '<p class="hint">Tap <b>OK</b>, then <b>Back</b></p>'}`
+        now === 1 ? `<a class="big" href="${STORE}" target="_blank" rel="noopener" data-do="getApp">Get Traccar Client</a><button class="big two" data-do="gotApp">I have it</button>`
+        : now === 2 ? '<p class="tapit">Tap <b>OK</b> in Traccar</p><button class="big" data-do="setUpApp">Connect</button>'
         : now === 4 ? testView()
-        : `${IPHONE ? soon("Allow “Traccar Client” to use your location?", ["Allow Once", "Allow While Using App", "Don’t Allow"], "Allow While Using App") : ""}<button class="big green" data-do="startApp">Go live</button>${IPHONE ? "" : '<p class="hint">Allow all it asks, location <b>all the time</b>. Battery: Unrestricted, then <b>Back</b></p>'}`}`       // Android: README.md, "Permissions"
+        : `<p class="tapit">${IPHONE ? "Tap <b>Allow While Using App</b>" : "Allow all it asks, location <b>all the time</b>. Battery: Unrestricted"}</p><button class="big green" data-do="startApp">Go live</button>`}`       // Android: README.md, "Permissions"
       : me.app?.on && F.home ? `${STILL()}<button class="big red" data-do="stopApp">Stop Traccar</button>`
       : on && !set ? `${note("warn", "Traccar needs new settings, or you turn grey.")}<button class="big" data-do="app">Connect Traccar again</button>`
       : on ? say : ready() ? ONLY() + GO : `${ONLY()}<button class="big" data-do="app">${me.app?.ok ? "Connect Traccar again" : "Share when locked too"}</button>`;
