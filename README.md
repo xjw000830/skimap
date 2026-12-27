@@ -229,7 +229,8 @@ Friends in a group see each other on the map. The button with two people stands 
          the moment somebody arrives on the Home Screen. Who arrives too early waits there for nothing (8 s after Traccar: no question in 16 s; the next arrival: at once).
       3. Back from the Home Screen: "Almost done…" with a bar, until a position from the background came (up to 60 s after the last one): "Live, also when locked", with the green check.
       4. None in 75 s after the last one ("Keep Only While Using"): "Tap Go live one more time". After that: Settings › Apps › Traccar Client › Location › Always.
-      5. No position at all, not even while Traccar was open ("Don't Allow"): the page says so after 20 s and names the setting.
+      5. No position at all, not even while Traccar was open ("Don't Allow"): the page says so after 20 s and names the setting. Only in the first set-up: later, a Traccar that
+         runs already sends once a minute, so in a new group the first position can take 60 s. Then the page waits the full 90 s before any warning (2026-12-27: it blamed the setting after 20 s, wrongly).
       Known gap: who locks the phone from this page before the second question is grey for friends until they open the page again (yellow "Check", then the picture).
       The whole way was green on a real iPhone on 2026-12-23, with an earlier version of these cards.
     - While Traccar is not started, or the set-up is not finished, the group shows a yellow warning: "Friends see you only while this page is open and your phone is unlocked" (`ONLY`), with the button to the set-up or "Go live".
