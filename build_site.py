@@ -7,7 +7,7 @@ test page at its own address; WORKERS_CI_BRANCH (set by Cloudflare) tells which 
 PREVIOUS (environment, optional) = address of the page that is online now (default: whereweskiing.com). When a feed fails, its last good
 data are taken from there, and the page says how old they are.
 """
-import hashlib, json, os, shutil, subprocess, sys
+import hashlib, json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
 import server
@@ -60,7 +60,17 @@ def look_like_test(out):
         (out / name).write_text(text)
 
 
+def one_name_each():
+    """Stop when a script has two functions with one name at one depth: JavaScript says nothing and uses only the last one. In 7.3 this broke the map
+    as soon as somebody turned the position on."""
+    for f in sorted((server.ROOT / "web").glob("*.js")):
+        names = re.findall(r"^( *)(?:async )?function\*? ([\w$]+)", f.read_text(), re.M)
+        if twice := sorted({n for d, n in names if names.count((d, n)) > 1}):
+            sys.exit(f"{f.name}: two functions have the name {', '.join(twice)}. Nothing is published, the old page stays.")
+
+
 def main(out):
+    one_name_each()
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(server.ROOT / "web", out)
     if os.environ.get("WORKERS_CI_BRANCH", "main") != "main":

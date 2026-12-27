@@ -472,7 +472,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   function isSeen(x, y, z) {                         // true when no terrain lies between the point and the viewer
     const top = wy(M.hmax) + 5, skip = Math.max(1, Math.floor((BLOCK - 1) * M.step / (12 * Math.max(Math.abs(E.lx), Math.abs(E.lz))))) * 12;
     for (let t = 12; ;) {
-      const yy = y - E.ly * t, px = x - E.lx * t, pz = z - E.lz * t; if (yy > top) return true;
+      const yy = y - E.ly * t, px = x - E.lx * t, pz = z - E.lz * t; if (!(yy <= top)) return true;       // written so that it also ends when a number is broken (NaN)
       const i = Math.floor((px - M.x0) / M.step / BLOCK), j = Math.floor((M.y1 + pz) / M.step / BLOCK);
       if (i >= 0 && j >= 0 && i < high.w && j < high.h && high.y[j * high.w + i] < yy + 2) { t += skip; continue; }       // free air: all ground around is lower
       if (groundY(px, pz) > yy + 2) return false;
@@ -1231,7 +1231,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     if (dt < 15 || performance.now() - b.t > 40 || CALM.matches) return null;
     return { x: (b.tx - a.tx) / dt, z: (b.tz - a.tz) / dt, turn: (b.bearing - a.bearing) / dt, zoom: Math.log(b.mpp / a.mpp) / dt };
   }
-  function glide(how, v, ground, at) {
+  function coast(how, v, ground, at) {
     if (!v) return;
     const from = { ...V }, t0 = performance.now(), me = ++S.anim, long = how === "pan" ? 220 : 120, most = (n, m) => Math.max(-m, Math.min(m, n));
     const px = Math.hypot(v.x, v.z) / V.mpp, slow = Math.min(1, 2 / px), turn = most(v.turn, 0.12), zoom = most(v.zoom, 0.003);       // at most 2 pixels a ms, 15 degrees and 1.4 x: the mountain stays on the screen
@@ -1289,7 +1289,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     note();
   });
   addEventListener("mouseup", () => {
-    cv.classList.remove("drag"); if (drag && S.dragged) glide(drag.turn ? "turn" : "pan", speedNow()); drag = null;
+    cv.classList.remove("drag"); if (drag && S.dragged) coast(drag.turn ? "turn" : "pan", speedNow()); drag = null;
   });
 
   /* touch: one finger moves the map; two fingers zoom, turn (twist) and tilt (both up or down). The ground under
@@ -1316,7 +1316,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         holdGround(ground, at); note();
       };
       on.addEventListener("gesturechange", change);      // on the thing under the mouse: Safari sends all to it, also when it is a name that goes away while the map turns
-      on.addEventListener("gestureend", (e) => { e.preventDefault(); on.removeEventListener("gesturechange", change); glide("pinch", speedNow(), ground, at); }, { once: true });
+      on.addEventListener("gestureend", (e) => { e.preventDefault(); on.removeEventListener("gesturechange", change); coast("pinch", speedNow(), ground, at); }, { once: true });
     });
   }
   const fingers = new Map(); let g = null, lifted = null;       // lifted: one of two fingers left the map a moment ago
@@ -1382,8 +1382,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     if (e.type === "pointerup" && g?.two && !g.mode && performance.now() - g.t < TAP) zoomAt(g.p, 2);       // a short tap with two fingers
     const t = S.touched = performance.now();
     if (g?.two && g.mode === "zoom") lifted = { t, v: speedNow(), ground: g.ground, at: g.last };
-    else if (e.type === "pointerup" && !fingers.size && lifted && t - lifted.t < 120) glide("pinch", lifted.v, lifted.ground, lifted.at);       // both fingers left almost together
-    else if (e.type === "pointerup" && !fingers.size && S.dragged && g && !g.two && !lifted) glide("pan", speedNow());
+    else if (e.type === "pointerup" && !fingers.size && lifted && t - lifted.t < 120) coast("pinch", lifted.v, lifted.ground, lifted.at);       // both fingers left almost together
+    else if (e.type === "pointerup" && !fingers.size && S.dragged && g && !g.two && !lifted) coast("pan", speedNow());
     startTouch(); newTrail();
   });
   cv.addEventListener("click", (e) => { if (S.laid) pickFeature(pick(e)); });
@@ -1406,6 +1406,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     EDGE_U.tDepth.value = depthRT.depthTexture; EDGE_U.px.value.set(1 / dw, 1 / dh);
     for (const m of [...mats, ...baseMats]) m.resolution.set(w, h);
     ovEl.setAttribute("viewBox", `0 0 ${w} ${h}`); ovEl.setAttribute("width", w); ovEl.setAttribute("height", h);
+    if (M && !fitted) { fitted = true; fit(); layout(); }      // the first view of a resort. Only here, where the map has a size: somebody may read the weather while it loads
     moved();
   }
   new ResizeObserver(resize).observe(root);
@@ -1648,7 +1649,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       } finally { if (me === S.loading) q(".loading").hidden = true; }
     }
     S.items = items || []; applyItems();
-    if (!fitted) { fit(); resize(); layout(); fitted = true; } else moved();
+    if (fitted) moved(); else resize();
     return true;
   }
   function setItems(items) { S.items = items || []; applyItems(); moved(); }
