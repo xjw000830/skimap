@@ -748,11 +748,12 @@ const PICKS = { state: ["State", STATES, stateOf, () => S.states], pass: ["Pass"
 function renderPicks() {
   for (const [what, [title, list, of, on]] of Object.entries(PICKS)) {
     const el = $(`#${what}`), now = list.filter(([k]) => on().has(k));
-    if (!el.firstChild) el.innerHTML = `<button class="ask" aria-haspopup="true" aria-expanded="false">${title}<span class="parts"></span></button><div class="drop" role="group" aria-label="${title}" hidden>${list.map(([k, n]) => `<button data-x="${k}">${what === "pass" ? `<span class="n ${k}"><svg aria-hidden="true"><use href="#p-${k}"/></svg></span>` : `<span class="n"><u class="${k}"></u>${n}</span>`}<small>${Object.keys(S.resorts).filter((r) => of(r) === k).length} resorts</small><i>${ICON.check}</i></button>`).join("")}</div>`;
+    if (!el.firstChild) el.innerHTML = `<button class="ask" aria-haspopup="true" aria-expanded="false">${title}<span class="parts"></span></button><div class="drop" role="group" aria-label="${title}" hidden>${list.map(([k, n]) => `<button data-x="${k}">${what === "pass" ? `<span class="n ${k}"><svg aria-hidden="true"><use href="#p-${k}"/></svg></span>` : `<span class="n"><u class="${k}"></u>${n}</span>`}<small></small><i>${ICON.check}</i></button>`).join("")}</div>`;
     el.querySelector(".parts").innerHTML = list.map(([k]) => `<u class="${k}${on().has(k) ? "" : " off"}"></u>`).join("");       // what is off keeps its place, so the width stays the same
     el.querySelector(".ask").setAttribute("aria-label", `${title}: ${now.map(([, n]) => n).join(", ") || "none"}`);
     el.querySelector(".ask").title = now.map(([, n]) => n).join(", ") || "None";
-    list.forEach(([k, n]) => { const b = el.querySelector(`[data-x="${k}"]`); b.setAttribute("aria-pressed", on().has(k)); b.setAttribute("aria-label", n); });
+    list.forEach(([k, n]) => { const b = el.querySelector(`[data-x="${k}"]`); b.setAttribute("aria-pressed", on().has(k)); b.setAttribute("aria-label", n);
+      const many = (what === "pass" ? inState() : Object.keys(S.resorts)).filter((r) => of(r) === k).length; b.querySelector("small").textContent = `${many} resort${many === 1 ? "" : "s"}`; });       // a pass: only in the chosen states
   }
 }
 function openPick(what) {                                   // no name: close both
