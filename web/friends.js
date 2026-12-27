@@ -48,6 +48,10 @@ const Friends = (() => {
     const old = F.people, first = !F.at, known = new Set(old.map((p) => p.n)), now = new Set(d.people.map((p) => p.n));
     F.at = Date.now(); F.lost = false; F.you = d.you; F.next = d.next || EVERY; me.ends = F.at + d.left; save(); F.metres = d.metres || F.metres; F.minute = d.minute || F.minute; F.android = d.android || F.android;
     F.heard = d.heard == null ? null : F.at - d.heard; if (F.watch == null && !F.blocked) locate(); globalThis.Used?.("friends_in"); if (F.heard) globalThis.Used?.("friends_app");
+    /* Somebody turned on "Continuous tracking" in Traccar itself, the natural thing to do there: it sends already, so "Go live" is not needed. The same test follows */
+    if (me.app && !me.app.on && !me.app.ok && me.app.linked && me.app.m === setup() && F.heard > me.app.linked) {
+      Object.assign(me.app, { on: true, test: F.heard }); delete me.app.linked; save(); F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; F.fresh = document.hidden; globalThis.Used?.("setup_go"); if (opened()) { render(); fit(); }
+    }
     if (F.tapped && F.heard > F.tapped && testing()) { globalThis.Used?.(me.app.ok ? "live_ok" : "setup_done"); me.app.ok = true; delete me.app.test; delete me.app.home; F.due = 0; save(); F.form = F.form === "app" ? "start" : F.form; if (opened()) { render(); fit(); } else toast("Traccar is connected", 3000, "ok"); }       // the open card says it itself: "Live, also when locked"
     F.people = d.people.map((p) => ({ ...p, at: F.at - p.age, gone: p.left != null ? F.at - p.left : null, me: p.n === d.you, color: p.n === d.you ? YOU : COLORS[(p.n - 1) % COLORS.length] }))
       .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
@@ -157,6 +161,13 @@ const Friends = (() => {
     <div><b>1</b><div class="phone${SWIPE ? "" : " button"}"><i class="grid"></i>${SWIPE ? '<svg viewBox="0 0 24 40"><path d="M12 38V5M3 14l9-10 9 10"/></svg>' : ""}<i class="home"></i></div></div>
     <div><b>2</b><div class="phone wide"><div class="ask"><p>Allow “Traccar Client” to also use your location?</p><span>Keep Only While Using</span><span class="yes">Change to Always Allow</span></div></div></div></div>
     <ol><li><span>Return to the <strong>Home Screen</strong></span></li><li><span>Tap <strong>Change to Always Allow</strong></span></li></ol><p class="hint">Then come back here.</p></div>`;
+  /* Before the button that opens Traccar: what comes next, and the answer to tap. Only an app itself can call the iPhone's question, so Traccar does it; our page can only prepare people.
+   * Traccar has no link back (lib/main.dart): the small arrow of the iPhone, at the top left, is the shortest way */
+  const HERE = navigator.standalone ? "Where We…" : /CriOS/.test(navigator.userAgent) ? "Chrome" : /FxiOS/.test(navigator.userAgent) ? "Firefox" : "Safari";
+  const soon = (ask, answers, yes) => `<div class="laststep soon"><div class="two-pics" aria-hidden="true">
+    <div><b>1</b><div class="phone wide"><div class="ask"><p>${ask}</p>${answers.map((a) => `<span${a === yes ? ' class="yes"' : ""}>${a}</span>`).join("")}</div></div></div>
+    <div><b>2</b><div class="phone"><em>◀ ${HERE}</em><i class="home"></i></div></div></div>
+    <ol><li><span>Tap <strong>${yes}</strong></span></li><li><span>Come back: tap <strong>◀</strong> at the top left</span></li></ol></div>`;
   const STORE = IPHONE ? "https://apps.apple.com/app/id843156974" : "https://play.google.com/store/apps/details?id=org.traccar.client";
   /* Open Traccar. A web page cannot ask whether an app is installed; it only sees whether it went away. Still here after 2.5 s: Traccar is
    * not on this phone (Safari says "cannot open the page"), and `gone` runs. If the page goes away a little later (a slow tap on "Open in
@@ -186,7 +197,7 @@ const Friends = (() => {
   const setup = () => `${rule().distance}/${rule().interval}/always`;       // another value: the page asks to connect again
   const gotApp = (ms) => { F.gone = false; me.app.got = true; save(); setTimeout(() => { if (F.form === "app") { render(); fit(); } }, ms); };       // to the App Store: the next button is there when this page comes back
   function setUpApp() {
-    globalThis.Used?.("setup_connect"); me.app.m = setup(); delete me.app.ok; save(); F.gone = false; renderApp(); let undo;
+    globalThis.Used?.("setup_connect"); me.app.m = setup(); me.app.linked = Date.now(); delete me.app.ok; save(); F.gone = false; renderApp(); let undo;
     openApp("config?" + new URLSearchParams({ url: `${location.origin}/live`, id: me.app.key, accuracy: "high", ...rule(), heartbeat: 0, stop_detection: false, buffer: false }), () => { undo = noApp(); }, () => undo?.());
   }
   /* The test after each "Go live": a position counts only when it was sent after this page came back, so while Traccar is in the background. Why: README.md, "Permissions".
@@ -213,7 +224,7 @@ const Friends = (() => {
       : F.later ? `${ONLY()}<button class="big" data-do="finish">Finish setup</button>` : LAST;       // the picture comes by itself when the iPhone is ready. Who went to the Home Screen before, got the question there
     return waiting() ? wait(me.app.ok ? GOING : "Almost done…", "You can use the map now.") : note("warn", me.app.home === 2 ? "Not live yet. Open Settings › Apps › Traccar Client › Location and tap “Always”. Then tap Go live." : "Almost done. Tap Go live one more time.") + GO;       // "Keep Only While Using" works after Traccar was opened again
   }
-  function startApp() { let undo; globalThis.Used?.(me.app.ok ? "live_go" : "setup_go"); me.app.on = true; me.app.test = Date.now(); if (me.app.home === true) me.app.home = 2; else delete me.app.home; save(); F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; F.fresh = true; F.heard = null; F.gone = F.later = false; render(); if (opened()) fit(); openApp("action/start", () => { undo = noApp(); }, () => undo?.()); }
+  function startApp() { let undo; globalThis.Used?.(me.app.ok ? "live_go" : "setup_go"); me.app.on = true; delete me.app.linked; me.app.test = Date.now(); if (me.app.home === true) me.app.home = 2; else delete me.app.home; save(); F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; F.fresh = true; F.heard = null; F.gone = F.later = false; render(); if (opened()) fit(); openApp("action/start", () => { undo = noApp(); }, () => undo?.()); }
   function stopApp() {                                                  // it counts only when the other app really opened: this page went away soon, and came back (a reload does not come back)
     const t = Date.now(); let went = false;
     const look = () => {
@@ -234,13 +245,12 @@ const Friends = (() => {
     const quiet = appQuiet();
     const say = !on ? "" : testing() ? testView() : !judged() && !appLive() ? '<p class="testing"><i></i>Checking…</p>' : quiet && F.heard ? note("warn", `Traccar stopped sending ${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h`} ago. No signal? Else tap Go live.`) + GO
       : F.heard && !waiting() ? `<p class="okay">${CHECK}Live, also when locked · ${min < 1 ? "now" : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`}</p>` : quiet ? GO : '<p class="testing"><i></i>Waiting for Traccar…</p>';
-    const back = IPHONE ? "◀ at the top left" : "Back";                  // Traccar has no link back (lib/main.dart): one tap is the shortest way
     const set = me.app?.m === setup(), now = first() ? 4 : set ? 3 : me.app?.got || me.app?.ok ? 2 : 1;       // connected, with the rule of today; the step to do now. Only this one shows: nobody reads three
     const html = F.form === "app" || first() ? `${F.gone ? note("bad", "Traccar did not open. Get it first.") : ""}<div class="steps" aria-label="Step ${now} of 4">${[1, 2, 3, 4].map((n) => `<b class="${n < now ? "done" : n === now ? "now" : ""}">${n < now ? CHECK : n}</b>`).join("<i></i>")}</div>${
-        now === 1 ? `<a class="big" href="${STORE}" target="_blank" rel="noopener" data-do="getApp">Get Traccar Client</a><button class="big two" data-do="gotApp">I have it</button>`
-        : now === 2 ? `<button class="big" data-do="setUpApp">Connect</button><p class="hint">Tap <b>OK</b>, then <b>${back}</b></p>`
+        now === 1 ? `<a class="big" href="${STORE}" target="_blank" rel="noopener" data-do="getApp">Get Traccar Client</a><button class="big two" data-do="gotApp">I have it</button><p class="hint">After it installs, come back here first.</p>`
+        : now === 2 ? `${IPHONE ? soon("Apply new configuration?", ["Cancel", "OK"], "OK") : ""}<button class="big" data-do="setUpApp">Connect</button>${IPHONE ? "" : '<p class="hint">Tap <b>OK</b>, then <b>Back</b></p>'}`
         : now === 4 ? testView()
-        : `<button class="big green" data-do="startApp">Go live</button><p class="hint">${IPHONE ? "Allow location" : "Allow all it asks, location <b>all the time</b>. Battery: Unrestricted"}, then <b>${back}</b></p>`}`       // Android: README.md, "Permissions"
+        : `${IPHONE ? soon("Allow “Traccar Client” to use your location?", ["Allow Once", "Allow While Using App", "Don’t Allow"], "Allow While Using App") : ""}<button class="big green" data-do="startApp">Go live</button>${IPHONE ? "" : '<p class="hint">Allow all it asks, location <b>all the time</b>. Battery: Unrestricted, then <b>Back</b></p>'}`}`       // Android: README.md, "Permissions"
       : me.app?.on && F.home ? `${STILL()}<button class="big red" data-do="stopApp">Stop Traccar</button>`
       : on && !set ? `${note("warn", "Traccar needs new settings, or you turn grey.")}<button class="big" data-do="app">Connect Traccar again</button>`
       : on ? say : ready() ? ONLY() + GO : `${ONLY()}<button class="big" data-do="app">${me.app?.ok ? "Connect Traccar again" : "Share when locked too"}</button>`;
