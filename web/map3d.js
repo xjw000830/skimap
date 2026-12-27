@@ -577,7 +577,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   const layer = { run: el("g", {}, ovEl), lift: el("g", {}, ovEl), place: el("g", {}, ovEl) };
   const COND = '"Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif', SANS = '-apple-system, "Segoe UI", sans-serif';
   const FS = 11, FL = 10.5;                                                 // text size of runs and lifts (px)
-  let grid = null, buttons = [], lots = [];
+  let grid = null, buttons = [], lots = [], edges = [];       // edges: outlines of the ski area
 
   /* Which names are shown, by zoom (metres a pixel; smaller = closer). From far away only the names that tell where
      you are; the rest comes in steps. A chosen run or lift always has its name. */
@@ -718,11 +718,24 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   function spot(r, sec, most) {                          // the point on the map, sec after the last news
     const [x, y, z] = sec > 0 ? net.ahead(r, sec, most) : r.at, g = groundY(x, z); return [x, y ?? (g > -1e8 ? g + LINE_UP * EXAG : g), z];
   }
-  /* what the page says about a person: { items, status, d: metres beside it, lift, left: metres to the top of the lift }; beside every line: the nearest one */
+  /* what the page says about a person: { items, status, d: metres beside it, on, lift, left: metres to the top of the lift, lot: name of the parking lot ("" = it
+   * has none; null = in no lot), in: inside the ski area }; beside every line: the nearest one (not on) */
   function where(who) {
     const r = people.get(who); if (!r) return null;
-    const f = r.w?.f; if (!f?.items.length) return nearest(...back(r.x, r.z));
-    return { items: f.itemIdx, status: f.status, d: r.w.area ? Math.min(r.d, 5) : r.d, on: true, lift: r.w.lift, left: r.w.len - r.s };
+    const f = r.w?.f, n = f?.items.length ? { items: f.itemIdx, status: f.status, d: r.w.area ? Math.min(r.d, 5) : r.d, on: true, lift: r.w.lift, left: r.w.len - r.s } : nearest(r.x, r.z);
+    const riding = n?.lift && n.d < 15 && r.v > 1;         // a gondola can go over a parking lot
+    let lot = null, low = Math.min(10, n?.d ?? 10);        // up to 10 m beside a lot counts too: the GPS error
+    if (!riding) for (const l of lots) { const d = toRing(l.ring, r.x, r.z); if (d < low) { low = d; lot = l.name || ""; } }
+    return n && { ...n, lot, in: edges.filter((e) => !toRing(e, r.x, r.z)).length % 2 === 1 };
+  }
+  function toRing(p, x, z) {                               // metres to an outline [x, z, x, z, ...]; 0 = inside
+    let d = Infinity, inside = false;
+    for (let k = 0, j = p.length - 2; k < p.length; j = k, k += 2) {
+      const ax = p[j] - x, az = p[j + 1] - z, bx = p[k] - x, bz = p[k + 1] - z, dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, -(ax * dx + az * dz) / (dx * dx + dz * dz || 1)));
+      d = Math.min(d, Math.hypot(ax + t * dx, az + t * dz));
+      if ((az > 0) !== (bz > 0) && 0 < (bx - ax) * -az / (bz - az) + ax) inside = !inside;
+    }
+    return inside ? 0 : d;
   }
   /* The dots glide to their new place instead of jumping, about 12 pictures a second; a move of less than a pixel is not drawn */
   const gliding = new Set(); let glideT = 0;
@@ -788,7 +801,6 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   const accEl = el("ellipse", { class: "acc" }, hereEl), faceEl = el("path", { class: "face", d: FACE }, hereEl);
   el("circle", { class: "dot", r: 7.5 }, hereEl);
   const flat = (lat, lon) => [(lon - M.center[1]) * 111320 * Math.cos(M.center[0] * R), -(lat - M.center[0]) * 110540];   // lat, lon -> world x, z
-  const back = (x, z) => [M.center[0] - z / 110540, M.center[1] + x / (111320 * Math.cos(M.center[0] * R))];
   const ground = (lat, lon) => { const [x, z] = flat(lat, lon); return [x, groundY(x, z), z]; };                          // ... and the point on the terrain
   function drawHere() {
     const on = M && here && here.at[1] > -1e8;             // -1e9 = outside this map
@@ -1449,7 +1461,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   function buildBase(b) {
     baseObjs = drop(baseObjs);
     for (const m of baseMats) m.dispose(); houseMat?.dispose(); houseMat = null;
-    baseMats = []; roadMats = []; lots = [];
+    baseMats = []; roadMats = []; lots = []; edges = [];
     if (!b) return;
     const add = (o, layer) => { if (layer) o.layers.set(layer); scene.add(o); baseObjs.push(o); return o; };
     const mat = (color, width, dash) => {
@@ -1478,6 +1490,9 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     // parking lots: light asphalt with a white curb and white rows
     const pos = [], idx = []; const pEdge = mat(0xffffff, 2.2), pRow = mat(0xffffff, 1.1);
     lots = b.parking.sort((a, c) => c.area - a.area);
+    const ring = (a) => { const p = []; for (let k = 0, x = 0, y = 0; k < a.length; k += 2) p.push(x += a[k] / 10, -(y += a[k + 1] / 10)); return p; };       // for where()
+    for (const lot of lots) lot.ring = ring(lot.p);
+    edges = b.boundary.map(ring);
     for (const lot of lots) {
       if (lot.deck) continue;                                        // a garage: one of the buildings
       const p = onGround(lot.p, 1.5);

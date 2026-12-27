@@ -266,9 +266,10 @@ const Friends = (() => {
   }
   function place(p) {                                                   // -> { k: resort or null, text (safe) }
     const n = onMap() ? (M3.track(p.n, fix(p)), M3.where(p.n)) : null;
-    if (n && n.d < 2000) {
-      const name = esc(items()[n.items[0]]?.name), up = n.lift && p.v > 1 && age(p) < LIVE ? Math.round((n.left - p.v * age(p) / 1e3) / p.v / 60) : null;
-      return { k: S.cur, text: n.lift && n.on ? `${name}${up == null ? "" : up > 0 ? `, top in ${up} min` : ", near the top"}` : n.on || n.d <= Math.max(40, Math.min(p.acc, 80)) ? name : `Near ${name}` };
+    const at = n && (n.d < 2000 || n.lot != null) ? placeName(n, p.acc) : null;
+    if (at) {
+      const name = at.name, up = n.lift && p.v > 1 && age(p) < LIVE ? Math.round((n.left - p.v * age(p) / 1e3) / p.v / 60) : null;
+      return { k: S.cur, text: n.lift && n.on && !at.lot ? `${name}${up == null ? "" : up > 0 ? `, top in ${up} min` : ", near the top"}` : at.near ? `Near ${name}` : name };
     }
     const k = resortAt(p);
     return { k, text: k ? `At ${esc(shortName(k))}` : "Not at a resort" };

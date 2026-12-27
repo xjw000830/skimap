@@ -616,6 +616,14 @@ const ME = { watch: null, pos: null, face: null, follow: false, first: false, fa
 const DECL = { co: 8, ut: 11 };                  // compasses show magnetic north; it lies this many degrees east of true north
 const OLD_FIX = 30e3;                             // a position older than this (ms) is drawn grey
 const NEAR = 120;                                 // m: closer than this to a run or lift, the label says "Near <its name>"
+/* Where a person is, for my label and for friends. n = M3.where(), acc = GPS error in metres. In a parking lot: the lot. On a run or lift: its name; close to one:
+   near, only inside the ski area (the red dashed line). Else null: a run says nothing to somebody at home or in the village */
+function placeName(n, acc) {                      // -> { name (safe), lot, near } or null
+  if (n.lot != null) return { name: esc(n.lot || "Parking lot"), lot: true };
+  const name = esc(items()[n.items[0]]?.name);
+  if (!n.in) return n.on && n.d <= 25 ? { name } : null;
+  return n.on || n.d <= Math.max(40, Math.min(acc, 80)) ? { name } : n.d <= NEAR ? { name, near: true } : null;
+}
 
 function tapMe() { globalThis.Used?.("gps");
   if (ME.watch == null) {
@@ -654,14 +662,12 @@ function updateMe() {
   if (S.cur === "weather" || !M3?.itemsOnMap(S.cur)) return;         // no map yet: show() calls this again
   const h = drawMe(), p = ME.pos;
   if (p) {
-    const n = M3.where("me"), it = n && items()[n.items[0]], old = Date.now() - ME.at > OLD_FIX;
+    const n = M3.where("me"), miles = n && Math.round(n.d / 1609), old = Date.now() - ME.at > OLD_FIX;
     const gps = old ? `position is ${Math.round((Date.now() - ME.at) / 60e3) || "<1"} min old` : `GPS ±${Math.round(p.acc)} m`;
-    const on = n && n.d < 2000;                              // farther than 2 km from every run: not at this resort
-    if (!on) ME.note = `You are ${n ? Math.round(n.d / 1609) + " miles" : "far"} from ${esc(shortName(S.cur))}`;
+    const on = n && (n.d < 2000 || n.lot != null);            // farther than 2 km from every run, and in none of its parking lots: not at this resort
+    if (!on) ME.note = `You are ${n ? miles + (miles === 1 ? " mile" : " miles") : "far"} from ${esc(shortName(S.cur))}`;
     else {
-      // on a run or lift: its name; close to one: "Near ..."; farther: no name, as the page does not know where you go
-      const where = n.on || n.d <= Math.max(40, Math.min(p.acc, 80)) ? `<b>${esc(it.name)}</b> <span class="pill ${n.status}">${n.status}</span>`
-                  : n.d <= NEAR ? `Near <b>${esc(it.name)}</b>` : "";
+      const at = placeName(n, p.acc), where = at ? `${at.near ? "Near " : ""}<b>${at.name}</b>${at.near || at.lot ? "" : ` <span class="pill ${n.status}">${n.status}</span>`}` : "";
       ME.note = (where ? where + "<br>" : "") + `<small>${h ? Math.round(h * 3.28084).toLocaleString() + " ft · " : ""}${gps}${M3.hereHidden() ? "<br>Behind the mountain: turn the map" : ""}</small>`;
     }
     ME.far = !on;
