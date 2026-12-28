@@ -2,12 +2,12 @@
 
 **https://whereweskiing.com/** (see "Public page")
 
-A web page for 21 ski resorts: 12 in Colorado with 13 tabs (Aspen Snowmass has two: its mountains are 16 km apart) and 9 in Utah:
+A web page for 22 ski resorts: 13 in Colorado with 14 tabs (Aspen Snowmass has two: its mountains are 16 km apart) and 9 in Utah:
 
 | Pass | Colorado | Utah |
 |---|---|---|
 | Ikon | Eldora, Winter Park, Copper, A-Basin, Steamboat, Snowmass, Aspen (Aspen Mountain, Highlands, Buttermilk) | Snowbird, Alta, Brighton, Solitude, Deer Valley, Snowbasin |
-| Epic | Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte | Park City |
+| Epic | Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Telluride (partner: 7 days on the full Epic Pass) | Park City |
 | Other | Loveland | Powder Mountain, Sundance |
 
 - **State** (button at the top): Colorado and Utah, each one on or off, the bar under the word has one part for each, coloured when it is on; the page remembers it. The first visit starts with Colorado. `?state=ut` opens Utah, `?state=co,ut` opens both.
@@ -290,7 +290,7 @@ Friends in a group see each other on the map. The button with two people stands 
 |---|---|
 | Lift/run status, Winter Park, Steamboat, A-Basin, Deer Valley, Solitude | `mtnpowder.com/feed?resortId=…` (the resorts' own report feed) |
 | Lift/run status, Eldora, Copper, Snowbird | `api.eldora.com` / `api.coppercolorado.com` / `api.snowbird.com` (`/api/v1/dor/drupal/lifts`, `/trails`, `/snow-reports`) |
-| Lift/run status, Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Park City | the public project [Ski Run Scraper](https://github.com/jacobschulman/ski-run-scraper) by Jacob Schulman (`data/<resort>/terrain/latest.json`, every 15 minutes; `snow/latest.json` = the resort's snow report, once a day about 5:30 AM) |
+| Lift/run status, Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Telluride, Park City | the public project [Ski Run Scraper](https://github.com/jacobschulman/ski-run-scraper) by Jacob Schulman (`data/<resort>/terrain/latest.json`, every 15 minutes; `snow/latest.json` = the resort's snow report, once a day about 5:30 AM) |
 | Lift/run status, Snowmass, Aspen | `aspensnowmass.com/AspenSnowmass/{LiftStatus,GroomingReport,SnowReport}/Feed?mountain=…` (the feeds behind the resort's own report pages) |
 | Lift/run status, Loveland | the public report page `skiloveland.com/trail-lift-report/` (read from its tables) |
 | Lift/run status, Alta, Snowbasin, Sundance | the data inside their report pages `alta.com/lift-terrain-status`, `snowbasin.com/the-mountain/mountain-report/`, `sundanceresort.com/mountain-report/` (says nothing about grooming) |
@@ -341,7 +341,7 @@ Friends in a group see each other on the map. The button with two people stands 
 
 ## Notes
 
-- 2350 of the 2515 runs and lifts on the resorts' lists are on the maps. The rest (mostly learning carpets and small
+- 2513 of the 2689 runs and lifts on the resorts' lists are on the maps. The rest (mostly learning carpets and small
   park features) show a "not on map" tag in the list.
 - Weather is for one weather.gov grid point per resort (about 2.5 km cell). Its elevation is shown on the page.
 
@@ -383,6 +383,8 @@ Notes:
   cut where another run or lift crosses it, nearest to half way (tools/edit_geo.py prints each cut).
 - Upper/Middle/Lower (Vail's Riva Ridge and others): one OSM run is cut by height into equal steps, and each cut moves to a
   crossing when one is near. So the cut places are about right, not exact.
+- Telluride: compared with its painted map of 2024-25. Its feed gives one time that is always "now", so its new snow counts as today's from 6 AM.
+  The cuts of Lower Galloping Goose are guesses. "Zipper" in the feed is taken as "Zipper Rock" in OpenStreetMap, because the feed lists it among the runs of Palmyra Peak.
 - Traced runs are hand placed, so they are about right, not exact. Not on the painted maps, so not drawn:
   Copper's Bucksaw, Kid's Arena, Tubing Hill, Easy Road Traverse; Eldora's Caribou Crossing; A-Basin's Black Forest,
   Upper and Middle Columbine; Steamboat's Bonanza and Easy Rider carpets.

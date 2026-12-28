@@ -4,7 +4,7 @@
  *      (now/<resort>,<resort>,...), then alone for those that were not ready.
  *   2. when that fails: the browser asks the sources itself, as follows.
  *   weather: weather.gov, all resorts          lifts and runs: mtnpowder.com (Winter Park, A-Basin, Steamboat, Deer Valley, Solitude) and the
- *   public project "Ski Run Scraper" (Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Park City)
+ *   public project "Ski Run Scraper" (Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Park City, Telluride)
  *   (&t = number of this 5 minutes: the feed's network keeps copies, and a copy first asked for by a program has no
  *   permission for web pages; with an own address the copy is made for us; worker.js has another one, "s...")
  * The servers of Eldora, Copper, Aspen Snowmass, Loveland, Snowbird, Alta, Brighton, Snowbasin, Powder Mountain and Sundance do not answer other web pages. Where the small server worker.js runs (Cloudflare), it
@@ -74,7 +74,7 @@ const Direct = (() => {
   }
   function epicSnow(r) {                               // "Updated December 15, 2026 at 5:33 AM MST": one report a day
     const m = /(\w{3})\w* (\d+), (\d{4}) at (\d+):(\d+) ([AP])M/.exec(r.lastUpdated);
-    return { new_24h_in: num(r.snowfall["24hour_inches"]), base_depth_in: num(r.baseDepth?.inches), snow_at: at(m[3], m[1], m[2], m[4], m[5], 0, m[6]) };
+    return { new_24h_in: num(r.snowfall["24hour_inches"]), base_depth_in: num(r.baseDepth?.inches), snow_at: m ? at(m[3], m[1], m[2], m[4], m[5], 0, m[6]) : zoned(r.lastUpdated) };      // Telluride: an ISO time
   }
   function epic(feed, snow) {
     const now = new Map(), clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Denver", hour: "2-digit", minute: "2-digit" }).format(new Date());

@@ -14,7 +14,7 @@ stake = the snow stake: img = its newest picture at the resort's own camera serv
         the snow is swept off, so the picture shows the snow since then; page = the resort's page with the camera. The times are from the resorts
         (Winter Park, Loveland, Eldora, Aspen Snowmass, Crested Butte, Breckenridge) or from the camera names at opensnow.com (Dec 2026).
         The page loads a picture straight from there and only on a tap; nothing is copied.
-        No "cleared": the resort does not say when (Snowbird, Deer Valley, Brighton, Park City). Snowbasin's time is from skiutah.com/webcams.
+        No "cleared": the resort does not say when (Snowbird, Deer Valley, Brighton, Park City, Telluride: only "daily"; its Pow Cam was off line on 2026-12-28). Snowbasin's time is from skiutah.com/webcams.
         Brighton: its own page has only a video, so this is the still of the same camera at Ski Utah, the club of the Utah resorts.
         Park City has two; this is the one at 9,200 ft near the Summit House (the other: parkcitycvsnowstake, Canyons, 8,600 ft).
         No stake at all: Sundance has no such camera (Dec 2026); "Snow Stake" in its list is a run.
@@ -105,6 +105,12 @@ RESORTS = {
         "wx": (38.888, -106.942), "bearing": 150,
         "stake": {"img": "https://player.brownrice.com/snapshot/crestedbuttesnowstake", "cleared": "5:45 AM",
                   "page": "https://www.skicb.com/the-mountain/mountain-conditions/mountain-cams.aspx"},
+    },
+    "telluride": {                      # an Epic partner; the feed comes through the same project as Vail's resorts
+        "name": "Telluride", "pass": "epic", "feed": ("epic", "telluride"),
+        "bbox": (37.879, -107.871, 37.945, -107.807),
+        "wx": (37.905, -107.830), "bearing": 170,
+        "stake": {"img": "https://g1.ipcamlive.com/player/snapshot.php?alias=powcam", "page": "https://tellurideskiresort.com/webcams/"},
     },
     "loveland": {
         "name": "Loveland", "pass": "other", "feed": ("loveland", "https://skiloveland.com/trail-lift-report/"),

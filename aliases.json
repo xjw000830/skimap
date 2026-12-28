@@ -337,5 +337,55 @@
    "Cassidy Traverse"
   ],
   "Moonrise Park": "Moonrise"
+ },
+ "telluride": {
+  "Free Gondola – Town to MV": [
+   "Gondola Line 1",
+   "Gondola Line 2"
+  ],
+  "Meadows – South": [
+   "way/529858079",
+   "way/529858080"
+  ],
+  "Meadows – North": "way/1055162332",
+  "Dynamo": [
+   "Dynamo",
+   "way/775384455"
+  ],
+  "O’Riley’s": "O'Reilly's",
+  "Zipper": "Zipper Rock",
+  "Woozley’s Way": [
+   "Woozley's Way",
+   "Wozzley's Way"
+  ],
+  "See Forever – Upper": "way/530919255",
+  "See Forever (Lift 14 to Lift 6)": "way/530976710#0",
+  "See Forever (Lift 6 to Lift 7)": [
+   "way/530976710#1",
+   "way/530467527",
+   "way/530467531",
+   "way/530467542",
+   "way/530921447"
+  ],
+  "Galloping Goose – Upper": "way/530890380#0",
+  "Galloping Goose – Lower": "way/530890380#1",
+  "Lower Galloping Goose (Upper)": [
+   "way/1491357317",
+   "way/1491357318"
+  ],
+  "Lower Galloping Goose (Middle)": "way/1055162330#0",
+  "Lower Galloping Goose (Lower)": [
+   "way/1055162330#1",
+   "way/1240043836"
+  ],
+  "Double Cabin (Upper)": "way/529858078#0",
+  "Double Cabin (Lower)": "way/529858078#1",
+  "Mine Shaft": [],
+  "Boomerang – Upper": "way/1357900192",
+  "Boomerang – Middle": [
+   "way/530921451",
+   "way/530921463"
+  ],
+  "Boomerang – Lower": "Lower Boomerang"
  }
 }

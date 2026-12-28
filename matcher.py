@@ -99,7 +99,7 @@ def match(resort, status_items, osm_feats):
         hit = []
         # 1-2: exact (or alias) name
         for n in names:
-            if re.fullmatch(r"(way|relation)/\d+", n):      # alias by OSM id: one piece of a long run with one name
+            if re.fullmatch(r"(way|relation)/\d+(#\d)?", n):      # alias by OSM id: one piece of a long run with one name ("#0", "#1": the halves of a "cut" in data/edits.json)
                 hit += [j for j, f in enumerate(osm_feats) if f.get("osm") == n]
             else:
                 hit += by_key.get((kind, pos_first(key(n))), [])

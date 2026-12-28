@@ -172,16 +172,19 @@ def powdr(base):
 
 EPIC = "https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/{}/{}/latest.json"
 EPIC_DIFF = {"Green": "green", "Blue": "blue", "Black": "black", "DoubleBlack": "double", "Extreme": "double", "TerrainPark": "park"}
+# Telluride's own words. Its painted map has one diamond on every run that the feed calls DoubleBlack, and two (or EX) on "extreme"
+TELLURIDE_DIFF = {"Green": "green", "advanced_novice": "green", "Blue": "blue", "advanced_intermediate": "blueblack", "DoubleBlack": "black", "extreme": "double"}
 
 
 def epic(name):
-    """Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte. Their own pages do not answer programs; the public project "Ski Run
+    """Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Park City, Telluride. Their own pages do not answer programs; the public project "Ski Run
     Scraper" saves their list of lifts and runs every 15 minutes, and their snow report (made once a day, about 5:30 AM)."""
     d = get_json(EPIC.format(name, "terrain"))
     try:
         r = get_json(EPIC.format(name, "snow"))
-        m = re.search(r"(\w+ \d+, \d{4}) at (\d+:\d+ [AP]M)", r["lastUpdated"])
-        snow = {"new_24h_in": _num(r["snowfall"]["24hour_inches"]), "base_depth_in": _num(r["baseDepth"]["inches"]), "snow_at": _report_time(" ".join(m.groups()), "%B %d, %Y %I:%M %p")}
+        when = r["lastUpdated"]
+        m = re.search(r"(\w+ \d+, \d{4}) at (\d+:\d+ [AP]M)", when)       # Telluride: "2026-12-28T22:47:00.000Z", the time of the last look
+        snow = {"new_24h_in": _num(r["snowfall"]["24hour_inches"]), "base_depth_in": _num(r["baseDepth"]["inches"]), "snow_at": _report_time(" ".join(m.groups()), "%B %d, %Y %I:%M %p") if m else _report_time(when, "%Y-%m-%dT%H:%M:%S.%f%z")}
     except Exception:                                   # no snow report: the lifts and runs still count
         snow = {}
     now, out = datetime.now(ZoneInfo("America/Denver")).strftime("%H:%M"), []
@@ -198,7 +201,7 @@ def epic(name):
             if t["Difficulty"] == "Unknown" and re.search(r"\bGate\b", t["Name"]):       # Breckenridge lists its boundary gates too
                 continue
             out.append({"name": t["Name"].strip(), "kind": "run", "status": "open" if t["IsOpen"] else "closed", "area": area,
-                        "difficulty": EPIC_DIFF.get(t["Difficulty"]), "ex": t["Difficulty"] == "Extreme", "groomed": bool(t["IsGroomed"])})
+                        "difficulty": (TELLURIDE_DIFF if name == "telluride" else EPIC_DIFF).get(t["Difficulty"]), "ex": t["Difficulty"] == "Extreme", "groomed": bool(t["IsGroomed"])})
     return out, {**snow, "as_of": re.sub(r"\.\d+", "", d["Date"]), "night": any(x.get("night") for x in out)}
 
 

@@ -129,7 +129,7 @@ def split_ul(key, geo, items, g):
 
 
 PARTS = ["upper", "upper middle", "middle", "lower middle", "lower"]
-PART = re.compile(r"^(.*?)[\s-]+(upper middle|lower middle|upper|middle|lower)$|^(upper|middle|lower)\s+(.*)$", re.I)
+PART = re.compile(r"^(.*?)[\s–-]+(upper middle|lower middle|upper|middle|lower)$|^(upper|middle|lower)\s+(.*)$", re.I)
 
 
 def part_of(name):

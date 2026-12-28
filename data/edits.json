@@ -97,5 +97,82 @@
    "way/1117238057": "Magic Carpet 2",
    "way/1117238058": "Magic Carpet 3"
   }
+ },
+ "telluride": {
+  "name": {
+   "way/530459912": "Dew Drop – Drain"
+  },
+  "cut": {
+   "way/97718352": {
+    "at": [
+     37.9141,
+     -107.8307
+    ],
+    "names": [
+     "Stormin’ Norman",
+     "Ophir Loop"
+    ]
+   },
+   "way/97718353": {
+    "at": [
+     37.915812,
+     -107.8336186
+    ],
+    "names": [
+     "Dew Drop",
+     "Dew Drop – Drain"
+    ]
+   },
+   "way/530976710": {
+    "at": [
+     37.9106,
+     -107.8221
+    ],
+    "names": [
+     "See Forever",
+     "See Forever"
+    ]
+   },
+   "way/1055162334": {
+    "at": [
+     37.933744,
+     -107.8227735
+    ],
+    "names": [
+     "Telluride Trail – Upper",
+     "Telluride Trail – Lower"
+    ]
+   },
+   "way/530890380": {
+    "at": [
+     37.902197,
+     -107.849025
+    ],
+    "names": [
+     "Galloping Goose – Upper",
+     "Galloping Goose – Lower"
+    ]
+   },
+   "way/1055162330": {
+    "at": [
+     37.9256305,
+     -107.8640447
+    ],
+    "names": [
+     "Lower Galloping Goose",
+     "Lower Galloping Goose"
+    ]
+   },
+   "way/529858078": {
+    "at": [
+     37.9182527,
+     -107.8527844
+    ],
+    "names": [
+     "Double Cabin",
+     "Double Cabin"
+    ]
+   }
+  }
  }
 }

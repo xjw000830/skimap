@@ -29,5 +29,13 @@
  "steamboat": [
   {"name": "Crowtrack", "between": ["The Ridge", "Over Easy"], "f": 0.45, "frac": [0.05, 1], "to": "Buddy's Run Upper"},
   {"name": "Kit", "along": "Tomahawk Face", "side": "left", "offset": 40, "frac": [0.05, 0.5]}
+ ],
+ "telluride": [
+  {"name": "Giant Steps", "along": "Apex Lift", "side": "left", "offset": 12, "frac": [0.02, 0.42]},
+  {"name": "Silver Glade", "along": "Apex Lift", "side": "left", "offset": 25, "frac": [0.38, 0.72], "from": "Allais Alley"},
+  {"name": "Chongo’s", "along": "Apex Lift", "side": "right", "offset": 50, "frac": [0.35, 0.68], "from": "Lower Happy Thought", "to": "Woozley's Way"},
+  {"name": "Buzz’s Glade", "between": ["Happy Thought", "Electra"], "f": 0.5, "frac": [0.05, 0.76], "from": "See Forever", "to": "Lower Woozley's Way"},
+  {"name": "NASTAR", "along": "Misty Maiden", "side": "right", "offset": 40, "frac": [0.08, 0.32]},
+  {"name": "Beginner Park", "around": ["Lynx"], "pad": 25}
  ]
 }

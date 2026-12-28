@@ -487,6 +487,65 @@
    "Buttermilk: West Buttermilk": null
   }
  },
+ "telluride": {
+  "peaks": [
+   {
+    "name": "Palmyra Peak",
+    "lat": 37.8836056,
+    "lon": -107.8292307,
+    "ele": 4008
+   },
+   {
+    "name": "Bald Mountain",
+    "lat": 37.8963832,
+    "lon": -107.846731,
+    "ele": 3621
+   },
+   {
+    "name": "Gold Hill",
+    "lat": 37.8941611,
+    "lon": -107.8233971,
+    "ele": 3876
+   }
+  ],
+  "bases": [
+   {
+    "name": "Telluride",
+    "sub": "Town, gondola",
+    "lift": "Gondola Line 1"
+   },
+   {
+    "name": "Mountain Village",
+    "sub": "Base area",
+    "lift": "Village Express"
+   },
+   {
+    "name": "Meadows",
+    "sub": "Base area",
+    "lift": "Chondola"
+   }
+  ],
+  "areas": {
+   "All Terrain": null
+  },
+  "spots": [
+   {
+    "name": "Revelation Bowl",
+    "lat": 37.901,
+    "lon": -107.8205
+   },
+   {
+    "name": "Prospect Bowl",
+    "lat": 37.8985,
+    "lon": -107.8345
+   },
+   {
+    "name": "Black Iron Bowl",
+    "lat": 37.8905,
+    "lon": -107.8335
+   }
+  ]
+ },
  "crestedbutte": {
   "peaks": [
    {
