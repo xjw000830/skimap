@@ -124,6 +124,7 @@ Visits without signal are not counted. Test: `node tools/check_count.mjs`.
 - "The phone stopped the 3D picture and did not give it back": a phone may take the 3D drawing away to get memory. Mostly it comes back by itself; if not after 4 s, the page says "The 3D map stopped. Press ↻" and
   reports it (`lookMap` in `app.js`).
 - "The page stopped by itself": the phone closed the page, mostly because of too little memory. The page finds this out at its next start (a mark in `sessionStorage` that a normal end removes).
+  It also says whether the position was on, whether the phone was in a group (yes or no, never which one), and roughly how long the page was open. In the simulator a killed page gives this report; closing Safari does not.
 - The test page has no database: it checks a report and keeps nothing. `localhost` sends no errors.
 
 Test: `node tools/check_report.mjs`.

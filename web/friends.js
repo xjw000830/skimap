@@ -412,5 +412,5 @@ const Friends = (() => {
     if (F.invite && F.invite.code === me.code) { forget(); open(); } else if (F.invite) open(); else if (me.code && testing()) open(); else if (!me.code) appOff();               // the helper app was forgotten?
     locate(); sync();
   }
-  return { start, draw, pick, invited: () => !!F.invite };
+  return { start, draw, pick, invited: () => !!F.invite, sharing: () => !!me.code };
 })();

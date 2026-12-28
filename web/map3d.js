@@ -1338,6 +1338,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     return { a, b, clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2, d: Math.hypot(dx, dy) || 1, turn: Math.atan2(dy, dx) / R };
   };
   const newTrail = () => { trail = []; if (fingers.size) note(); };
+  /* Keep a finger although the name under it may go away. false: this finger is not on the screen any more, and the phone did not tell its end */
+  const hold = (id) => { try { root.setPointerCapture(id); return true; } catch { return false; } };
   function startTouch() {
     if (!fingers.size) { g = null; return; }
     const p = fingers.size > 1 ? pair() : [...fingers.values()][0];
@@ -1346,6 +1348,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   root.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" || !M || !onMap(e)) return;
     S.touched = performance.now(); S.anim++; lifted = null;
+    if (e.isPrimary) fingers.clear();                    // the first finger on the screen: an older one is a finger whose end was never told. With it, one finger would zoom
     if (!fingers.size) S.dragged = false;
     if (fingers.size < 2) { fingers.set(e.pointerId, e); startTouch(); newTrail(); }
     if (fingers.size > 1) { S.dragged = true; learnt(); }
@@ -1359,7 +1362,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         S.dragged = true; onDrag(); learnt();
         g.ground = groundAt({ clientX: g.p.clientX + dx * 8 / way, clientY: g.p.clientY + dy * 8 / way });       // only these 8 pixels are lost: a busy phone puts a long way into its first report
       }
-      root.setPointerCapture(e.pointerId);               // keep the finger although the name under it may go away
+      hold(e.pointerId);
       holdGround(g.ground, e); note();
       return;
     }
@@ -1376,7 +1379,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       if (both > (mode ? 20 : 8) && differ < both / 2 && Math.abs(cy) > Math.abs(cx) && Math.abs(p.d / o.d - 1) < 0.15 && Math.abs(twist) < 12 && !g.off) mode = "tilt";
       else if (!mode && (way > 26 || (way > 8 && differ > 1.2 * both) || (way > 20 && differ < both / 2))) mode = "zoom";
       if (!mode) return;
-      if (mode !== g.mode) for (const id of fingers.keys()) root.setPointerCapture(id);
+      if (mode !== g.mode) { for (const id of [...fingers.keys()]) if (!hold(id)) fingers.delete(id); if (fingers.size < 2) { startTouch(); return; } }       // only one finger is really there: it moves the map
       if (mode !== g.mode) {                             // from here on, so the map does not jump. A zoom loses only the first 8 pixels between the fingers, a turn is counted from the start
         startTouch();
         if (mode === "zoom") { g.p.d = o.d + Math.max(-8, Math.min(8, p.d - o.d)); g.p.turn = o.turn; }
