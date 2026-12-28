@@ -12,7 +12,7 @@ const Friends = (() => {
   const COLORS = ["#8b3fd9", "#d9480f", "#0c8599", "#d6249f", "#7a4a21", "#5c7a00", "#a80f2d", "#37414f", "#b07d00", "#6475f0", "#00805a"], YOU = "#1a73e8";
   /* kept on this phone: key = the secret that tells the server who asks; name; code of the group; left = groups the server still has to hear about;
      app = the helper app: key = its secret, m = its settings (setup below), code = the group that knows it, on = started, ok = a position came through, remote = the server can stop it,
-     run = the times of the wait that is on the screen, still = it sends on after the end, fix = how often "Fix it" was tapped, closed = "I closed it" was tapped */
+     run = the times of the wait that is on the screen, still = it sends on after the end, fix = how often "Fix it" was tapped, closed = "I closed and reopened Traccar" was tapped */
   const me = (() => { try { return JSON.parse(localStorage.getItem("skiprep.friends")) || {}; } catch { return {}; } })();
   const save = () => localStorage.setItem("skiprep.friends", JSON.stringify(me));
   const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, home: me.home, edit: false, sure: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0, metres: 100, minute: 60, android: 30, heard: null, tapped: 0, fresh: false, due: 0, ready: 0, from: 0, seen: 0, last: false, back: false, later: false, ...me.app?.run };
@@ -211,7 +211,7 @@ const Friends = (() => {
     location.href = `org.traccar.client://${path}`;
   }
   let unloading = false; addEventListener("pagehide", () => { unloading = true; }); addEventListener("pageshow", () => { unloading = false; });       // a reload, not an app link (that also fires "beforeunload")
-  /* Traccar is gone: set it up again, from the first step. With a new secret: for the old one the server still has the message address of the deleted Traccar, so it would think that it can stop the new one, and the page would leave out "Close Traccar" */
+  /* Traccar is gone: set it up again, from the first step. With a new secret: for the old one the server still has the message address of the deleted Traccar, so it would think that it can stop the new one, and the page would leave out "Close and reopen Traccar" */
   function noApp() {
     const was = { ...me.app }, tapped = F.tapped; me.app = { key: secret(), code: me.app.code, can: me.app.can }; F.gone = true; F.tapped = F.due = 0; keep();
     if (me.code && !off()) { F.form = "app"; if (opened()) { render(); fit(); } else open(); } else { render(); renderButton(); toast("Traccar is not on this phone", 3500, "warn"); }
@@ -302,7 +302,7 @@ const Friends = (() => {
     const el = $("#app"); if (!el) return;
     const on = me.app?.on && !off(), set = me.app?.m === setup(), set4 = steps();
     if (!set4 && on && set && !testing() && !F.lost && !judged() && !appLive() && el.innerHTML) return;       // just back on the screen: its news is old, the first answer comes in a moment
-    /* The second half of step 2. Only at its start Traccar tells our server its message address, and without that nobody can stop it on the way home. So it must start once more after "Connect"; "Go live" opens it.
+    /* The second half of step 2. Only at its start Traccar tells our server its message address, and without that nobody can stop it on the way home. So it must start once more after "Connect". Who only closes it is fine too: "Go live" opens it.
      * can: the server has the key for such messages (not on the test page); remote: it has this address already. The tap proves nothing, but it is one thing at a time, and nobody is held up; if it was done shows in the owner's numbers (stop_addr, stop_none) */
     const shut = set && me.app.can && !me.app.remote && !me.app.closed && !first();
     const now = first() ? 4 : shut ? 2 : set ? 3 : me.app?.got || me.app?.ok ? 2 : 1;       // connected, with the rule of today; the step to do now. Only this one shows: nobody reads three
@@ -310,7 +310,7 @@ const Friends = (() => {
     const html = F.sure && !set4 ? SURE : !IPHONE && !ANDROID ? row(off() ? RESUME : "")             // a computer has no helper app
       : set4 ? `${F.gone ? note("bad", "Traccar did not open. Get it first.") : ""}<div class="steps" aria-label="Step ${now} of ${IPHONE ? 4 : 3}">${(IPHONE ? [1, 2, 3, 4] : [1, 2, 3]).map((n) => `<b class="${n < now ? "done" : n === now ? "now" : ""}">${n < now ? CHECK : n}</b>`).join("<i></i>")}</div>${
         now === 1 ? `<img class="appicon" src="traccar.png" alt="" width="52" height="52">` + step("Get Traccar Client", "This free app shares your location when your phone is locked.", `<a class="big" href="${STORE}" target="_blank" rel="noopener" data-do="getApp">Open ${IPHONE ? "App Store" : "Google Play"}</a>`)
-        : shut ? step("Close Traccar", "Swipe Traccar closed. The next step opens it again.", '<button class="big" data-do="closed">I closed it</button>')
+        : shut ? step("Close and reopen Traccar", "Swipe Traccar closed, then open it again.", '<button class="big" data-do="closed">I closed and reopened Traccar</button>')
         : now === 2 ? step("Connect Traccar", 'Traccar asks “Apply new configuration?” Tap <b>OK</b>.', '<button class="big" data-do="setUpApp">Connect</button>')
         : now === 4 ? testView()
         : step("Start sharing", me.app.may || me.app.home ? "This turns Traccar on." : IPHONE ? "In Traccar: tap <b>Allow While Using App</b>." : "In Traccar: allow everything, location <b>all the time</b>.", '<button class="big green" data-do="startApp">Go live</button>')}`       // Android: README.md, "Permissions"
