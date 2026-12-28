@@ -183,11 +183,11 @@ Friends in a group see each other on the map. The button with two people stands 
   empty again when the group ends. The test page has its own groups. Code, key and position are never in an address; the log of
   each question is switched off in `wrangler.jsonc` (errors are still logged).
 - Cost (`tools/ski_day.mjs`: 6 hours, all with the helper app, a look of one minute every 10 minutes): about 1,000 questions, 1,000 saved rows and 1,700 to 1,800
-  questions to the small stores for each person and day. The free plan of Cloudflare (100,000 of each a day) is enough for about 55 skiers on one day
+  questions to the small stores for each person and day. The free plan of Cloudflare (100,000 of each a day) is enough for about 75 skiers with 4 hours each on one day
   (10 friends: 18% of it); the plan for $5 a month for many more.
   The real numbers of each day are on the owner's private page ("Visitor numbers" below).
-- Places for each day (`RULE.today`, `RULE.net` in `groups.js`; counted by `Door` in `worker.js`), so that the free plan is never used up: no new groups after 40 people on one day, nobody
-  new after 55, so the last places are for friends of groups that exist already. From one internet connection: 15 and 25. Who is in a group stays in it. A place is not used by a wrong code
+- Places for each day (`RULE.today`, `RULE.net` in `groups.js`; counted by `Door` in `worker.js`), so that the free plan is never used up: no new groups after 60 people on one day, nobody
+  new after 75, so the last places are for friends of groups that exist already. From one internet connection: 15 and 25. Who is in a group stays in it. A place is not used by a wrong code
   or by a person who comes back to the same group. All starts again at midnight UTC (5 PM in Colorado, 6 PM in summer).
   This stops one person or a simple script. It does not stop a large attack: the free limit can then still be used up, and groups stop until midnight UTC.
   Over the free limit the group gets no answers until 5 PM (midnight UTC); the maps and the lift status still work.
