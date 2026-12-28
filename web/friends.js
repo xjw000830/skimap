@@ -86,8 +86,11 @@ const Friends = (() => {
     F.busy = false; draw();
   }
   function enter(d, auto) {                                                   // created or joined
+    const runs = appLive();                                             // from the group before, when somebody goes straight to another one
     me.code = d.code; save(); forget(); F.at = 0; F.form = "start"; F.twin = false; F.err = ""; F.home = false; take(d); if (!auto) locate();
-    if (me.app?.on && ready() && !auto) { me.app.test = F.from = F.tapped = Date.now(); F.due = F.tapped + 75e3; F.fresh = false; keep(); }       // Traccar runs already: its next position shows it
+    /* "on" is only what this page remembers: Traccar can be stopped or deleted since then (2026-12-28: green in a new group, and no Traccar on the phone). Green needs a proof: a position a moment ago in the other group, or the first
+     * one here (take() sees it and sets "on"). Until then the yellow line and its button, which opens Traccar */
+    if (me.app?.on && ready() && !auto) { F.from = F.tapped = Date.now(); F.fresh = false; F.due = 0; if (runs) { me.app.test = F.tapped; F.due = F.tapped + 75e3; } else { me.app.on = false; for (const k of ["test", "still"]) delete me.app[k]; } keep(); }
     render(); renderButton(); putUp();
   }
   function reset() { delete me.code; delete me.ends; delete me.home; delete me.app?.code; save(); Object.assign(F, { people: [], at: 0, form: "start", lost: false, home: false, edit: false, sure: false, sel: null, heard: null }); locate(); draw(); render(); if (opened()) fit(); }
@@ -208,8 +211,9 @@ const Friends = (() => {
     location.href = `org.traccar.client://${path}`;
   }
   let unloading = false; addEventListener("pagehide", () => { unloading = true; }); addEventListener("pageshow", () => { unloading = false; });       // a reload, not an app link (that also fires "beforeunload")
-  function noApp() {                                                    // Traccar is gone: set it up again, from the first step
-    const was = { ...me.app }, tapped = F.tapped; me.app = { key: me.app.key, code: me.app.code, can: me.app.can }; F.gone = true; F.tapped = F.due = 0; keep();
+  /* Traccar is gone: set it up again, from the first step. With a new secret: for the old one the server still has the message address of the deleted Traccar, so it would think that it can stop the new one, and the page would leave out "Close Traccar" */
+  function noApp() {
+    const was = { ...me.app }, tapped = F.tapped; me.app = { key: secret(), code: me.app.code, can: me.app.can }; F.gone = true; F.tapped = F.due = 0; keep();
     if (me.code && !off()) { F.form = "app"; if (opened()) { render(); fit(); } else open(); } else { render(); renderButton(); toast("Traccar is not on this phone", 3500, "warn"); }
     return () => { me.app = was; save(); F.gone = false; F.tapped = tapped; render(); renderButton(); if (opened()) fit(); };
   }
