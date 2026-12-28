@@ -34,7 +34,7 @@ const Friends = (() => {
   /* ---------- the server ---------- */
   async function ask(what, code, name, twin) {
     if (!me.key) { me.key = secret(); save(); }
-    const live = me.app && (what === "leave" || what === "create" || me.app.code !== code || waiting() && testing()) ? me.app.key : undefined;       // once in each group, and during each test: another window of this phone may have told the group its own
+    const live = me.app && (what === "leave" || what === "create" || what === "again" || me.app.code !== code || waiting() && testing()) ? me.app.key : undefined;       // once in each group, and during each test: another window of this phone may have told the group its own
     const pos = F.pos && what !== "leave" ? { ...F.pos, age: Math.max(0, Date.now() - F.posAt) } : undefined;
     let r; try {
       r = await fetch("group", { method: "POST", body: JSON.stringify({ do: what, code, key: me.key, live, name, pos, twin }), signal: AbortSignal.timeout(10e3) });
@@ -254,7 +254,7 @@ const Friends = (() => {
         : now === 2 ? '<p class="tapit">Tap <b>OK</b> for new configuration</p><button class="big" data-do="setUpApp">Connect</button>'
         : now === 4 ? testView()
         : `<p class="tapit">${IPHONE ? "Tap <b>Allow While Using App</b>" : "Allow all it asks, location <b>all the time</b>. Battery: Unrestricted"}</p><button class="big green" data-do="startApp">Go live</button>`}`       // Android: README.md, "Permissions"
-      : me.app?.on && F.home ? stillOn()
+      : F.home ? (me.app?.on ? stillOn() : '<button class="big" data-do="again">Share again</button>')
       : on && !set ? `${note("warn", "Traccar needs new settings, or you turn grey.")}<button class="big" data-do="app">Connect Traccar again</button>`
       : on ? say : ready() ? ONLY() + GO : `${ONLY()}<button class="big" data-do="app">${me.app?.ok ? "Connect Traccar again" : "Share when locked too"}</button>`;
     F.last = html.includes(LAST); $("#friends").classList.toggle("last", F.last);       // the last step stands alone: no list, no other buttons
@@ -365,9 +365,9 @@ const Friends = (() => {
   }
   function renderButton() {
     const b = $("#pals"); b.hidden = false;
-    b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : "") + (me.code ? `<i>${appQuiet() ? "Check" : "Sharing"}</i>` : ""); b.classList.toggle("quiet", appQuiet());
-    b.classList.toggle("on", !!me.code); b.classList.toggle("stop", !me.code && !!me.app?.on && !stopping());       // off: only the picture; on: green, a slow ring and the word "Sharing", so nobody forgets it; quiet: yellow and "Check", the helper app does not send; stop: red, the helper app is still on
-    b.setAttribute("aria-label", me.code ? `Sharing your location with your group, ${F.people.length} people` : "Share location with friends");
+    b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : "") + (me.code && !F.home ? `<i>${appQuiet() ? "Check" : "Sharing"}</i>` : ""); b.classList.toggle("quiet", appQuiet());
+    b.classList.toggle("on", !!me.code && !F.home); b.classList.toggle("stop", !me.code && !!me.app?.on && !stopping());       // off: only the picture; on: green, a slow ring and the word "Sharing", so nobody forgets it; quiet: yellow and "Check", the helper app does not send; stop: red, the helper app is still on
+    b.setAttribute("aria-label", me.code && !F.home ? `Sharing your location with your group, ${F.people.length} people` : me.code ? "Your group. You left the resort: your location is not shared" : "Share location with friends");
   }
 
   /* ---------- the map ---------- */
@@ -390,7 +390,8 @@ const Friends = (() => {
 
   const invite = () => share(new URL(`?go=${S.cur}#g=${me.code}&by=${encodeURIComponent(me.name || "")}`, location.href).href);
   const DO = { close, setUpApp, startApp, stopApp, app: () => { globalThis.Used?.("setup_see"); me.app ||= { key: secret() }; save(); F.gone = false; F.form = "app"; render(); fit(); sync(); },       // the group must know the app before its first position
-    create: () => go("create"), join: () => go("join"), twinYes: () => go("join", "yes"), twinNo: () => go("join", "no"), invite, leave, code: () => { F.form = "code"; F.err = F.typed = ""; keepName(); render(); startTyping($(`#friends [name=${me.name ? "code" : "who"}]`)); }, getApp: () => { gotApp(1500); }, gotApp: () => { gotApp(0); }, relink: () => { delete me.app.m; DO.app(); }, finish: () => { F.later = false; render(); fit(); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); fit(); },
+    create: () => go("create"), join: () => go("join"), twinYes: () => go("join", "yes"), twinNo: () => go("join", "no"), invite, leave, code: () => { F.form = "code"; F.err = F.typed = ""; keepName(); render(); startTyping($(`#friends [name=${me.name ? "code" : "who"}]`)); }, getApp: () => { gotApp(1500); }, gotApp: () => { gotApp(0); }, relink: () => { delete me.app.m; DO.app(); }, again: async () => { try { take(await ask("again", me.code)); } catch { toast("No connection. Try again.", 3500, "bad"); } draw(); if (opened()) fit(); },       // a second resort on the same day
+    finish: () => { F.later = false; render(); fit(); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); fit(); },
     no: () => { forget(); if (me.code) render(); else close(); }, sure: () => { F.sure = true; render(); refit(); }, stay: () => { F.sure = false; render(); refit(); },
     edit: () => { F.edit = true; renderPeople(); const b = $("#people input"); startTyping(b); b.select(); },
     copy: () => navigator.clipboard?.writeText(nice(me.code)).then(() => toast("Code copied", 2000, "ok"), () => {}) };

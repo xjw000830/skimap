@@ -24,13 +24,14 @@ export const RULE = { people: 12, pos: 2 * 3600e3, name: 20, every: 10e3, slow: 
    * exist already: new = no new group from so many people on, join = nobody at all.
    * net: the same for one internet connection, so that one person or script cannot take all places; not too small, because a whole lodge can share one Wi-Fi */
   today: { new: 60, join: 75 }, net: { new: 15, join: 25 },
-  away: 600e3 };                                                       // 10 min outside the resort = gone home
+  settle: 900e3, away: 600e3 };                                        // 15 min at a resort = it is the own one; then 10 min outside of it = gone home
 
 /* The resorts: middle of the lifts and their reach in km (made from data/geo_*.json, checked by tools/check_groups.mjs) */
 export const HILLS = [[39.628, -105.877, 1.6], [39.174, -106.845, 4.3], [39.6, -106.53, 4.6], [39.474, -106.078, 3.5], [39.478, -106.158, 2.6], [38.899, -106.946, 1.9], [39.941, -105.594, 1.4],
   [39.576, -105.936, 3.7], [39.678, -105.9, 2.3], [39.186, -106.949, 3.8], [40.453, -106.772, 2.7], [39.603, -106.355, 5.6], [39.864, -105.777, 3.3],
   [40.57, -111.653, 2.2], [40.579, -111.623, 1.8], [40.591, -111.579, 1.6], [40.613, -111.604, 1.6], [40.619, -111.484, 3.8], [41.201, -111.863, 2.0], [40.65, -111.546, 6.0], [41.382, -111.769, 4.2], [40.38, -111.588, 1.8]];
-export const atResort = (p) => HILLS.some(([lat, lon, km]) => meters(p, { lat, lon }) < (km + 3) * 1000);      // 3 km more: parking lots and the village
+const within = (i, p) => { const [lat, lon, km] = HILLS[i]; return meters(p, { lat, lon }) < (km + 3) * 1000; };       // 3 km more: parking lots, the village, and a resort that is linked by a lift or run (Alta and Snowbird)
+export const atResort = (p) => HILLS.some((_, i) => within(i, p));
 
 /* Every group ends at 5 PM in Colorado: the lifts are closed, and nobody shares a position by mistake on the way home. A group made from 4 PM on is
  * for night skiing (Keystone, Steamboat): it ends at 10 PM. One made from 9 PM on is for tomorrow: it ends at 5 PM. */
@@ -68,13 +69,21 @@ export function tidy(group, now) {
 }
 /* One wild GPS point of a locked phone is not shown: faster than anybody skis. Two in a row: it is true */
 const wild = (p, pos) => p.pos && pos.at - p.pos.at < 120e3 && meters(p.pos, pos) > 35 * (pos.at - p.pos.at) / 1e3 + 100 && (p.odd = !p.odd);
-/* Who was at a resort and is outside for 10 minutes went home: the position is deleted, and the helper app is told to stop. Back at a resort: all as before */
+/* The day is over for who leaves the own resort: 10 minutes outside of it, and the position is deleted, nothing more is taken, and the helper app is told to stop.
+ * No other resort brings somebody back, only the button "Share again" (do: "again"). The own resort = the first one where somebody stays for 15 minutes, so
+ * who only drives past one in the morning (I-70 at Loveland) does not belong to it */
 function home(p, now) {
-  const car = p.hill && p.pos.v > 15;                                   // 54 km/h: drives past another resort (I-70 at Loveland), or a very fast skier for a moment: that changes nothing
-  if (atResort(p.pos) && !car) { p.hill = true; delete p.out; delete p.left; return false; }
-  if (!p.hill) return false;                                            // on the way there
+  if (p.left) { p.pos = null; return true; }
+  if (typeof p.hill !== "number") {
+    const i = p.near && within(p.near.i, p.pos) ? p.near.i : HILLS.findIndex((_, k) => within(k, p.pos));
+    if (i < 0) { delete p.near; return false; }                         // on the way there
+    if (p.near?.i !== i) p.near = { i, at: now };
+    if (now - p.near.at < RULE.settle) return false;
+    p.hill = i; delete p.near;
+  }
+  if (within(p.hill, p.pos)) { delete p.out; return false; }
   p.out ??= now; if (now - p.out < RULE.away) return false;
-  p.left ??= now; p.pos = null; delete p.page; return true;
+  p.left = now; p.pos = null; delete p.page; return true;
 }
 
 /* Sums for the owner's numbers (worker.js, "Visitor numbers"): how long people shared, and how long of that they were grey for the others, because the next
@@ -131,6 +140,7 @@ export function answer(group, q, now, code) {
     else group.people.push(me = { n: group.next++, key: q.key, name: freeName(group.people, name), pos: null });
   } else if (cleanName(q.name)) me.name = freeName(group.people, cleanName(q.name), me);
   if (cleanLive(q.live)) me.live = q.live;
+  if (q.do === "again") for (const k of ["left", "out", "hill", "near"]) delete me[k];
   if (take(me) && !home(me, now)) me.page = now;
   const ask = group.people.filter((p) => p !== me && p.live && p.heard && p.pos && now - Math.max(p.heard, p.page || 0) > RULE.silent && !(now - p.asked < RULE.ask));
   for (const p of ask) p.asked = now;

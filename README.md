@@ -176,7 +176,8 @@ Friends in a group see each other on the map. The button with two people stands 
   - Between two answers a coloured dot moves on along the lift or run, at most 90 m (`ahead` in `web/track.js`).
 - While in a group the button with two people is green, with a slow ring and the word "Sharing" under it.
 - 10 minutes outside the resort = gone home: the position is deleted, the list says "Left the resort at 3:40 PM", and the helper app is told to stop (`home` in `groups.js`).
-  Who drives past another resort (faster than 54 km/h, such as I-70 at Loveland) is not back at a resort.
+  This is final for the group: no other resort and no way back starts it again, only the button "Share again" (`do: "again"`). The own resort is the first one where
+  somebody stays for 15 minutes, so driving past Loveland on I-70 in the morning does not count. Its area is 3 km larger than the lifts: parking lots, the village, and linked resorts (Alta and Snowbird).
   "Leave" deletes the person and the position at once (without signal: as soon as there is signal again).
 - 6 digits = 1,000,000 codes. So that nobody can try them all, one internet connection gets 20 wrong codes an hour (`Door` in `worker.js`); the number
   of wrong codes is kept for one hour. A person who joins is always in the list, so nobody can watch unseen.

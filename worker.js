@@ -221,11 +221,11 @@ async function live(request, env, ctx) {
 export class Phone {
   constructor(ctx, env) { this.store = ctx.storage; this.ctx = ctx; this.env = env; }
   async fetch(request) {
-    const what = new URL(request.url).pathname, old = await this.store.get("code"), text = await request.text(), [code, ends] = text.split(" "), yes = (x) => new Response(x ? "yes" : "");
+    const what = new URL(request.url).pathname, old = await this.store.get("code"), text = await request.text(), [code, ends, again] = text.split(" "), yes = (x) => new Response(x ? "yes" : "");
     if (what === "/where") return new Response(old || "");
     if (what === "/token") { if (text !== await this.store.get("token")) { await this.store.put("token", text); if (await this.store.getAlarm() == null) await this.store.setAlarm(Date.now() + TOKEN); } return yes(true); }
     if (what === "/in") {
-      if (code !== old) { await this.store.delete(["told", "still", "late", "none"]); await this.store.put("code", code); await this.store.setAlarm(+ends); }
+      if (code !== old || again) { await this.store.delete(["told", "still", "late", "none"]); await this.store.put("code", code); await this.store.setAlarm(+ends); }
       return yes(this.env.TRACCAR_KEY && await this.store.get("token"));      // yes: this phone can be stopped from here
     }
     if (what === "/out" && code === old) return yes(await this.end());
@@ -265,7 +265,7 @@ async function group(request, env) {
   let came = false; const ask = async (code) => {
     const r = await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q, code }) }); came = r.headers.has("New");
     if (!r.ok || !cleanLive(q.live)) return r;                         // the page sends it once in each group
-    const d = await r.json(), yes = await (await book(env, q.live)(q.do === "leave" ? "out" : "in", q.do === "leave" ? code : `${code} ${Date.now() + d.left}`)).text() === "yes";
+    const d = await r.json(), yes = await (await book(env, q.live)(q.do === "leave" ? "out" : "in", q.do === "leave" ? code : `${code} ${Date.now() + d.left}${q.do === "again" ? " again" : ""}`)).text() === "yes";
     await globalThis.caches?.default?.delete(new URL(`/live/${q.live}`, request.url).href);
     return Response.json({ ...d, [q.do === "leave" ? "stopped" : "remote"]: yes }, { headers: { "Cache-Control": "no-store" } });
   };
