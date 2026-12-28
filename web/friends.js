@@ -252,8 +252,8 @@ const Friends = (() => {
     }
     if (F.fresh) return '<p class="what">Opening Traccar…</p>' + row();
     /* Nobody waits for the first position: it comes by itself, also with a locked phone. When none comes, this card and the button on the map get red. Only after "Fix it" somebody wants to know if it helped */
-    if (!me.app.fix && (waiting() || !judged())) return `<p class="okay">${CHECK}Traccar is on, sharing in the background</p>${row()}`;
-    if (waiting() || !judged()) return wait("Checking…", strict() ? Math.max(F.from + 10e3, (F.heard > F.from - gap ? F.heard : F.from) + gap + 5e3) : F.from + gap, "This runs in the background.");
+    if (!me.app.fix && (waiting() || !judged())) return good();
+    if (waiting() || !judged()) return wait("Checking…", strict() ? Math.max(F.from + 10e3, (F.heard > F.from - gap ? F.heard : F.from) + gap + 5e3) : F.from + gap, "");
     return broken();
   }
   /* One card for every trouble with Traccar, and one button. Its first tap opens Traccar again (enough after a restart of the phone, or after "Keep Only While Using"); the second one connects it again: its question "Apply new configuration?" is easy to miss under "Enjoying Traccar Client?"
@@ -286,16 +286,17 @@ const Friends = (() => {
   const steps = () => F.form === "app" || first();                      // the set-up covers the card
   const row = (main = "") => (steps() ? main : `${main && `<div class="pair">${main}</div>`}<button class="out" data-do="sure">Leave group</button>`);
   const SURE = '<p class="what">Leave the group?</p><p class="hint">Friends will not see you any more.</p><div class="pair"><button class="big red" data-do="leave">Leave</button><button class="big two" data-do="cancel">Stay</button></div>';
+  /* All is well: one line, the same from the first moment on. Nothing about Traccar, the background or 5 PM: people only want to know that friends see them. Away from a resort "live" would be wrong */
+  const good = () => `<p class="okay">${CHECK}${F.people.find((p) => p.me)?.away ? "You go live at the resort" : "Your location is live with your friends"}</p>${row()}`;
   const RESUME = '<button class="big green" data-do="resume">Resume</button>';
   /* Yellow, on purpose: the reason to get Traccar. One button for all: the first time to the set-up, later straight to Traccar */
   const only = () => note("warn", "Friends see you only while this page is open and your phone is unlocked.") + row('<button class="big" data-do="stay">Stay live when locked</button>');
   /* Set up, and the server has no new rule. The person is ready after the last step (home), not only when the check behind it worked (ok, a minute later): who left the first group
    * before that, was sent to step 3 again in the next one, "tap Allow While Using App", and Traccar asked nothing (recording of 2026-12-28) */
   const ready = () => !!(me.app?.ok || me.app?.home) && me.app.m === setup();
-  const until = () => fmt(me.ends + 1800e3, { hour: "numeric" });       // "5 PM", also when the clock of the phone is a few minutes wrong
   function renderApp() {                                                // in the group: one line and one button
     const el = $("#app"); if (!el) return;
-    const on = me.app?.on && !off(), set = me.app?.m === setup(), set4 = steps(), mineAway = F.people.find((p) => p.me)?.away;
+    const on = me.app?.on && !off(), set = me.app?.m === setup(), set4 = steps();
     if (!set4 && on && set && !testing() && !F.lost && !judged() && !appLive() && el.innerHTML) return;       // just back on the screen: its news is old, the first answer comes in a moment
     const now = first() ? 4 : set ? 3 : me.app?.got || me.app?.ok ? 2 : 1;       // connected, with the rule of today; the step to do now. Only this one shows: nobody reads three
     const step = (title, line, button) => `<p class="what">${title}</p><p class="hint">${line}</p>${button}`;       // each step: a title that starts with a verb, one line, one button. The line says first where, then what
@@ -307,7 +308,7 @@ const Friends = (() => {
         : step("Start sharing", me.app.may || me.app.home ? "This turns Traccar on." : IPHONE ? "In Traccar: tap <b>Allow While Using App</b>." : "In Traccar: allow everything, location <b>all the time</b>.", '<button class="big green" data-do="startApp">Go live</button>')}`       // Android: README.md, "Permissions"
       : off() ? (me.app?.on && me.app.still ? `${STILL()}${row(STOPAPP)}` : row(RESUME))
       : on && !set ? broken() : on && testing() ? testView() : on && F.lost ? row() : on && appQuiet() ? broken()
-      : on ? `<p class="okay">${CHECK}${mineAway ? "Ready. You go live at the resort" : `Live until ${until()}, also when locked`}</p>${row()}` : only();
+      : on ? good() : only();
     F.last = html.includes(LAST); $("#friends").classList.toggle("last", F.last);       // the last step stands alone: no list, no other buttons
     const same = el.dataset.is === html + (html.includes("data-left") ? F.to : ""); if (!same) { el.innerHTML = html; el.dataset.is = html + (html.includes("data-left") ? F.to : ""); }       // not again and again under a finger
     const time = el.querySelector("[data-left]"), left = Math.ceil((F.to - Date.now()) / 1e3); if (!time) return;
