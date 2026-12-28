@@ -385,6 +385,7 @@ main { flex: 1; min-height: 0; }
 /* the last step on an iPhone: two still pictures side by side, the Home Screen and the question with the answer to tap */
 #friends.last #people, #friends.last .pair, #friends.last > :is(.appbox, .muted) { display: none; }
 #friends .tapit { margin: 0 0 12px; font-size: 17px; text-align: center; }       /* the set-up: one line, one button; nobody reads more */
+#friends .tapit.then { margin: 12px 0 0; }
 .laststep { text-align: center; } #friends .laststep h3 { margin: 0 0 10px; font-size: 19px; } #friends .laststep .hint { margin: 12px 0 4px; }
 .two-pics { display: flex; justify-content: center; gap: 22px; } .two-pics > div { position: relative; } .two-pics > div + div { flex: 0 1 190px; }
 .two-pics b, .laststep li::before { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--panel); font-size: 14px; font-weight: 700; }

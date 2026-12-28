@@ -253,7 +253,7 @@ const Friends = (() => {
         now === 1 ? `<a class="big" href="${STORE}" target="_blank" rel="noopener" data-do="getApp">Get Traccar Client</a><button class="big two" data-do="gotApp">I have it</button>`
         : now === 2 ? '<p class="tapit">Tap <b>OK</b> for new configuration</p><button class="big" data-do="setUpApp">Connect</button>'
         : now === 4 ? testView()
-        : `<p class="tapit">${IPHONE ? "Tap <b>Allow While Using App</b>" : "Allow all it asks, location <b>all the time</b>. Battery: Unrestricted"}</p><button class="big green" data-do="startApp">Go live</button>`}`       // Android: README.md, "Permissions"
+        : `<p class="tapit">First swipe Traccar <b>closed</b></p><button class="big green" data-do="startApp">Go live</button><p class="tapit then">${IPHONE ? "Then tap <b>Allow While Using App</b>" : "Then allow all, location <b>all the time</b>. Battery: Unrestricted"}</p>`}`       // closed: only at its start Traccar tells our server its message address, and without that nobody can stop it on the way home. Android: README.md, "Permissions"
       : F.home ? (me.app?.on ? stillOn() : '<button class="big" data-do="again">Share again</button>')
       : on && !set ? `${note("warn", "Traccar needs new settings, or you turn grey.")}<button class="big" data-do="app">Connect Traccar again</button>`
       : on ? say : ready() ? ONLY() + GO : `${ONLY()}<button class="big" data-do="app">${me.app?.ok ? "Connect Traccar again" : "Share when locked too"}</button>`;
