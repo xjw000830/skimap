@@ -40,14 +40,14 @@ globalThis.Report = (() => {
   addEventListener("error", (e) => { if (e.message) error(e.error || e.message, e.filename ? `${e.filename.split(/[?#]/)[0].split("/").pop() || "index.html"}:${e.lineno}` : ""); });
   addEventListener("unhandledrejection", (e) => error(e.reason));
   /* A phone with too little memory closes the page without an error. "alive" is there only while the page is on the screen; still there at the start: it was closed that way (tested in the
-   * simulator: a killed page is told, somebody who closes Safari is not). The mark says what was going on, in few steps, so that equal ones stay one line. Only phones: a computer copies the mark into a second tab */
+   * simulator: a killed page is told, somebody who closes Safari is not). The mark is new every 5 s, at each change of the resort and when a map is there ("no map yet": it stopped before). It says what was going on, in few steps, so that equal ones stay one line. Only phones: a computer copies the mark into a second tab */
   const long = () => { const m = (Date.now() - performance.timeOrigin) / 60e3; return m < 1 ? "in the first minute" : m < 10 ? "after some minutes" : m < 60 ? "after 10 minutes or more" : "after an hour or more"; };
-  const doing = () => { try { return `“${part()}” was open${ME.watch != null ? ", position on" : ""}${Friends.sharing() ? ", in a group" : ""}, ${long()}`; } catch { return `“${part()}” was open`; } };       // ME: app.js
+  const doing = () => { try { return `“${part()}” was open${S.drawn || part() === "weather" ? "" : ", no map yet"}${ME.watch != null ? ", position on" : ""}${Friends.sharing() ? ", in a group" : ""}, ${long()}`; } catch { return `“${part()}” was open`; } };       // ME: app.js
   const ALIVE = "skiprep.alive", alive = () => { try { if (document.hidden) sessionStorage.removeItem(ALIVE); else sessionStorage.setItem(ALIVE, doing()); } catch { /* no storage */ } };
   try { const was = sessionStorage.getItem(ALIVE); if (was && /iPhone|iPad|Android/.test(phone)) error(`The page stopped by itself while ${was}`, "memory?"); } catch { /* same */ }
   alive(); setInterval(alive, 5e3); addEventListener("pagehide", () => { try { sessionStorage.removeItem(ALIVE); } catch { /* same */ } }); addEventListener("pageshow", alive);
   document.addEventListener("visibilitychange", () => { alive(); send(); }); addEventListener("online", send); send();
 
   const note = async (text) => { const r = await post({ note: text, part: part(), version, device }); if (!r.ok) throw new Error(r.status); return (await r.json()).saved; };      // false: the test page keeps nothing
-  return { clean, error, note, about: () => ({ version, device, part: part() }) };
+  return { clean, error, note, alive, about: () => ({ version, device, part: part() }) };
 })();

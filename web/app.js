@@ -1042,7 +1042,8 @@ function showPanel(on) {
 async function show(key, refresh = false) {
   if (key !== "weather" && !mine().includes(key)) { S.states.add(stateOf(key)); S.pass.add(passOf(key)); renderPicks(); }      // from a link or a friend: also shows its state and pass
   S.cur = key; S.sel = null; S.q = ""; S.bad = ""; $("#q").value = ""; $("#qx").hidden = true; showInfo(null);
-  localStorage.setItem("skiprep.cur", key); history.replaceState(null, "", address());
+  localStorage.setItem("skiprep.cur", key); history.replaceState(null, "", address()); globalThis.Report?.alive();
+  if (key !== "weather" && M3?.lost() && canReload()) return location.reload();       // the phone took the drawing away, for example while somebody read the weather: a new page has a new map
   renderTabs(); tabInView();
   const wx = key === "weather"; globalThis.Used?.(wx ? "weather" : "map"); if (!wx) globalThis.Used?.(`map_${key}`);
   if (!wx) S.hour = null;
@@ -1090,6 +1091,7 @@ async function show(key, refresh = false) {
     M3 ||= (await lib).createMap($("#m3d"), { onSelect: (idx) => select(idx.length ? idx : null, false), onDrag: () => { closeMenus(); ME.follow = false; renderMe(); }, onFriend: (n) => Friends.pick(n, false),
       avoid: () => document.querySelectorAll(".mapwrap > :not(#m3d)"), covered: () => (sheet() && $("#panel").dataset.at === "half" ? $("#panel").offsetHeight * .54 : 0) });
     if (!(await M3.load(key, file, items())) || S.cur !== key) return;
+    S.drawn = true; globalThis.Report?.alive();
   } catch (e) { console.error(e); globalThis.Report?.error(e); bad = /WebGL/.test(e.message) ? "This browser cannot draw the 3D map now. Close the browser, open it again, then press ↻." : `The map did not load (${e.message}). Check the connection, then press ↻.`; }
   if (S.cur !== key) return;
   if (bad) { S.bad = bad; renderUpdated(); }                // stays until another view or a refresh
@@ -1100,10 +1102,20 @@ async function show(key, refresh = false) {
   freshenOthers();
 }
 
-/* A phone may take the 3D drawing away to get memory. Most give it back at once, and the map draws itself again. If not after 4 s, the page says it, and ↻ loads the page again */
+/* A phone may take the 3D drawing away to get memory. Most give it back at once, and the map draws itself again. If not after 4 s, the page loads itself again, at most once in 10 minutes and not while somebody types;
+ * else it says it, and ↻ loads the page again. In the weather nobody sees the map: show() loads the page again on the way to a resort */
 let lostTimer = 0;
+const canReload = () => navigator.onLine || !!navigator.serviceWorker?.controller;       // no signal, and nothing saved on this phone: the page would be gone
+function mapAgain() {
+  try {
+    if (!canReload() || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) || Date.now() - sessionStorage.getItem("skiprep.maplost") < 600e3) return false;
+    sessionStorage.setItem("skiprep.maplost", Date.now());
+  } catch { return false; }                                 // it cannot remember this: it could load again and again
+  location.reload(); return true;
+}
 const lookMap = (wait) => { clearTimeout(lostTimer); lostTimer = setTimeout(() => {
   const lost = !!M3?.lost(); if (document.hidden || lost === !!S.lost) return;
+  if (lost && (S.cur === "weather" || mapAgain())) return;
   S.lost = lost; renderUpdated(); if (lost) globalThis.Report?.error("The phone stopped the 3D picture and did not give it back");
 }, wait); };
 addEventListener("webglcontextlost", () => lookMap(4000), true); addEventListener("webglcontextrestored", () => lookMap(0), true);
