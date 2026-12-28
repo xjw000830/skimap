@@ -174,7 +174,9 @@ Friends in a group see each other on the map. The button with two people stands 
   - Green "Live until 5 PM, also when locked": all is well, no button.
   - Red "Not live when locked since 2:10 PM" with "Fix it": Traccar should send and does not. The first tap opens Traccar again, the second one connects it again, and then the card also names the switch in the settings.
   - Not live: the green button "Go live". Only when Traccar really sends on after the end: red, "Stop Traccar".
-  - Every wait has a bar, "Up to 40 s left" and one line that says if the page may be closed (`wait`). The times are saved (`me.app.run`), so it goes on where it was after a reload. Each wait has an end: green, or red with "Fix it".
+  - Every wait has a bar, "About 40 s left" and says if the page may be left (`wait`). All times are times of the clock and are saved (`me.app.run`): they run on while the page is closed or the phone is locked,
+    so whoever comes back late finds the result, not the rest of the wait. Each wait has an end: green, or red with "Fix it".
+  - The buttons stand in one row, always in the same place (`row`): what to do now, then "Stop". Copy and share stand at the top beside the code: they belong to the code.
 - **The next ski days:** type the 6 digits, tap "Open" when Safari asks, come back. The last digit joins, and Traccar opens by itself when it is set up (`auto`; tested in Safari in the simulator with a small app that has Traccar's links).
   When Safari does not open it, the yellow line has the button. The first position after the tap is enough then; only the first set-up and "Fix it" wait for a position from the background (`strict`).
 - The details (top of `groups.js`):
@@ -217,8 +219,8 @@ Friends in a group see each other on the map. The button with two people stands 
     The app cannot be slowed down by the server, so these values decide the load. A new value in `groups.js` makes the page ask each phone to connect again.
   - Links: `org.traccar.client://config?...` (Traccar asks "change the settings?", OK), `org.traccar.client://action/start` and `.../action/stop`.
     It posts a form to `/live`: id, lat, lon, timestamp (seconds), accuracy, speed (knots), bearing, battery.
-  - Set-up on the page: 1 get the app, 2 "Connect", 3 "Go live", then allow location (next point). Only the button of the step to do now shows; "Stay live when locked" in the group is step 1 already (it opens the App Store).
-    Each step has one short line (the answer to tap) above one button: people read no more than that, and they know how to come back. Only an app itself can call its location question,
+  - Set-up on the page: 1 get the app, 2 "Connect", 3 "Go live", then allow location (next point). Only the button of the step to do now shows; "×" goes back to the group.
+    Each step has a title that starts with a verb, one line that says first where and then what ("In Traccar: tap OK."), and one button: people read no more than that, and they know how to come back. Only an app itself can call its location question,
     so our page can prepare people but not ask for Traccar.
   - **The switch "Continuous tracking" in Traccar itself** (source of 10.3.1: `main_screen.dart`, `preferences.dart`; `Tracker.kt` of its SDK 1.1.5). It does the same as our link `action/start`.
     - Turned on before "Connect": Traccar sends to the demo server of its maker (`http://demo.traccar.org:5055`, not encrypted) with a random number as its name, every 300 s or 75 m, and it uses battery.
@@ -242,7 +244,7 @@ Friends in a group see each other on the map. The button with two people stands 
          question there too, if it is more than about 12 s after Traccar. Step 4 has no "Later" or "Back"; who closes the card (×) finds "Stay live when locked" in the group, and it goes on there. After "Allow Once" it is not needed.
          Why 13 s (log of `locationd` in the simulator, and the recording of 2026-12-23): iOS counts Traccar as "in use" for 10 s after it left the screen; after that it needs one new position; and it asks only at
          the moment somebody arrives on the Home Screen. Who arrives too early waits there for nothing (8 s after Traccar: no question in 16 s; the next arrival: at once).
-      3. Back from the Home Screen: "Almost done…" with a bar and the time left, "You can close this and come back later.", until a position from the background came (up to 60 s after the last one): the green line.
+      3. Back from the Home Screen: "Almost done…" with a bar and the time left, "You can leave this page.", until a position from the background came (up to 60 s after the last one): the green line.
       4. None in 75 s after the last one ("Keep Only While Using"): the red line with "Fix it" (opens Traccar once more, which is enough). After that also: Settings › Apps › Traccar Client › Location: Always.
       5. No position at all, not even while Traccar was open ("Don't Allow"): the page says so after 20 s and names the setting. Only in the first set-up: later, a Traccar that
          runs already sends once a minute, so in a new group the first position can take 60 s. Then the page waits the full 90 s before any warning (2026-12-27: it blamed the setting after 20 s, wrongly).
