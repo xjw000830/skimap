@@ -174,7 +174,8 @@ Friends in a group see each other on the map. The button with two people stands 
   - Yellow "Friends see you only while this page is open and your phone is unlocked": live, without Traccar. Button "Stay live when locked". Yellow on purpose: it is the reason to get Traccar.
   - Green "Live until 5 PM, also when locked": all is well, no button.
   - Red "Not live when locked since 2:10 PM" with "Fix it": Traccar should send and does not. The first tap opens Traccar again, the second one connects it again, and then the card also names the switch in the settings.
-  - Gone home (10 minutes outside the resort): the green button "Go live". Only when Traccar really sends on after the end: red, "Stop Traccar".
+  - "Paused: you left the resort at 3:40 PM" (10 minutes outside the resort): the button "Resume". The map button is grey with the word "Paused", without a number, so people see that the sharing stopped by itself.
+    Friends read "Left the resort at 3:40 PM". Only when Traccar really sends on after that: red, "Stop Traccar".
   - Green "Traccar is on. You can close this page": right after Traccar opened. Nobody waits for the first position. It comes by itself (up to a minute or so later) and then the green line says "Live until 5 PM".
     When none comes for about 75 to 90 s, the card and the button on the map get red ("Check", "Fix it"). The check is needed most after the first set-up: without "Always" iOS holds back every position of a locked phone ("Permissions" below).
   - Only two waits have a bar and "About 10 s left" (`wait`): step 4 of the set-up on an iPhone (13 s, because iOS asks its last question only then), and after "Fix it". All times are times of the clock and are saved
@@ -191,7 +192,7 @@ Friends in a group see each other on the map. The button with two people stands 
 - While live, the button with two people is green, with a slow ring and the word "Sharing" under it.
 - Away from a resort the server keeps no position at all: the list says "Not at a resort", and the first position inside a resort makes the person live. So a group can be made at home in the morning.
 - 10 minutes outside the resort = gone home: the position is deleted, the list says "Left the resort at 3:40 PM", and the helper app is told to stop (`home` in `groups.js`).
-  This is final for the group: no other resort and no way back starts it again, only the button "Go live" (`do: "again"`). The own resort is the first one where
+  This is final for the group: no other resort and no way back starts it again, only the button "Resume" (`do: "again"`; a locked phone could not start Traccar anyway). The own resort is the first one where
   somebody stays for 15 minutes, so driving past Loveland on I-70 in the morning does not count. Its area is 3 km larger than the lifts: parking lots, the village, and linked resorts (Alta and Snowbird).
   "Leave group" (`do: "leave"`) deletes the person and the position at once (without signal: as soon as there is signal again), and Traccar is told to stop. To join another group leaves the old one too.
 - 6 digits = 1,000,000 codes. So that nobody can try them all, one internet connection gets 20 wrong codes an hour (`Door` in `worker.js`); the number

@@ -9,7 +9,7 @@
  *   live  a second secret, only for the helper app Traccar Client, which sends the position while the phone is locked: { do: "live", live, pos }.
  *         It can only set the position of its person: no list, no names.
  *   age   how old the position is, in ms. Times of phones are not compared, because their clocks may be wrong.
- * To join = to go live. "leave" (the button "Leave group") deletes the person and the position at once. "again" = the button "Go live" of somebody who had gone home. A position is kept only at a resort, and only the newest one, never a track. */
+ * To join = to go live. "leave" (the button "Leave group") deletes the person and the position at once. "again" = the button "Resume" of somebody who had gone home. A position is kept only at a resort, and only the newest one, never a track. */
 /* The rules, simple on purpose:
  *   page open (screen on)   it sends its position and asks for the others every 10 s (`every`); after `many` positions in a group (a very busy day) every 60 s
  *   helper app (locked)     Traccar Client sends always, also while the person stands still. iPhone: after 100 m (`metres`) or 60 s (`minute`);
@@ -71,7 +71,7 @@ export function tidy(group, now) {
 const wild = (p, pos) => p.pos && pos.at - p.pos.at < 120e3 && meters(p.pos, pos) > 35 * (pos.at - p.pos.at) / 1e3 + 100 && (p.odd = !p.odd);
 /* Friends see somebody only at a resort: a position from anywhere else (home, the road) is deleted here and never sent to them, they read "Not at a resort" (away).
  * Who is outside the own resort for 10 minutes is not live any more: nothing more is taken, and the helper app is told to stop. No other resort brings somebody back,
- * only the button "Go live" (do: "again"). The own resort = the first one where somebody stays for 15 minutes, so who only drives past one in the morning (I-70 at
+ * only the button "Resume" (do: "again"). The own resort = the first one where somebody stays for 15 minutes, so who only drives past one in the morning (I-70 at
  * Loveland) does not belong to it. -> true: not live */
 function home(p, now) {
   if (p.left) { p.pos = null; return true; }
