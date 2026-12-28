@@ -186,7 +186,7 @@ async function numbers(request, env) {
  * The other way round, the server can tell a phone: "send your position now" or "stop". The app takes such messages only through the message
  * service of its maker (traccar.org), with the owner's key: the secret TRACCAR_KEY in the Cloudflare settings. Without the key nothing is
  * sent or kept, and people stop the app with the button on the page. The service learns the phone's message address and the command, nothing else. */
-const TELL = "https://www.traccar.org/push/", AGAIN = 900e3, TOKEN = 30 * 24 * 3600e3;
+const TELL = "https://www.traccar.org/push/", AGAIN = 900e3, SURE = 150e3, HOLD = 45e3, TOKEN = 30 * 24 * 3600e3;
 async function message(env, token, command) {                          // -> "ok", "gone" (the app is not there any more) or "bad"
   try {
     const r = await fetch(TELL, { method: "POST", headers: { Authorization: `key=${env.TRACCAR_KEY}`, "Content-Type": "application/json" },
@@ -207,39 +207,47 @@ async function live(request, env, ctx) {
   const cache = globalThis.caches?.default, at = new URL(`/live/${id}`, request.url).href;
   const tell = async (code) => (await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q: { do: "live", live: id, pos }, code }) })).ok;
   const kept = await (await cache?.match(at))?.text();
-  if (kept === NOBODY || kept && await tell(kept)) return ok;
+  /* Forgotten in a car: the app sends every 100 m, that is every 4 s, but only one position at a time. So this answer comes late: 1 question in place of 12. Not for somebody slow: he may join a group now */
+  const hold = () => pos.v > 15 && new Promise((r) => { setTimeout(r, HOLD); });
+  if (kept === NOBODY) { await hold(); return ok; }
+  if (kept && await tell(kept)) return ok;
   const code = await (await book(env, id)("where")).text(), good = code && code !== kept && await tell(code);
   if (!good) ctx.waitUntil(book(env, id)("stop"));                      // group over, left, or gone home, and the app still sends
-  if (cache) ctx.waitUntil(cache.put(at, new Response(good ? code : NOBODY, { headers: { "Cache-Control": `max-age=${good ? 3600 : 300}` } })));
+  if (cache) ctx.waitUntil(cache.put(at, new Response(good ? code : NOBODY, { headers: { "Cache-Control": `max-age=${good ? 3600 : 60}` } })));
+  if (!good) await hold();
   return ok;
 }
-/* Kept: code (today's group), token (the phone's message address, deleted 30 days after the last group), told (when we said stop), still (it sent on after that) */
+/* Kept: code (today's group), token (the phone's message address, deleted 30 days after the last group), told (when we said stop), still (it sent on after the last time we said it), late (the same at any time in this group), none (no message address, so nobody could tell it) */
 export class Phone {
-  constructor(ctx, env) { this.store = ctx.storage; this.env = env; }
+  constructor(ctx, env) { this.store = ctx.storage; this.ctx = ctx; this.env = env; }
   async fetch(request) {
     const what = new URL(request.url).pathname, old = await this.store.get("code"), text = await request.text(), [code, ends] = text.split(" "), yes = (x) => new Response(x ? "yes" : "");
     if (what === "/where") return new Response(old || "");
     if (what === "/token") { if (text !== await this.store.get("token")) { await this.store.put("token", text); if (await this.store.getAlarm() == null) await this.store.setAlarm(Date.now() + TOKEN); } return yes(true); }
     if (what === "/in") {
-      if (code !== old) { await this.store.delete(["told", "still"]); await this.store.put("code", code); await this.store.setAlarm(+ends); }
+      if (code !== old) { await this.store.delete(["told", "still", "late", "none"]); await this.store.put("code", code); await this.store.setAlarm(+ends); }
       return yes(this.env.TRACCAR_KEY && await this.store.get("token"));      // yes: this phone can be stopped from here
     }
     if (what === "/out" && code === old) return yes(await this.end());
     if (what === "/ask") { const token = await this.store.get("token"); return yes(token && this.env.TRACCAR_KEY && await message(this.env, token, "positionSingle") === "ok"); }
-    if (what === "/stop") return yes(await this.stop());
-    if (what === "/stopped") return yes(await this.store.get("told") && !await this.store.get("still"));
+    if (what === "/stop") { if (old) await this.none(); return yes(await this.stop()); }
+    /* Did it really stop? A message that was sent proves nothing. An app that is on sends at least once a minute, so after SURE without a position it is off. "wait 90000" = ask again then */
+    if (what === "/stopped") { const told = await this.store.get("told"), left = told + SURE - Date.now(); return !told || await this.store.get("still") ? yes(false) : left > 0 ? new Response(`wait ${left}`) : yes(true); }
     return yes(false);
   }
+  /* The owner's numbers, each phone once in each group: told to stop (stop_told), sent on more than a minute after that (stop_late), or no message address, so nobody could tell it (stop_none) */
+  note(what) { if (this.env.VISITS) this.ctx.waitUntil(add(this.env, periods().map((p) => [p, what, 1])).catch((e) => console.error("count", e.message))); }
+  async none() { if (this.env.TRACCAR_KEY && !await this.store.get("token") && !await this.store.get("none")) { await this.store.put("none", true); this.note("stop_none"); } }
   async stop() {                                                       // at most every 15 minutes -> told?
     const token = await this.store.get("token"), told = await this.store.get("told"), now = Date.now(); if (!token || !this.env.TRACCAR_KEY) return false;
-    if (told && now - told > 60e3) await this.store.put("still", true);
+    if (told && now - told > 60e3) { await this.store.put("still", true); if (!await this.store.get("late")) { await this.store.put("late", true); this.note("stop_late"); } }
     if (told && now - told < AGAIN) return false;
     const r = await message(this.env, token, "positionStop"); if (r === "gone") await this.store.delete("token");
-    if (r === "ok") await this.store.put("told", now);
+    if (r === "ok") { if (!told) this.note("stop_told"); await this.store.put("told", now); await this.store.delete("still"); }
     return r === "ok";
   }
   async end() {                                                        // the group is over for this phone
-    await this.store.delete("code"); await this.store.deleteAlarm(); const told = await this.stop();
+    await this.none(); await this.store.delete("code"); await this.store.deleteAlarm(); const told = await this.stop();
     if (await this.store.get("token")) await this.store.setAlarm(Date.now() + TOKEN); else await this.store.deleteAll();
     return told;
   }
@@ -261,7 +269,10 @@ async function group(request, env) {
     await globalThis.caches?.default?.delete(new URL(`/live/${q.live}`, request.url).href);
     return Response.json({ ...d, [q.do === "leave" ? "stopped" : "remote"]: yes }, { headers: { "Cache-Control": "no-store" } });
   };
-  if (q.do === "stopped") return Response.json({ stopped: !!cleanLive(q.live) && await (await book(env, q.live)("stopped")).text() === "yes" }, { headers: { "Cache-Control": "no-store" } });       // the page asks after the end of a group
+  if (q.do === "stopped") {                                            // the page asks after the end of a group; wait: not sure yet, ask again after so many ms
+    const said = cleanLive(q.live) ? await (await book(env, q.live)("stopped")).text() : "", wait = +said.match(/^wait (\d+)/)?.[1];
+    return Response.json({ stopped: said === "yes", ...(wait && { wait }) }, { headers: { "Cache-Control": "no-store" } });
+  }
   const make = q.do === "create", code = make ? null : cleanCode(q.code); if (!make && !code) return no(404, "gone");
   if (!make && q.do !== "join") return ask(code);                      // only a person of the group gets an answer
   const ip = request.headers.get("CF-Connecting-IP") || "", net = ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip;      // one home or phone has many IPv6 addresses

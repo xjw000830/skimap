@@ -99,6 +99,7 @@ Table `uses` (`period`, `what`, `n`) tells what people use, for each day, week a
 | `friends_see`, `friends_in`, `friends_app` | devices that opened "Share location with friends", were in a group, had Traccar connected |
 | `setup_see`, `setup_connect`, `setup_go`, `setup_done` | first set-up of Traccar: devices that opened it, tapped "Connect", tapped "Go live", got the green check. A big fall from one to the next shows where people get stuck |
 | `live_go`, `live_ok` | the same on later days: tapped "Go live", got the green check |
+| `stop_told`, `stop_late`, `stop_none` | phones with Traccar that were told to stop, that sent on more than a minute after that, that could not be told (each phone once in each group) |
 | `groups`, `groups_2`, `group_people` | groups made, groups with 2 or more people, people in all groups |
 | `positions`, `min_all`, `min_grey`, `min_app`, `min_app_grey` | positions sent; minutes shared, and how many of them grey (next position later than 3 minutes); the same only for people with Traccar |
 
@@ -175,6 +176,7 @@ Friends in a group see each other on the map. The button with two people stands 
   - Between two answers a coloured dot moves on along the lift or run, at most 90 m (`ahead` in `web/track.js`).
 - While in a group the button with two people is green, with a slow ring and the word "Sharing" under it.
 - 10 minutes outside the resort = gone home: the position is deleted, the list says "Left the resort at 3:40 PM", and the helper app is told to stop (`home` in `groups.js`).
+  Who drives past another resort (faster than 54 km/h, such as I-70 at Loveland) is not back at a resort.
   "Leave" deletes the person and the position at once (without signal: as soon as there is signal again).
 - 6 digits = 1,000,000 codes. So that nobody can try them all, one internet connection gets 20 wrong codes an hour (`Door` in `worker.js`); the number
   of wrong codes is kept for one hour. A person who joins is always in the list, so nobody can watch unseen.
@@ -244,8 +246,12 @@ Friends in a group see each other on the map. The button with two people stands 
   - **Stop and ask from outside** (off until the key is there): with the owner's key of traccar.org as the secret `TRACCAR_KEY` at Cloudflare, the server tells the app "stop" when the
     person leaves, drives home, or the group ends, again after 15 minutes if it still sends; and "send your position now" when somebody looks at a friend whose app is silent for 3 minutes, at most every 15 minutes.
     Open: may other servers use this message service, its price, and how an iPhone treats the messages (it allows only a few an hour, none after the app was swiped away).
-    The app gives its message address to our server only when it starts, so this works from the second start on.
-  - Without it, the page shows a red button "Stop Traccar" at the next visit. Positions without a group are thrown away with one question each (no store is asked for 5 minutes).
+    The app gives its message address to our server only when it starts (`push_service.dart`: once, right at the start), so this works from the second start on. On the first day it starts before
+    it knows our server, and nothing else from outside can stop it: it takes orders only from a message or from a link that somebody taps, and it ignores what our server answers.
+    A message that was sent proves nothing: the page says "Stopping Traccar…" and believes it only after 2.5 minutes without a position (`SURE` in `worker.js`); else the red button "Stop Traccar" comes.
+    `stop_told`, `stop_late` (it sent on more than a minute later) and `stop_none` (no message address) in the owner's numbers show how often it works.
+  - Forgotten in a car the app would send every 4 s (100 m). It sends one position at a time, so the server answers a fast one that belongs to no group only after 45 s (`HOLD`): 12 times fewer questions.
+  - Without it, the page shows a red button "Stop Traccar" at the next visit. Positions without a group are thrown away with one question each (a store is asked once a minute).
   - `node tools/ski_day.mjs` plays ski days on real runs through the real `worker.js` and counts questions and saved rows.
 - `groups.js` has the rules. Check (also of the server): `node tools/check_groups.mjs`.
 - Test without a resort: `http://localhost:8765/try` shows two phones, fake friends on real runs (a group with the code 123 456 is always there), and buttons for no signal,

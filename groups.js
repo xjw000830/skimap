@@ -70,7 +70,8 @@ export function tidy(group, now) {
 const wild = (p, pos) => p.pos && pos.at - p.pos.at < 120e3 && meters(p.pos, pos) > 35 * (pos.at - p.pos.at) / 1e3 + 100 && (p.odd = !p.odd);
 /* Who was at a resort and is outside for 10 minutes went home: the position is deleted, and the helper app is told to stop. Back at a resort: all as before */
 function home(p, now) {
-  if (atResort(p.pos)) { p.hill = true; delete p.out; delete p.left; return false; }
+  const car = p.hill && p.pos.v > 15;                                   // 54 km/h: drives past another resort (I-70 at Loveland), or a very fast skier for a moment: that changes nothing
+  if (atResort(p.pos) && !car) { p.hill = true; delete p.out; delete p.left; return false; }
   if (!p.hill) return false;                                            // on the way there
   p.out ??= now; if (now - p.out < RULE.away) return false;
   p.left ??= now; p.pos = null; delete p.page; return true;

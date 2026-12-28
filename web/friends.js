@@ -55,7 +55,7 @@ const Friends = (() => {
     if (F.tapped && F.heard > F.tapped && testing()) { globalThis.Used?.(me.app.ok ? "live_ok" : "setup_done"); me.app.ok = true; delete me.app.test; delete me.app.home; F.due = 0; save(); F.form = F.form === "app" ? "start" : F.form; if (opened()) { render(); fit(); } else toast("Traccar is connected", 3000, "ok"); }       // the open card says it itself: "Live, also when locked"
     F.people = d.people.map((p) => ({ ...p, at: F.at - p.age, gone: p.left != null ? F.at - p.left : null, me: p.n === d.you, color: p.n === d.you ? YOU : COLORS[(p.n - 1) % COLORS.length] }))
       .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
-    const home = F.people.find((p) => p.me)?.gone != null; if (home && !F.home) appOff(); F.home = home;
+    const home = F.people.find((p) => p.me)?.gone != null, just = home && !F.home; F.home = home; if (just) appOff();
     if (first) return;
     const came = d.people.filter((p) => !known.has(p.n)), went = old.filter((p) => !now.has(p.n)), names = (l) => l.map((p) => p.name).join(", ");
     if (opened()) return;                                               // the list shows it
@@ -63,7 +63,7 @@ const Friends = (() => {
   }
   const told = (code) => { me.left = (me.left || []).filter((c) => c !== code); save(); };
   async function goodbye(code) {                                        // tell the server that I left; kept until it knows -> true
-    try { if ((await ask("leave", code)).stopped) appOut(); } catch (e) { if (e.message === "net") return false; }       // else the group is gone anyway
+    try { if ((await ask("leave", code)).stopped) await appOff(); } catch (e) { if (e.message === "net") return false; }       // else the group is gone anyway
     told(code); return true;
   }
   async function sync() {
@@ -81,18 +81,25 @@ const Friends = (() => {
     me.code = d.code; save(); forget(); F.at = 0; F.form = "start"; F.twin = false; F.err = ""; take(d); locate(); render(); renderButton(); putUp();
   }
   function reset() { delete me.code; delete me.ends; delete me.app?.code; save(); Object.assign(F, { people: [], at: 0, form: "start", lost: false, sure: false, edit: false, sel: null, heard: null }); locate(); draw(); render(); if (opened()) fit(); }
-  /* The helper app after the end: the server told it to stop when it can; else the sheet opens with the red button */
+  /* The helper app after the end: the server told it to stop when it can. That it is really off shows only when no position came for a while (the server says when to
+   * ask: me.app.wait), so until then "Stopping Traccar…"; still on, or nobody could tell it: the sheet opens with the red button */
+  let later; const stopping = () => me.app?.wait > Date.now();
+  const stillOn = () => (stopping() ? '<p class="testing"><i></i>Stopping Traccar…</p>' : `${STILL()}<button class="big red" data-do="stopApp">Stop Traccar</button>`);
   function appOut() { me.app.on = false; save(); renderButton(); render(); if (opened()) fit(); }
   async function appOff() {
-    if (!me.app?.on) return;
-    if (me.app.remote) try { const r = await fetch("group", { method: "POST", body: JSON.stringify({ do: "stopped", live: me.app.key }), signal: AbortSignal.timeout(5e3) }); if ((await r.json()).stopped) return appOut(); } catch { /* the button */ }
-    open();
+    clearTimeout(later); if (!me.app?.on || me.code && !F.home) return;       // in a new group already: it may be on
+    delete me.app.wait;
+    if (me.app.remote) try {
+      const r = await fetch("group", { method: "POST", body: JSON.stringify({ do: "stopped", live: me.app.key }), signal: AbortSignal.timeout(5e3) }), d = await r.json(); if (d.stopped) return appOut();
+      if (d.wait) { me.app.wait = Date.now() + d.wait + 5e3; save(); later = setTimeout(appOff, d.wait + 2e3); renderButton(); render(); if (opened()) fit(); return; }
+    } catch { /* the button */ }
+    save(); open(); renderButton();
   }
   function over() { reset(); appOff(); toast("Group ended, positions deleted", 6000); }
   async function leave() {
     const code = me.code; me.left = [...(me.left || []), code]; reset();      // at once here; the server hears it now, or when there is signal again
     const bye = goodbye(code); if (me.app?.on && !me.app.remote) stopApp();       // first the question to the server, then the other app opens
-    const ok = await bye; if (me.app?.on && me.app.remote) open();       // the server could not stop it: the red button
+    const ok = await bye; if (me.app?.on && me.app.remote && !stopping()) open();       // the server could not stop it: the red button
     if (ok) toast("You left the group", 3000, "ok"); else toast("No signal: friends still see your last place", 6000, "warn");
   }
   const WHY = { gone: "No group has this code. Groups end at 5 PM.", full: "This group is full (12 people).", name: "Type your name first.",
@@ -220,7 +227,7 @@ const Friends = (() => {
       : F.later ? `${ONLY()}<button class="big" data-do="finish">Finish setup</button>` : LAST;       // the picture comes by itself when the iPhone is ready. Who went to the Home Screen before, got the question there
     return waiting() ? wait(me.app.ok ? GOING : "Almost done…", "You can use the map now.") : note("warn", me.app.home === 2 ? "Not live yet. Open Settings › Apps › Traccar Client › Location and tap “Always”. Then tap Go live." : "Almost done. Tap Go live one more time.") + GO;       // "Keep Only While Using" works after Traccar was opened again
   }
-  function startApp() { let undo; globalThis.Used?.(me.app.ok ? "live_go" : "setup_go"); me.app.on = true; delete me.app.linked; me.app.test = Date.now(); if (me.app.home === true) me.app.home = 2; else delete me.app.home; save(); F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; F.fresh = true; F.heard = null; F.gone = F.later = false; render(); if (opened()) fit(); openApp("action/start", () => { undo = noApp(); }, () => undo?.()); }
+  function startApp() { let undo; globalThis.Used?.(me.app.ok ? "live_go" : "setup_go"); me.app.on = true; delete me.app.linked; delete me.app.wait; me.app.test = Date.now(); if (me.app.home === true) me.app.home = 2; else delete me.app.home; save(); F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; F.fresh = true; F.heard = null; F.gone = F.later = false; render(); if (opened()) fit(); openApp("action/start", () => { undo = noApp(); }, () => undo?.()); }
   function stopApp() {                                                  // it counts only when the other app really opened: this page went away soon, and came back (a reload does not come back)
     const t = Date.now(); let went = false;
     const look = () => {
@@ -247,7 +254,7 @@ const Friends = (() => {
         : now === 2 ? '<p class="tapit">Tap <b>OK</b> for new configuration</p><button class="big" data-do="setUpApp">Connect</button>'
         : now === 4 ? testView()
         : `<p class="tapit">${IPHONE ? "Tap <b>Allow While Using App</b>" : "Allow all it asks, location <b>all the time</b>. Battery: Unrestricted"}</p><button class="big green" data-do="startApp">Go live</button>`}`       // Android: README.md, "Permissions"
-      : me.app?.on && F.home ? `${STILL()}<button class="big red" data-do="stopApp">Stop Traccar</button>`
+      : me.app?.on && F.home ? stillOn()
       : on && !set ? `${note("warn", "Traccar needs new settings, or you turn grey.")}<button class="big" data-do="app">Connect Traccar again</button>`
       : on ? say : ready() ? ONLY() + GO : `${ONLY()}<button class="big" data-do="app">${me.app?.ok ? "Connect Traccar again" : "Share when locked too"}</button>`;
     F.last = html.includes(LAST); $("#friends").classList.toggle("last", F.last);       // the last step stands alone: no list, no other buttons
@@ -340,7 +347,7 @@ const Friends = (() => {
         <button class="big" data-do="join"${wait}>Join</button><button class="big two" data-do="back">Back</button>`;
       boxes();
     } else {
-      el.innerHTML = head("Share location with friends") + `${LIVELINE}${me.app?.on ? `${STILL()}<button class="big red" data-do="stopApp">Stop Traccar</button>` : ""}${nameBox()}${error()}
+      el.innerHTML = head("Share location with friends") + `${LIVELINE}${me.app?.on ? stillOn() : ""}${nameBox()}${error()}
         <button class="big" data-do="create"${wait}>Create a group</button><button class="big two" data-do="code">Join with a code</button>${PRIVATE()}`;
     }
   }
@@ -359,7 +366,7 @@ const Friends = (() => {
   function renderButton() {
     const b = $("#pals"); b.hidden = false;
     b.innerHTML = ICONS.pals + (me.code && F.people.length ? `<b>${F.people.length}</b>` : "") + (me.code ? `<i>${appQuiet() ? "Check" : "Sharing"}</i>` : ""); b.classList.toggle("quiet", appQuiet());
-    b.classList.toggle("on", !!me.code); b.classList.toggle("stop", !me.code && !!me.app?.on);       // off: only the picture; on: green, a slow ring and the word "Sharing", so nobody forgets it; quiet: yellow and "Check", the helper app does not send; stop: red, the helper app is still on
+    b.classList.toggle("on", !!me.code); b.classList.toggle("stop", !me.code && !!me.app?.on && !stopping());       // off: only the picture; on: green, a slow ring and the word "Sharing", so nobody forgets it; quiet: yellow and "Check", the helper app does not send; stop: red, the helper app is still on
     b.setAttribute("aria-label", me.code ? `Sharing your location with your group, ${F.people.length} people` : "Share location with friends");
   }
 

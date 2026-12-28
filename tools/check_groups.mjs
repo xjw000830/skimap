@@ -68,6 +68,7 @@ for (const f of fs.readdirSync(new URL("../data", import.meta.url)).filter((f) =
 assert.equal(HILLS.length, 22); assert.ok(!atResort({ lat: 39.7392, lon: -104.9903 }));
 app(T + 40 * MIN, 39.35); app(T + 45 * MIN, 39.4); assert.equal(sees(T + 45 * MIN).lat, 39.4); assert.equal(answer(g, { do: "live", live: L, pos: pos(0, 39.5) }, T + 51 * MIN, "427183").status, 404);
 s = sees(T + 53 * MIN); assert.equal(s.lat, undefined); assert.equal(s.left, 2 * MIN); ask("a", "sync", { pos: pos(0, 39.6) }, T + 54 * MIN); assert.equal(sees(T + 54 * MIN).lat, undefined);       // the page shares nothing there either
+const by = (t, v) => { const r = answer(g, { do: "live", live: L, pos: { ...pos(0, 39.15), v } }, t, "427183"); g = r.group; return r.status; }; assert.equal(by(T + 70 * MIN, 27), 404); assert.equal(sees(T + 70 * MIN).lat, undefined);       // drives past a resort on the highway: still gone
 app(T + 80 * MIN, 39.15); s = sees(T + 80 * MIN); assert.equal(s.lat, 39.15); assert.equal(s.left, undefined);       // back
 g = null; ask("a", "create", { name: "A", pos: pos(0, 39.6) }); ask("a", "sync", { pos: pos(0, 39.5) }, T + 40 * MIN); assert.equal(g.people[0].pos.lat, 39.5);       // on the way there: all normal
 g = null; ask("a", "create", { name: "A" }); ask("b", "join", { name: "B" });
@@ -147,7 +148,9 @@ w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const end5
 await later(1); assert.ok([...all.values()].every((o) => [...o.storage.data.keys()].every((k) => k === "people")));       // the end: nothing is left but the count of today's places, a plain number
 const kept = new Map(); let asked = 0; globalThis.caches = { default: { async match(u) { const x = kept.get(u); return x && x.end > clock ? new Response(x.text) : undefined; }, async put(u, r) { kept.set(u, { text: await r.text(), end: clock + 1e3 * r.headers.get("Cache-Control").match(/\d+/)[0] }); }, async delete(u) { kept.delete(u); } } };
 const get = PHONES.get; env.PHONES = { ...PHONES, get: (n) => { asked++; return get(n); } }; const wait = { waitUntil: (p) => p }, drive = () => worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(at(39.7)) }), env, wait);
-for (let i = 0; i < 100; i++) { await drive(); await later(12e3); } assert.equal(asked, 8);       // forgotten on a drive of 20 minutes: 100 positions, 8 questions to the book
+for (let i = 0; i < 100; i++) { await drive(); await later(12e3); } assert.equal(asked, 34);       // forgotten on a drive of 20 minutes: 100 positions, 2 questions to the book each minute
+{ const real = globalThis.setTimeout, held = []; globalThis.setTimeout = (f, ms) => { held.push(ms); f(); }; const fast = (v) => worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(at(39.7, { speed: v })) }), env, wait);
+  await fast(20); assert.equal(held.length, 0); await fast(55); await later(2 * MIN); await fast(55); assert.deepEqual(held, [45e3, 45e3]); globalThis.setTimeout = real; }       // in a car (55 knots) the answer comes late, so the app sends less; a skier gets it at once
 await drive(); w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await drive(); assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.7);       // a new group: at once there again
 await later(DAY + 864e5); delete globalThis.caches; assert.ok([...all.values()].every((o) => !o.storage.data.size));
 // with the owner's key: the server stops the app, and asks for a position. The message service is played here
@@ -157,9 +160,10 @@ const TOK = "tok_" + "a".repeat(40), phone = () => all.get(L).storage.data, said
 assert.equal(await send({ id: L, notificationToken: TOK }), "200 OK"); assert.equal(phone().get("token"), TOK);
 w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); assert.equal(w.d.remote, true); const c2 = w.d.code; assert.equal((await web({ do: "join", key: key("b"), name: "Ben", code: c2 })).d.remote, undefined);
 await send(at(39.15)); await later(4 * MIN); w = await web({ do: "sync", key: key("b"), code: c2 }); await Promise.all(jobs); assert.equal(said(), "positionSingle"); assert.ok(!JSON.stringify(w.d).includes(L)); assert.equal(w.d.ask, undefined);
-w = await web({ do: "leave", key: key("a"), code: c2, live: L }); assert.equal(w.d.stopped, true); assert.equal(said(), "positionStop"); const stopped = async () => (await web({ do: "stopped", live: L })).d.stopped; assert.equal(await stopped(), true);
+w = await web({ do: "leave", key: key("a"), code: c2, live: L }); assert.equal(w.d.stopped, true); assert.equal(said(), "positionStop"); const stopped = async () => { const { d } = await web({ do: "stopped", live: L }); return d.wait || d.stopped; }; assert.equal(await stopped(), 150e3);       // told, but not sure yet: ask again in 2.5 minutes
 await later(5 * MIN); await send(at(39.15)); assert.equal(said(), ""); assert.equal(await stopped(), false); await later(16 * MIN); await send(at(39.15)); assert.equal(said(), "positionStop");       // it sends on: again after 15 min
-w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); assert.equal(w.d.remote, true); await later(endOf(clock) - clock); assert.equal(said(), "positionStop"); assert.equal(await stopped(), true);       // 5 PM: by itself
+assert.equal(await stopped(), 150e3); await later(150e3); assert.equal(await stopped(), true);       // now it is silent: off
+w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); assert.equal(w.d.remote, true); await later(endOf(clock) - clock); assert.equal(said(), "positionStop"); await later(3 * MIN); assert.equal(await stopped(), true);       // 5 PM: by itself
 await later(864e5); w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await send(at(39.15)); await later(3 * MIN); await send(at(39.4)); await later(6 * MIN); await send(at(39.5)); await later(6 * MIN); assert.equal(said(), ""); await send(at(39.6)); assert.equal(said(), "positionStop");       // gone home
 reply = { responses: [{ success: false, error: { message: "Requested entity was not found. not registered" } }] }; await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); await later(16 * MIN); await send(at(39.15)); assert.equal(phone().get("token"), undefined); said();       // the app was deleted
 reply = {}; await send({ id: L, notificationToken: TOK }); await later(31 * 864e5); assert.ok([...all.values()].every((o) => !o.storage.data.size));       // 30 days later nothing is left
@@ -176,6 +180,12 @@ await web({ do: "sync", key: key("b"), code: c3, pos: pos() }); await later(2 * 
 await later(endOf(clock) - clock); let now5 = await sums(); assert.deepEqual(now5, { groups: 1, groups_2: 1, group_people: 2, positions: 14, min_all: 25, min_grey: 10, min_app: 23, min_app_grey: 10 }); assert.equal(batches, 3);
 w = await web({ do: "create", key: key("a"), name: "Ann" }); await web({ do: "leave", key: key("a"), code: w.d.code }); now5 = await sums(); assert.equal(now5.groups, 2); assert.equal(now5.groups_2, 1); assert.equal(now5.group_people, 3);       // made alone and left
 assert.ok(!/Ann|Ben|39\.|106|[0-9]{6}|0a0a/.test(JSON.stringify(db.prepare("SELECT what, n FROM uses").all()))); assert.ok([...all.values()].every((o) => !o.storage.data.get("group")));
+// does "stop" work? Told and silent, told and still on, or no message address: each phone once
+env.TRACCAR_KEY = "k".repeat(20); globalThis.fetch = async () => Response.json({ responses: [{ success: true }] }); const stops = async () => { const s = await sums(); return [s.stop_told, s.stop_late, s.stop_none]; };
+const drive2 = async () => { await send(at(39.15)); for (let i = 0; i < 40; i++) { await later(MIN); await send(at(39.6)); } };       // 40 minutes in the car
+w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await drive2(); assert.deepEqual(await stops(), [undefined, undefined, 1]); await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); assert.deepEqual(await stops(), [undefined, undefined, 1]);       // the first day of Traccar
+await send({ id: L, notificationToken: "tok_" + "a".repeat(40) }); w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await drive2(); assert.deepEqual(await stops(), [1, 1, 1]); await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); assert.deepEqual(await stops(), [1, 1, 1]);
+delete env.TRACCAR_KEY; globalThis.fetch = realFetch;
 env.VISITS.batch = async () => { throw new Error("full"); }; const err = console.error; console.error = () => {}; w = await web({ do: "create", key: key("a"), name: "Ann" }); assert.equal(w.status, 200); await Promise.all(jobs); console.error = err; delete env.VISITS;       // the numbers fail: the group works
 Date.now = realNow;
 console.log("server: all good");
