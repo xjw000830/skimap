@@ -4,12 +4,13 @@
  *   answer(group, question, now) -> { group, status, reply, ask }      group: as saved before (null: there is none); null back: delete it
  *                                                                  ask: helper apps that should send their position now (worker.js, class Phone)
  *
- * question: { do: "create" | "join" | "sync" | "leave", key, name, pos: { lat, lon, acc, age, v, h } }       v, h: speed (m/s) and direction, or null
+ * question: { do: "create" | "join" | "sync" | "stop" | "again" | "leave", key, name, pos: { lat, lon, acc, age, v, h } }       v, h: speed (m/s) and direction, or null
  *   key   a secret made by the phone; it tells who asks. Nobody else ever gets it: others see only a number.
  *   live  a second secret, only for the helper app Traccar Client, which sends the position while the phone is locked: { do: "live", live, pos }.
  *         It can only set the position of its person: no list, no names.
  *   age   how old the position is, in ms. Times of phones are not compared, because their clocks may be wrong.
- * To join = to share. To leave deletes the person and the position at once. Only the newest position is kept, never a track. */
+ * A person is live or not live. To join = to go live. "stop" deletes the position at once, and the person stays in the list as "Not live"; "again" = the button "Go live".
+ * "leave" (the page says it when somebody goes to another group) deletes the person too. A position is kept only at a resort, and only the newest one, never a track. */
 /* The rules, simple on purpose:
  *   page open (screen on)   it sends its position and asks for the others every 10 s (`every`); after `many` positions in a group (a very busy day) every 60 s
  *   helper app (locked)     Traccar Client sends always, also while the person stands still. iPhone: after 100 m (`metres`) or 60 s (`minute`);
@@ -69,21 +70,22 @@ export function tidy(group, now) {
 }
 /* One wild GPS point of a locked phone is not shown: faster than anybody skis. Two in a row: it is true */
 const wild = (p, pos) => p.pos && pos.at - p.pos.at < 120e3 && meters(p.pos, pos) > 35 * (pos.at - p.pos.at) / 1e3 + 100 && (p.odd = !p.odd);
-/* The day is over for who leaves the own resort: 10 minutes outside of it, and the position is deleted, nothing more is taken, and the helper app is told to stop.
- * No other resort brings somebody back, only the button "Share again" (do: "again"). The own resort = the first one where somebody stays for 15 minutes, so
- * who only drives past one in the morning (I-70 at Loveland) does not belong to it */
+/* Friends see somebody only at a resort: a position from anywhere else (home, the road) is deleted here and never sent to them, they read "Not at a resort" (away).
+ * Who is outside the own resort for 10 minutes is not live any more: nothing more is taken, and the helper app is told to stop. No other resort brings somebody back,
+ * only the button "Go live" (do: "again"). The own resort = the first one where somebody stays for 15 minutes, so who only drives past one in the morning (I-70 at
+ * Loveland) does not belong to it. -> true: not live */
 function home(p, now) {
   if (p.left) { p.pos = null; return true; }
   if (typeof p.hill !== "number") {
     const i = p.near && within(p.near.i, p.pos) ? p.near.i : HILLS.findIndex((_, k) => within(k, p.pos));
-    if (i < 0) { delete p.near; return false; }                         // on the way there
-    if (p.near?.i !== i) p.near = { i, at: now };
+    if (i < 0) { delete p.near; p.pos = null; p.away = true; return false; }       // on the way there
+    delete p.away; if (p.near?.i !== i) p.near = { i, at: now };
     if (now - p.near.at < RULE.settle) return false;
     p.hill = i; delete p.near;
   }
-  if (within(p.hill, p.pos)) { delete p.out; return false; }
-  p.out ??= now; if (now - p.out < RULE.away) return false;
-  p.left = now; p.pos = null; delete p.page; return true;
+  if (within(p.hill, p.pos)) { delete p.out; delete p.away; return false; }
+  p.out ??= now; p.pos = null; p.away = true; if (now - p.out < RULE.away) return false;
+  p.left = now; delete p.away; delete p.page; return true;
 }
 
 /* Sums for the owner's numbers (worker.js, "Visitor numbers"): how long people shared, and how long of that they were grey for the others, because the next
@@ -103,7 +105,7 @@ const pace = (group) => ((group.sent || 0) >= RULE.many ? RULE.slow : RULE.every
 const view = (group, me, now) => ({
   next: pace(group), metres: RULE.metres, minute: RULE.minute, android: RULE.android, ...(me.heard && { heard: now - me.heard }),       // heard: the last news from my helper app
   code: group.code, left: group.ends - now, you: me.n,
-  people: group.people.map((p) => ({ n: p.n, name: p.name, ...(p.pos && { lat: p.pos.lat, lon: p.pos.lon, acc: p.pos.acc, age: now - p.pos.at, ...(now - p.pos.at < 120e3 && { v: p.pos.v, h: p.pos.h }) }), ...(p.left && { left: now - p.left }) })),
+  people: group.people.map((p) => ({ n: p.n, name: p.name, ...(p.pos && { lat: p.pos.lat, lon: p.pos.lon, acc: p.pos.acc, age: now - p.pos.at, ...(now - p.pos.at < 120e3 && { v: p.pos.v, h: p.pos.h }) }), ...(p.away && { away: true }), ...(p.left && { left: now - p.left }), ...(p.off && { off: true }) })),       // left: not live since; off: because of the button "Stop"
 });
 
 export function answer(group, q, now, code) {
@@ -128,7 +130,7 @@ export function answer(group, q, now, code) {
     return { group: tidy(group, now), status: 200, reply: {} };
   }
   if (!me) {
-    if (q.do === "sync") return no(404, "gone");
+    if (q.do !== "create" && q.do !== "join") return no(404, "gone");
     const name = cleanName(q.name);
     if (!name) return no(400, "name");
     /* The name is in the group already: Safari and the Home Screen app of one iPhone do not know of each other, so somebody can join twice and
@@ -140,7 +142,8 @@ export function answer(group, q, now, code) {
     else group.people.push(me = { n: group.next++, key: q.key, name: freeName(group.people, name), pos: null });
   } else if (cleanName(q.name)) me.name = freeName(group.people, cleanName(q.name), me);
   if (cleanLive(q.live)) me.live = q.live;
-  if (q.do === "again") for (const k of ["left", "out", "hill", "near"]) delete me[k];
+  if (q.do === "again" || q.do === "stop") for (const k of ["left", "off", "out", "hill", "near", "away", "page"]) delete me[k];
+  if (q.do === "stop") Object.assign(me, { left: now, off: true, pos: null });
   if (take(me) && !home(me, now)) me.page = now;
   const ask = group.people.filter((p) => p !== me && p.live && p.heard && p.pos && now - Math.max(p.heard, p.page || 0) > RULE.silent && !(now - p.asked < RULE.ask));
   for (const p of ask) p.asked = now;

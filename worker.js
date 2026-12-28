@@ -233,8 +233,9 @@ export class Phone {
     if (what === "/out" && code === old) return yes(await this.end());
     if (what === "/ask") { const token = await this.store.get("token"); return yes(token && this.env.TRACCAR_KEY && await message(this.env, token, "positionSingle") === "ok"); }
     if (what === "/stop") { if (old) await this.none(); return yes(await this.stop()); }
-    /* Did it really stop? A message that was sent proves nothing. An app that is on sends at least once a minute, so after SURE without a position it is off. "wait 90000" = ask again then */
-    if (what === "/stopped") { const told = await this.store.get("told"), left = told + SURE - Date.now(); return !told || await this.store.get("still") ? yes(false) : left > 0 ? new Response(`wait ${left}`) : yes(true); }
+    /* Did it really stop? A message that was sent proves nothing. An app that is on sends at least once a minute, so after SURE without a position it is off. "wait 90000" = ask again then.
+     * The page asks only when the person is not live any more. So who was not told yet (the page saw first that somebody left the resort) is told now */
+    if (what === "/stopped") { if (!await this.store.get("told")) await this.stop(); const told = await this.store.get("told"), left = told + SURE - Date.now(); return !told || await this.store.get("still") ? yes(false) : left > 0 ? new Response(`wait ${left}`) : yes(true); }
     return yes(false);
   }
   /* The owner's numbers, each phone once in each group: told to stop (stop_told), sent on more than a minute after that (stop_late), or no message address, so nobody could tell it (stop_none).
@@ -268,9 +269,10 @@ async function group(request, env) {
   let came = false; const ask = async (code) => {
     const r = await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q, code }) }); came = r.headers.has("New");
     if (!r.ok || !cleanLive(q.live)) return r;                         // the page sends it once in each group
-    const d = await r.json(), yes = await (await book(env, q.live)(q.do === "leave" ? "out" : "in", q.do === "leave" ? code : `${code} ${Date.now() + d.left}${q.do === "again" ? " again" : ""}`)).text() === "yes";
+    const end = q.do === "leave" || q.do === "stop";
+    const d = await r.json(), yes = await (await book(env, q.live)(end ? "out" : "in", end ? code : `${code} ${Date.now() + d.left}${q.do === "again" ? " again" : ""}`)).text() === "yes";
     await globalThis.caches?.default?.delete(new URL(`/live/${q.live}`, request.url).href);
-    return Response.json({ ...d, [q.do === "leave" ? "stopped" : "remote"]: yes, ...(q.do !== "leave" && env.TRACCAR_KEY && { can: true }) }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ ...d, [end ? "stopped" : "remote"]: yes, ...(!end && env.TRACCAR_KEY && { can: true }) }, { headers: { "Cache-Control": "no-store" } });
   };
   if (q.do === "stopped") {                                            // the page asks after the end of a group; wait: not sure yet, ask again after so many ms
     const said = cleanLive(q.live) ? await (await book(env, q.live)("stopped")).text() : "", wait = +said.match(/^wait (\d+)/)?.[1];

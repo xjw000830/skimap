@@ -43,12 +43,12 @@ for (let i = 0; i < 1e4; i++) assert.equal(cleanCode(newCode())?.length, 6);
 assert.equal(cleanCode(" 427 183"), "427183"); assert.equal(cleanCode("042-917"), "042917"); assert.equal(cleanCode("42718A"), null); assert.equal(cleanCode("42718"), null);
 // the same name twice: the page asks; "yes" = the same person in another window (one dot), "no" = another one
 g = null; ask("a", "create", { name: "Ben" }); r = ask("b", "join", { name: "ben", twin: "ask" }); assert.equal(r.status, 409); assert.equal(r.reply.why, "twin"); assert.equal(g.people.length, 1);
-r = ask("b", "join", { name: "Ben", twin: "yes", pos: pos(0, 39.4) }); assert.equal(r.reply.people.length, 1); assert.equal(r.reply.you, 1); assert.equal(ask("a", "sync").reply.people[0].lat, 39.4); assert.ok(!JSON.stringify(r.reply).includes(key("b")));
+r = ask("b", "join", { name: "Ben", twin: "yes", pos: pos(0, 39.21) }); assert.equal(r.reply.people.length, 1); assert.equal(r.reply.you, 1); assert.equal(ask("a", "sync").reply.people[0].lat, 39.21); assert.ok(!JSON.stringify(r.reply).includes(key("b")));
 assert.equal(ask("b", "sync", { twin: "ask" }).reply.people[0].name, "Ben"); r = ask("c", "join", { name: "Ben", twin: "no" }); assert.equal(r.reply.people[1].name, "Ben 2");
 assert.equal(ask("d", "join", { name: "Cy", twin: "ask" }).reply.people.length, 3); ask("b", "leave"); assert.equal(ask("a", "sync").status, 404);       // left in one window = left
 // the helper app (a locked phone): only the position of its person
 const L = "0a".repeat(18); g = null; ask("a", "create", { name: "A", live: L }); ask("b", "join", { name: "B" });
-r = answer(structuredClone(g), { do: "live", live: L, pos: pos(0, 39.3) }, T + MIN, "427183"); assert.equal(r.status, 200); assert.deepEqual(r.reply, {}); assert.equal(r.group.people[0].pos.lat, 39.3); g = r.group;
+r = answer(structuredClone(g), { do: "live", live: L, pos: pos(0, 39.21) }, T + MIN, "427183"); assert.equal(r.status, 200); assert.deepEqual(r.reply, {}); assert.equal(r.group.people[0].pos.lat, 39.21); g = r.group;
 for (const live of ["0b".repeat(18), undefined, "x", key("b")]) assert.equal(answer(structuredClone(g), { do: "live", live, pos: pos() }, T, "427183").status, 404);
 assert.equal(answer(null, { do: "live", live: L, pos: pos() }, T, "427183").status, 404);
 r = ask("b", "sync", {}, T + 11 * MIN); assert.ok(!JSON.stringify(r.reply).includes(L)); assert.equal(r.reply.heard, undefined); assert.equal(ask("a", "sync", {}, T + 11 * MIN).reply.heard, 10 * MIN);
@@ -66,8 +66,8 @@ ask("a", "sync", { pos: { ...pos(0, 39.161), v: 9.04, h: 181 } }, T + 32 * MIN);
 // home: 10 min outside, after being at the resort
 for (const f of fs.readdirSync(new URL("../data", import.meta.url)).filter((f) => f.startsWith("geo_"))) for (const x of JSON.parse(fs.readFileSync(new URL(`../data/${f}`, import.meta.url)))) for (const [lat, lon] of x.lines.flat()) assert.ok(atResort({ lat, lon }), `${f} ${lat} ${lon}`);
 assert.equal(HILLS.length, 22); assert.ok(!atResort({ lat: 39.7392, lon: -104.9903 }));
-app(T + 40 * MIN, 39.35); app(T + 45 * MIN, 39.4); assert.equal(sees(T + 45 * MIN).lat, 39.4); assert.equal(answer(g, { do: "live", live: L, pos: pos(0, 39.5) }, T + 51 * MIN, "427183").status, 404);
-s = sees(T + 53 * MIN); assert.equal(s.lat, undefined); assert.equal(s.left, 2 * MIN); ask("a", "sync", { pos: pos(0, 39.6) }, T + 54 * MIN); assert.equal(sees(T + 54 * MIN).lat, undefined);       // the page shares nothing there either
+app(T + 40 * MIN, 39.35); app(T + 45 * MIN, 39.4); s = sees(T + 45 * MIN); assert.equal(s.lat, undefined); assert.equal(s.away, true); assert.equal(s.left, undefined); assert.ok(!/39\.4/.test(JSON.stringify(g))); assert.equal(answer(g, { do: "live", live: L, pos: pos(0, 39.5) }, T + 51 * MIN, "427183").status, 404);       // outside: at once not shown and not kept
+s = sees(T + 53 * MIN); assert.equal(s.lat, undefined); assert.equal(s.left, 2 * MIN); assert.equal(s.off, undefined); ask("a", "sync", { pos: pos(0, 39.6) }, T + 54 * MIN); assert.equal(sees(T + 54 * MIN).lat, undefined);       // the page shares nothing there either
 app(T + 80 * MIN, 39.15); assert.equal(sees(T + 80 * MIN).lat, undefined); assert.equal(sees(T + 80 * MIN).left, 29 * MIN);       // the own resort again, or another one: still gone
 ask("a", "again", { pos: pos(0, 39.15) }, T + 81 * MIN); s = sees(T + 81 * MIN); assert.equal(s.lat, 39.15); assert.equal(s.left, undefined); app(T + 82 * MIN, 39.151); assert.equal(sees(T + 82 * MIN).lat, 39.151);       // only the button
 // real ways, one position a minute: [minutes, lat, lon]; the result = the minute when it was cut, or null
@@ -79,7 +79,13 @@ ask("a", "again", { pos: pos(0, 39.15) }, T + 81 * MIN); s = sees(T + 81 * MIN);
   c = way([1, ...COPPER], [120, ...COPPER], [40, ...KEY], [90, ...KEY]); assert.ok(c > 131 && c < 150);                                     // a second resort: only with the button
   assert.equal(way([1, 40.579, -111.623], [60, 40.579, -111.623], [15, 40.57, -111.653], [40, 40.565, -111.665], [30, 40.579, -111.623]), null); }       // Alta and Snowbird are linked: on skis from one to the other and back
 g = null; ask("a", "create", { name: "A", live: L }); ask("b", "join", { name: "B" }); app(T + 80 * MIN, 39.15); s = sees(T + 80 * MIN); assert.equal(s.lat, 39.15); assert.equal(s.left, undefined);       
-g = null; ask("a", "create", { name: "A", pos: pos(0, 39.6) }); ask("a", "sync", { pos: pos(0, 39.5) }, T + 40 * MIN); assert.equal(g.people[0].pos.lat, 39.5);       // on the way there: all normal
+g = null; ask("a", "create", { name: "A", live: L, pos: pos(0, 39.6) }); ask("a", "sync", { pos: pos(0, 39.5) }, T + 40 * MIN); r = answer(structuredClone(g), { do: "live", live: L, pos: pos(0, 39.5) }, T + 41 * MIN, "427183"); assert.equal(r.status, 200); g = r.group;       // at home and on the way there: the app may send ...
+assert.equal(g.people[0].pos, null); s = ask("a", "sync", {}, T + 41 * MIN).reply; assert.equal(s.people[0].away, true); assert.equal(s.people[0].left, undefined); assert.equal(s.heard, 0); app(T + 50 * MIN, 39.15); ask("b", "join", { name: "B" }, T + 50 * MIN); s = sees(T + 50 * MIN); assert.equal(s.lat, 39.15); assert.equal(s.away, undefined);       // ... but nobody sees it; at the resort: live by itself
+// "Stop": not live, still in the group; only "Go live" brings the position back, without the code
+r = ask("a", "stop", { live: L }, T + 60 * MIN); assert.equal(r.status, 200); s = sees(T + 61 * MIN); assert.equal(s.off, true); assert.equal(s.left, MIN); assert.equal(s.lat, undefined); assert.equal(g.people.length, 2);
+assert.equal(answer(structuredClone(g), { do: "live", live: L, pos: pos(0, 39.15) }, T + 62 * MIN, "427183").status, 404); ask("a", "sync", { pos: pos(0, 39.15) }, T + 62 * MIN); assert.equal(sees(T + 62 * MIN).lat, undefined);
+ask("a", "again", { live: L, pos: pos(0, 39.151) }, T + 63 * MIN); s = sees(T + 63 * MIN); assert.equal(s.lat, 39.151); assert.equal(s.off, undefined); assert.equal(s.left, undefined);
+assert.equal(ask("x", "stop").status, 404);
 g = null; ask("a", "create", { name: "A" }); ask("b", "join", { name: "B" });
 const both = (lat, gap = 0) => { ask("b", "sync", { pos: pos(0, 39.2) }, T + 60 * MIN); return ask("a", "sync", { pos: pos(0, lat) }, T + 60 * MIN + gap).reply.next; };
 assert.equal(both(39.202), RULE.every); g.sent = RULE.many; assert.equal(both(39.202), RULE.slow);       // a very busy group: 60 s
@@ -146,14 +152,14 @@ const at = (lat, more = {}) => ({ id: L, lat, lon: -106.82, timestamp: Math.roun
 assert.equal(await send(at(39.1)), "200 OK"); assert.equal(all.get(L).storage.data.size, 0);       // no group: nothing is kept
 w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const c1 = w.d.code, saved = () => all.get(c1).storage.data.get("group")?.people[0];
 await send(at(39.2)); assert.equal(saved().pos.lat, 39.2); assert.ok(!/batt|3000/.test(JSON.stringify(all.get(c1).storage.data.get("group"))));
-await later(10 * MIN); await send(at(39.3, { timestamp: Math.round(clock / 1e3) - 100 })); assert.equal(saved().pos.at, clock);       // the clock of the phone is a little wrong
-await later(MIN); await send(at(39.4, { timestamp: Math.round(clock / 1e3) - 3600 })); assert.equal(saved().pos.lat, 39.3);       // an old position does not go back in time
-for (const bad of [{ id: L, notificationToken: "x" }, at("x"), at(""), at(95), at(39.9, { id: "1234" }), at(39.9, { id: "0b".repeat(18) })]) assert.equal(await send(bad), "200 OK"); assert.equal(saved().pos.lat, 39.3);
+await later(10 * MIN); await send(at(39.21, { timestamp: Math.round(clock / 1e3) - 100 })); assert.equal(saved().pos.at, clock);       // the clock of the phone is a little wrong
+await later(MIN); await send(at(39.22, { timestamp: Math.round(clock / 1e3) - 3600 })); assert.equal(saved().pos.lat, 39.21);       // an old position does not go back in time
+for (const bad of [{ id: L, notificationToken: "x" }, at("x"), at(""), at(95), at(39.9, { id: "1234" }), at(39.9, { id: "0b".repeat(18) })]) assert.equal(await send(bad), "200 OK"); assert.equal(saved().pos.lat, 39.21);
 assert.equal((await web({ do: "live", live: L, code: c1, pos: pos() })).status, 400);       // only through /live
-w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await web({ do: "leave", key: key("a"), code: c1, live: L }); await send(at(39.5));       // another group; the late goodbye to the old one changes nothing
-assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.5); assert.equal(all.get(c1).storage.data.size, 0);
-await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); assert.equal(all.get(L).storage.data.size, 0); assert.equal(await send(at(39.6)), "200 OK");
-w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const end5 = endOf(clock); await later(end5 - clock - 1); await send(at(39.7)); assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.7);
+w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await web({ do: "leave", key: key("a"), code: c1, live: L }); await send(at(39.13));       // another group; the late goodbye to the old one changes nothing
+assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.13); assert.equal(all.get(c1).storage.data.size, 0);
+await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); assert.equal(all.get(L).storage.data.size, 0); assert.equal(await send(at(39.16)), "200 OK");
+w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const end5 = endOf(clock); await later(end5 - clock - 1); await send(at(39.14)); assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.14);
 await later(1); assert.ok([...all.values()].every((o) => [...o.storage.data.keys()].every((k) => k === "people")));       // the end: nothing is left but the count of today's places, a plain number
 const kept = new Map(); let asked = 0; globalThis.caches = { default: { async match(u) { const x = kept.get(u); return x && x.end > clock ? new Response(x.text) : undefined; }, async put(u, r) { kept.set(u, { text: await r.text(), end: clock + 1e3 * r.headers.get("Cache-Control").match(/\d+/)[0] }); }, async delete(u) { kept.delete(u); } } };
 const get = PHONES.get; env.PHONES = { ...PHONES, get: (n) => { asked++; return get(n); } }; const wait = { waitUntil: (p) => p }, drive = () => worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(at(39.7)) }), env, wait);
@@ -162,7 +168,7 @@ for (let i = 0; i < 100; i++) { await drive(); await later(12e3); } assert.equal
   await fast(20); assert.equal(held.length, 0); await fast(55); await later(2 * MIN); await fast(55); assert.deepEqual(held, [45e3, 45e3]); held.length = 0;
   w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const go = (lat, v) => worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(at(lat, { speed: v })) }), env, wait);
   await go(39.15, 25); assert.deepEqual(held, []); await go(39.151, 30); assert.deepEqual(held, [8e3]); await later(MIN); await go(39.4, 55); await later(MIN); await go(39.41, 55); assert.deepEqual(held, [8e3, 30e3, 30e3]); await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); globalThis.setTimeout = real; }       // in a car (55 knots) the answer comes late, so the app sends less; a skier gets it at once
-await drive(); w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await drive(); assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.7);       // a new group: at once there again
+await drive(); w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await drive(); assert.equal(all.get(w.d.code).storage.data.get("group").people[0].away, true);       // a new group: at once there again
 await later(DAY + 864e5); delete globalThis.caches; assert.ok([...all.values()].every((o) => !o.storage.data.size));
 // with the owner's key: the server stops the app, and asks for a position. The message service is played here
 const sentTo = [], realFetch = globalThis.fetch; let reply = { responses: [{ success: true }] }; env.TRACCAR_KEY = "k".repeat(20);
@@ -174,6 +180,10 @@ await send(at(39.15)); await later(4 * MIN); w = await web({ do: "sync", key: ke
 w = await web({ do: "leave", key: key("a"), code: c2, live: L }); assert.equal(w.d.stopped, true); assert.equal(said(), "positionStop"); const stopped = async () => { const { d } = await web({ do: "stopped", live: L }); return d.wait || d.stopped; }; assert.equal(await stopped(), 150e3);       // told, but not sure yet: ask again in 2.5 minutes
 await later(5 * MIN); await send(at(39.15)); assert.equal(said(), ""); assert.equal(await stopped(), false); await later(16 * MIN); await send(at(39.15)); assert.equal(said(), "positionStop");       // it sends on: again after 15 min
 assert.equal(await stopped(), 150e3); await later(150e3); assert.equal(await stopped(), true);       // now it is silent: off
+w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); w = await web({ do: "stop", key: key("a"), code: w.d.code, live: L }); assert.equal(w.d.stopped, true); assert.equal(said(), "positionStop"); assert.equal(w.d.people[0].off, true); await later(16 * MIN);       // "Stop", then "Go live" in the same group
+w = await web({ do: "again", key: key("a"), code: w.d.code, live: L }); assert.equal(w.d.remote, true); await send(at(39.15)); assert.equal(said(), ""); assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.15);
+for (let i = 0; i < 16; i++) { await later(MIN); await web({ do: "sync", key: key("a"), code: w.d.code, pos: pos() }); } for (let i = 0; i < 12; i++) { await later(MIN); await web({ do: "sync", key: key("a"), code: w.d.code, pos: pos(0, 39.4) }); }
+assert.equal(said(), ""); assert.equal(await stopped(), 150e3); assert.equal(said(), "positionStop");       // the page saw first that somebody left the resort: its question tells the app to stop
 w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); assert.equal(w.d.remote, true); await later(endOf(clock) - clock); assert.equal(said(), "positionStop"); await later(3 * MIN); assert.equal(await stopped(), true);       // 5 PM: by itself
 await later(864e5); w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await send(at(39.15)); await later(16 * MIN); await send(at(39.15)); await later(3 * MIN); await send(at(39.4)); await later(6 * MIN); await send(at(39.5)); await later(6 * MIN); assert.equal(said(), ""); await send(at(39.6)); assert.equal(said(), "positionStop");       // gone home
 reply = { responses: [{ success: false, error: { message: "Requested entity was not found. not registered" } }] }; await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); await later(16 * MIN); await send(at(39.15)); assert.equal(phone().get("token"), undefined); said();       // the app was deleted
@@ -185,8 +195,8 @@ env.VISITS = { prepare: (q) => ({ q, v: [], bind: (...v) => ({ q, v }) }), batch
 const sums = async () => { await Promise.all(jobs); return Object.fromEntries(db.prepare("SELECT what, n FROM uses WHERE period = 'all time'").all().map((r) => [r.what, r.n])); };
 clock = Date.parse("2027-01-10T10:00-07:00"); w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const c3 = w.d.code; assert.deepEqual(await sums(), { groups: 1, group_people: 1 });
 await web({ do: "join", key: key("b"), name: "Ben", code: c3 }); assert.deepEqual(await sums(), { groups: 1, groups_2: 1, group_people: 2 }); assert.equal(batches, 2);
-for (let i = 0; i <= 10; i++) { await send(at(39.6)); await later(MIN); }                       // 10 minutes shared with the helper app ...
-await later(12 * MIN); await send(at(39.6));                                              // ... then 13 without a word: 10 of them grey
+for (let i = 0; i <= 10; i++) { await send(at(39.16)); await later(MIN); }                       // 10 minutes shared with the helper app ...
+await later(12 * MIN); await send(at(39.16));                                              // ... then 13 without a word: 10 of them grey
 await web({ do: "sync", key: key("b"), code: c3, pos: pos() }); await later(2 * MIN); await web({ do: "sync", key: key("b"), code: c3, pos: pos() }); assert.equal(batches, 2);       // positions alone write nothing
 await later(endOf(clock) - clock); let now5 = await sums(); assert.deepEqual(now5, { groups: 1, groups_2: 1, group_people: 2, positions: 14, min_all: 25, min_grey: 10, min_app: 23, min_app_grey: 10 }); assert.equal(batches, 3);
 w = await web({ do: "create", key: key("a"), name: "Ann" }); await web({ do: "leave", key: key("a"), code: w.d.code }); now5 = await sums(); assert.equal(now5.groups, 2); assert.equal(now5.groups_2, 1); assert.equal(now5.group_people, 3);       // made alone and left
