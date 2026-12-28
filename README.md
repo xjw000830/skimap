@@ -175,7 +175,7 @@ Friends in a group see each other on the map. The button with two people stands 
   - Green "Live until 5 PM, also when locked": all is well, no button.
   - Red "Not live when locked since 2:10 PM" with "Fix it": Traccar should send and does not. The first tap opens Traccar again, the second one connects it again, and then the card also names the switch in the settings.
   - Gone home (10 minutes outside the resort): the green button "Go live". Only when Traccar really sends on after the end: red, "Stop Traccar".
-  - Green "Traccar is on. You can lock your phone": right after Traccar opened. Nobody waits for the first position. It comes by itself (up to a minute or so later) and then the green line says "Live until 5 PM".
+  - Green "Traccar is on. You can close this page": right after Traccar opened. Nobody waits for the first position. It comes by itself (up to a minute or so later) and then the green line says "Live until 5 PM".
     When none comes for about 75 to 90 s, the card and the button on the map get red ("Check", "Fix it"). The check is needed most after the first set-up: without "Always" iOS holds back every position of a locked phone ("Permissions" below).
   - Only two waits have a bar and "About 10 s left" (`wait`): step 4 of the set-up on an iPhone (13 s, because iOS asks its last question only then), and after "Fix it". All times are times of the clock and are saved
     (`me.app.run`): they run on while the page is closed or the phone is locked. Each wait has an end: green, or red with "Fix it".
@@ -239,14 +239,14 @@ Friends in a group see each other on the map. The button with two people stands 
       - The second question: "Change to Always Allow" sends at once, also locked. "Keep Only While Using" sends only after Traccar was opened once more, so one more "Go live", then also locked.
       - A page cannot make the second question come, and Safari opens no link to the Settings app ("address is invalid"; `App-prefs:`, `settings-navigation:` and `app-settings:` tried, simulator, iOS 27.3).
     - So the page works with every answer (many users just tap one); only the last question has a picture of the best one. The set-up has 4 steps: get the app, connect, "Go live", and the test (`first`, `testing`, `again`, `testView` in `web/friends.js`).
-      A green check comes only at the real end, when a position came from the background; before, people saw a check and then one more step. Step 4:
-      1. Back from Traccar: a bar "Setting up…", 13 s on an iPhone. On later days: a bar "Going live…", up to 60 s, "You can lock your phone." Mostly it is green already when the person comes back from Traccar.
+      A green check comes only when nothing is left to do; before, people saw a check and then one more step. Step 4:
+      1. Back from Traccar: a bar "Setting up…", 13 s on an iPhone. On later days no bar: "Traccar is on. You can close this page." at once.
          Whoever comes back to the page sees no warning before the first new answer of the server (`judged`): before, old news showed a wrong card for half a second.
       2. First time on an iPhone, when the bar is full: two still pictures, "Return to the Home Screen" and "Tap Change to Always Allow" (`LAST`; a moving picture was hard to understand). On the Home Screen the second question comes. Who goes there earlier by themself gets the
          question there too, if it is more than about 12 s after Traccar. Step 4 has no "Later" or "Back"; who closes the card (×) finds "Stay live when locked" in the group, and it goes on there. After "Allow Once" it is not needed.
          Why 13 s (log of `locationd` in the simulator, and the recording of 2026-12-23): iOS counts Traccar as "in use" for 10 s after it left the screen; after that it needs one new position; and it asks only at
          the moment somebody arrives on the Home Screen. Who arrives too early waits there for nothing (8 s after Traccar: no question in 16 s; the next arrival: at once).
-      3. Back from the Home Screen: "Almost done…" with a bar and the time left, "You can leave this page.", until a position from the background came (up to 60 s after the last one): the green line.
+      3. Back from the Home Screen: "Traccar is on. You can close this page." at once; "Live until 5 PM" when a position from the background came (up to 60 s after the last one).
       4. None in 75 s after the last one ("Keep Only While Using"): the red line with "Fix it" (opens Traccar once more, which is enough). After that also: Settings › Apps › Traccar Client › Location: Always.
       5. No position at all, not even while Traccar was open ("Don't Allow"): the page says so after 20 s and names the setting. Only in the first set-up: later, a Traccar that
          runs already sends once a minute, so in a new group the first position can take 60 s. Then the page waits the full 90 s before any warning (2026-12-27: it blamed the setting after 20 s, wrongly).

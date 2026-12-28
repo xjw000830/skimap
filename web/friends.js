@@ -250,8 +250,8 @@ const Friends = (() => {
     }
     if (F.fresh) return '<p class="what">Opening Traccar…</p>' + row();
     /* Nobody waits for the first position: it comes by itself, also with a locked phone. When none comes, this card and the button on the map get red. Only after "Fix it" somebody wants to know if it helped */
-    if (!me.app.fix && (waiting() || !judged())) return `<p class="okay">${CHECK}Traccar is on. You can lock your phone.</p>${row()}`;
-    if (waiting() || !judged()) return wait("Checking…", strict() ? Math.max(F.from + 10e3, (F.heard > F.from - gap ? F.heard : F.from) + gap + 5e3) : F.from + gap, "You can lock your phone.");
+    if (!me.app.fix && (waiting() || !judged())) return `<p class="okay">${CHECK}Traccar is on. You can close this page.</p>${row()}`;
+    if (waiting() || !judged()) return wait("Checking…", strict() ? Math.max(F.from + 10e3, (F.heard > F.from - gap ? F.heard : F.from) + gap + 5e3) : F.from + gap, "You can close this page.");
     return broken();
   }
   /* One card for every trouble with Traccar, and one button. Its first tap opens Traccar again (enough after a restart of the phone, or after "Keep Only While Using"); the second one connects it again: its question "Apply new configuration?" is easy to miss under "Enjoying Traccar Client?"
