@@ -58,6 +58,7 @@ const Friends = (() => {
     }
     if (ready() && !me.app.on && !off() && F.tapped && F.heard > F.tapped) { me.app.on = true; delete me.app.still; F.due = 0; keep(); if (opened()) { render(); fit(); } }       // it sends, whatever this page thinks: "Open" was tapped late
     if (F.tapped && testing() && (F.heard > F.tapped || strict() && F.heard > me.app.test + 60e3)) { globalThis.Used?.(me.app.ok ? "live_ok" : "setup_done"); me.app.ok = true; for (const k of ["test", "home", "fix"]) delete me.app[k]; F.due = 0; keep(); F.form = F.form === "app" ? "start" : F.form; if (opened()) { render(); fit(); } }
+    if (me.app?.test && !me.app.may && F.heard > me.app.test) { me.app.may = true; save(); }
     if (F.watch == null && !F.blocked) locate();                        // after the test above: when Traccar just sent, no question of the browser is needed
     F.people = d.people.map((p) => ({ ...p, at: F.at - p.age, gone: p.left != null ? F.at - p.left : null, me: p.n === d.you, color: p.n === d.you ? YOU : COLORS[(p.n - 1) % COLORS.length] }))
       .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
@@ -225,7 +226,7 @@ const Friends = (() => {
   }
   /* The wait after each "Go live". The first time (and after "Fix it") a position counts only when it was sent after this page came back, so while Traccar is in the background: only that
    * proves that a locked phone works (`strict`). Why: README.md, "Permissions". Later days: the first position after the tap is enough, so it takes a few seconds, not a minute.
-   * me.app.test = when "Go live" was tapped, until a position came; me.app.home = the last step (LAST) was done; F.due = until when a position may still come;
+   * me.app.test = when "Go live" was tapped, until a position came; me.app.home = the last step was done (iPhone: LAST; Android: back from Traccar); me.app.may = Traccar sent once, so its first location question was answered; F.due = until when a position may still come;
    * Away for long (phone locked, another app): a position sent a minute or more after the tap is the same proof, because then Traccar was in the background too. So whoever comes back late finds the
    * green line and not a new wait. All times are times of the clock: they run on while this page is closed or the phone is locked.
    * F.ready = when the iPhone can ask its last question: 10 s after Traccar left the screen, and a new position. It asks only at the moment somebody arrives on the Home Screen, so nobody may go there too early */
@@ -234,7 +235,7 @@ const Friends = (() => {
     if (document.hidden) { if (F.last && opened()) { me.app.home = true; F.back = true; keep(); } return; }       // away from the last step: on the Home Screen
     F.seen = Date.now();
     if (F.back) { F.back = false; F.from = Date.now(); F.due = Math.max(F.from + 15e3, (F.heard || F.tapped) + 75e3); keep(); render(); if (opened()) fit(); }       // Traccar sends 60 s after its last position, or at once when that is over
-    if (!F.fresh || !testing()) return; F.fresh = false; F.from = Date.now(); if (strict()) F.tapped = F.from; F.due = F.from + (strict() ? 90e3 : 75e3); F.ready = F.from + 13e3; keep(); if (F.form === "app") F.form = "start"; if (opened()) { render(); fit(); }       // once after "Go live", not at each look at the page
+    if (!F.fresh || !testing()) return; F.fresh = false; if (!IPHONE) me.app.home = true; F.from = Date.now(); if (strict()) F.tapped = F.from; F.due = F.from + (strict() ? 90e3 : 75e3); F.ready = F.from + 13e3; keep(); if (F.form === "app") F.form = "start"; if (opened()) { render(); fit(); }       // once after "Go live", not at each look at the page
   };
   const waiting = () => Date.now() < F.due && !(F.heard > F.tapped);       // just tapped "Go live", and no position since: an older one does not count
   const first = () => !!me.code && !!me.app?.on && !!me.app.test && !me.app.ok && IPHONE && !me.app.home && me.app.m === setup() && !off() && !F.later;       // an iPhone has a step 4 in the set-up; F.later = the person closed the card (×): the yellow line then opens it again
@@ -251,8 +252,8 @@ const Friends = (() => {
     }
     if (F.fresh) return '<p class="what">Opening Traccar…</p>' + row();
     /* Nobody waits for the first position: it comes by itself, also with a locked phone. When none comes, this card and the button on the map get red. Only after "Fix it" somebody wants to know if it helped */
-    if (!me.app.fix && (waiting() || !judged())) return `<p class="okay">${CHECK}Traccar is on. You can close this page.</p>${row()}`;
-    if (waiting() || !judged()) return wait("Checking…", strict() ? Math.max(F.from + 10e3, (F.heard > F.from - gap ? F.heard : F.from) + gap + 5e3) : F.from + gap, "You can close this page.");
+    if (!me.app.fix && (waiting() || !judged())) return `<p class="okay">${CHECK}Traccar is on, sharing in the background</p>${row()}`;
+    if (waiting() || !judged()) return wait("Checking…", strict() ? Math.max(F.from + 10e3, (F.heard > F.from - gap ? F.heard : F.from) + gap + 5e3) : F.from + gap, "This runs in the background.");
     return broken();
   }
   /* One card for every trouble with Traccar, and one button. Its first tap opens Traccar again (enough after a restart of the phone, or after "Keep Only While Using"); the second one connects it again: its question "Apply new configuration?" is easy to miss under "Enjoying Traccar Client?"
@@ -288,7 +289,9 @@ const Friends = (() => {
   const RESUME = '<button class="big green" data-do="resume">Resume</button>';
   /* Yellow, on purpose: the reason to get Traccar. One button for all: the first time to the set-up, later straight to Traccar */
   const only = () => note("warn", "Friends see you only while this page is open and your phone is unlocked.") + row('<button class="big" data-do="stay">Stay live when locked</button>');
-  const ready = () => !!me.app?.ok && me.app.m === setup();             // set up, and the server has no new rule
+  /* Set up, and the server has no new rule. The person is ready after the last step (home), not only when the check behind it worked (ok, a minute later): who left the first group
+   * before that, was sent to step 3 again in the next one, "tap Allow While Using App", and Traccar asked nothing (recording of 2026-12-28) */
+  const ready = () => !!(me.app?.ok || me.app?.home) && me.app.m === setup();
   const until = () => fmt(me.ends + 1800e3, { hour: "numeric" });       // "5 PM", also when the clock of the phone is a few minutes wrong
   function renderApp() {                                                // in the group: one line and one button
     const el = $("#app"); if (!el) return;
@@ -301,7 +304,7 @@ const Friends = (() => {
         now === 1 ? `<img class="appicon" src="traccar.png" alt="" width="52" height="52">` + step("Get Traccar Client", "This free app shares your location when your phone is locked.", `<a class="big" href="${STORE}" target="_blank" rel="noopener" data-do="getApp">Open ${IPHONE ? "App Store" : "Google Play"}</a>`)
         : now === 2 ? step("Connect Traccar", `Traccar asks “Apply new configuration?” Tap <b>OK</b>.${me.app.can && !me.app.remote ? " Then swipe Traccar <b>closed</b>." : ""}`, '<button class="big" data-do="setUpApp">Connect</button>')       // closed: only at its start Traccar tells our server its message address, and without that nobody can stop it on the way home. can: the server has the key for such messages; remote: it has this address already
         : now === 4 ? testView()
-        : step("Start sharing", IPHONE ? "In Traccar: tap <b>Allow While Using App</b>." : "In Traccar: allow everything, location <b>all the time</b>.", '<button class="big green" data-do="startApp">Go live</button>')}`       // Android: README.md, "Permissions"
+        : step("Start sharing", me.app.may || me.app.home ? "This turns Traccar on." : IPHONE ? "In Traccar: tap <b>Allow While Using App</b>." : "In Traccar: allow everything, location <b>all the time</b>.", '<button class="big green" data-do="startApp">Go live</button>')}`       // Android: README.md, "Permissions"
       : off() ? (me.app?.on && me.app.still ? `${STILL()}${row(STOPAPP)}` : row(RESUME))
       : on && !set ? broken() : on && testing() ? testView() : on && F.lost ? row() : on && appQuiet() ? broken()
       : on ? `<p class="okay">${CHECK}${mineAway ? "Ready. You go live at the resort" : `Live until ${until()}, also when locked`}</p>${row()}` : only();
