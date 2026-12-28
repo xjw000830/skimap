@@ -267,7 +267,7 @@ async function group(request, env) {
     if (!r.ok || !cleanLive(q.live)) return r;                         // the page sends it once in each group
     const d = await r.json(), yes = await (await book(env, q.live)(q.do === "leave" ? "out" : "in", q.do === "leave" ? code : `${code} ${Date.now() + d.left}${q.do === "again" ? " again" : ""}`)).text() === "yes";
     await globalThis.caches?.default?.delete(new URL(`/live/${q.live}`, request.url).href);
-    return Response.json({ ...d, [q.do === "leave" ? "stopped" : "remote"]: yes }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ ...d, [q.do === "leave" ? "stopped" : "remote"]: yes, ...(q.do !== "leave" && env.TRACCAR_KEY && { can: true }) }, { headers: { "Cache-Control": "no-store" } });
   };
   if (q.do === "stopped") {                                            // the page asks after the end of a group; wait: not sure yet, ask again after so many ms
     const said = cleanLive(q.live) ? await (await book(env, q.live)("stopped")).text() : "", wait = +said.match(/^wait (\d+)/)?.[1];

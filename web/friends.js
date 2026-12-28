@@ -41,7 +41,7 @@ const Friends = (() => {
     } catch { throw new Error("net"); }
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.why || "net");
-    if (live && what !== "leave") { me.app.code = d.code; me.app.remote = d.remote; save(); }
+    if (live && what !== "leave") { me.app.code = d.code; me.app.remote = d.remote; me.app.can = d.can; save(); }
     return d;
   }
   function take(d) {                                                    // the newest list from the server
@@ -186,7 +186,7 @@ const Friends = (() => {
   }
   let unloading = false; addEventListener("pagehide", () => { unloading = true; }); addEventListener("pageshow", () => { unloading = false; });       // a reload, not an app link (that also fires "beforeunload")
   function noApp() {                                                    // Traccar is gone: set it up again, from the first step
-    const was = { ...me.app }, tapped = F.tapped; me.app = { key: me.app.key, code: me.app.code }; save(); F.gone = true; F.tapped = F.due = 0;
+    const was = { ...me.app }, tapped = F.tapped; me.app = { key: me.app.key, code: me.app.code, can: me.app.can }; save(); F.gone = true; F.tapped = F.due = 0;
     if (me.code) { F.form = "app"; if (opened()) { render(); fit(); } else open(); } else { render(); renderButton(); toast("Traccar is not on this phone", 3500, "warn"); }
     return () => { me.app = was; save(); F.gone = false; F.tapped = tapped; render(); renderButton(); if (opened()) fit(); };
   }
@@ -253,7 +253,7 @@ const Friends = (() => {
         now === 1 ? `<a class="big" href="${STORE}" target="_blank" rel="noopener" data-do="getApp">Get Traccar Client</a><button class="big two" data-do="gotApp">I have it</button>`
         : now === 2 ? '<p class="tapit">Tap <b>OK</b> for new configuration</p><button class="big" data-do="setUpApp">Connect</button>'
         : now === 4 ? testView()
-        : `<p class="tapit">First swipe Traccar <b>closed</b></p><button class="big green" data-do="startApp">Go live</button><p class="tapit then">${IPHONE ? "Then tap <b>Allow While Using App</b>" : "Then allow all, location <b>all the time</b>. Battery: Unrestricted"}</p>`}`       // closed: only at its start Traccar tells our server its message address, and without that nobody can stop it on the way home. Android: README.md, "Permissions"
+        : `${me.app.can && !me.app.remote ? '<p class="tapit">First swipe Traccar <b>closed</b></p>' : ""}<button class="big green" data-do="startApp">Go live</button><p class="tapit then">${IPHONE ? "Then tap <b>Allow While Using App</b>" : "Then allow all, location <b>all the time</b>. Battery: Unrestricted"}</p>`}`       // closed: only at its start Traccar tells our server its message address, and without that nobody can stop it on the way home. can: the server has the key for such messages; remote: it has this address already. Android: README.md, "Permissions"
       : F.home ? (me.app?.on ? stillOn() : '<button class="big" data-do="again">Share again</button>')
       : on && !set ? `${note("warn", "Traccar needs new settings, or you turn grey.")}<button class="big" data-do="app">Connect Traccar again</button>`
       : on ? say : ready() ? ONLY() + GO : `${ONLY()}<button class="big" data-do="app">${me.app?.ok ? "Connect Traccar again" : "Share when locked too"}</button>`;
