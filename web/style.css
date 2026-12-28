@@ -52,13 +52,13 @@ button { font: inherit; cursor: pointer; }
    so the width is always the same. A tap opens the list */
 .pick { position: relative; flex: none; }
 .pick .ask { display: flex; flex-direction: column; justify-content: center; gap: 4px; position: relative; height: 38px; padding: 0 7px; border: 0; border-radius: 10px; background: none; color: var(--ink2); font-size: 15px; line-height: 17px; font-weight: 600; white-space: nowrap; }
-.pick .ask:hover, .pick .ask[aria-expanded="true"] { color: var(--accent); }
+.pick .ask[aria-expanded="true"] { color: var(--accent); } @media (hover: hover) { .pick .ask:hover { color: var(--accent); } }
 .pick .ask::after { content: ""; position: absolute; inset: -4px -1px; }
 .parts { display: flex; gap: 2px; align-self: stretch; height: 6px; } .parts u { flex: 1 1 8px; } .parts u:first-child { border-radius: 3px 0 0 3px; } .parts u:last-child { border-radius: 0 3px 3px 0; } .parts .off { background: none; border: 1px solid var(--dim); }
 .pick u { background: var(--c); } u.co { --c: #1f6fe5; } u.ut { --c: #1fa463; } u.ikon { --c: #092340; } u.epic { --c: #ee6b0a; } u.other { --c: #7a8798; }
 @media (prefers-color-scheme: dark) { u.co { --c: #4d92ff; } u.ut { --c: #35c27e; } u.ikon { --c: #4f82ba; } u.other { --c: #9aa7b8; } }
 .drop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 950; width: 226px; padding: 6px; border-radius: 16px; background: var(--raised); box-shadow: 0 8px 30px #0004, 0 0 0 1px var(--line); }
-.drop button { display: flex; align-items: center; gap: 10px; width: 100%; height: 46px; padding: 0 10px; border: 0; border-radius: 11px; background: none; color: var(--ink); font-size: 16px; font-weight: 600; white-space: nowrap; } .drop button:hover { background: var(--hover); }
+.drop button { display: flex; align-items: center; gap: 10px; width: 100%; height: 46px; padding: 0 10px; border: 0; border-radius: 11px; background: none; color: var(--ink); font-size: 16px; font-weight: 600; white-space: nowrap; } @media (hover: hover) { .drop button:hover { background: var(--hover); } }
 .drop small { font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .drop i { flex: none; margin-left: auto; width: 24px; height: 24px; border: 2px solid var(--closed); border-radius: 50%; } .drop i svg { display: none; width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .drop [aria-pressed="true"] i { border-color: #1f4e9e; background: #1f4e9e; } .drop [aria-pressed="true"] i svg { display: block; } .drop [aria-pressed="false"] .n { opacity: .5; } #state .n { display: flex; align-items: center; gap: 9px; } #state .n u { width: 12px; height: 12px; border-radius: 50%; }
@@ -67,18 +67,18 @@ button { font: inherit; cursor: pointer; }
 #tabs { grid-area: 2 / 1 / 3 / 3; display: flex; padding: 0 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: none; }
 #tabs::-webkit-scrollbar { display: none; }
 #tabs button { flex: none; border: 0; border-block: 3px solid transparent; background: none; color: var(--ink2); padding: 0 11px; font-weight: 550; white-space: nowrap; }
-#tabs button:hover { color: var(--accent); }
+@media (hover: hover) { #tabs button:hover { color: var(--accent); } }
 #tabs button.on { border-bottom-color: var(--accent); color: var(--accent); font-weight: 700; }
 #tabs button[data-first] { margin-left: 13px; position: relative; }         /* a thin line between the passes */
 #tabs button[data-first]::before { content: ""; position: absolute; left: -7px; top: 22%; bottom: 22%; border-left: 1px solid var(--edge); }
 #tabs small { display: none; }              /* only on a phone */
 /* refresh: at the end of the weather buttons, and in the corner of the map */
 .rf { display: flex; align-items: center; gap: 6px; border: 0; background: none; border-radius: 999px; padding: 6px 10px; font-size: 12.5px; font-weight: 550; color: var(--muted); white-space: nowrap; }
-.rf:hover { color: var(--accent); } .rf i { font-style: normal; }
+@media (hover: hover) { .rf:hover { color: var(--accent); } } .rf i { font-style: normal; }
 .rf svg { width: 15px; height: 15px; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 /* the button at the right end of the top bar (Share, Add to Home Screen) and its menu */
 #more { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink2); }
-#more:hover, #more[aria-expanded="true"] { background: #8883; } #more::after { content: ""; position: absolute; inset: -8px -5px -8px -2px; }
+#more[aria-expanded="true"] { background: #8883; } @media (hover: hover) { #more:hover { background: #8883; } } #more::after { content: ""; position: absolute; inset: -8px -5px -8px -2px; }
 #more svg, #menu svg, #how svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #menu { position: absolute; top: calc(100% - 2px); right: 8px; z-index: 950; min-width: 210px; padding: 6px; border-radius: 16px; background: var(--raised); box-shadow: 0 8px 30px #0004, 0 0 0 1px var(--line); }
 #menu button { display: flex; align-items: center; gap: 12px; width: 100%; height: 46px; padding: 0 14px 0 12px; border: 0; border-radius: 11px; background: none; color: var(--ink); font-size: 16px; font-weight: 550; white-space: nowrap; }
@@ -86,7 +86,7 @@ button { font: inherit; cursor: pointer; }
 .seg2 { display: inline-flex; margin-left: auto; border-radius: 9px; background: var(--soft); padding: 2px; } .seg2 b { padding: 3px 9px; border-radius: 7px; font-size: 14px; font-weight: 600; color: var(--muted); } .seg2 .on { background: var(--accent); color: var(--raised); }
 #more.new::before { content: ""; position: absolute; top: 2px; right: 3px; width: 9px; height: 9px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px var(--bar); }      /* a newer version is ready */
 #menu .up { color: var(--accent); font-weight: 700; }
-#menu button:hover { background: var(--hover); } #menu svg { color: var(--accent); }
+@media (hover: hover) { #menu button:hover { background: var(--hover); } } #menu svg { color: var(--accent); }
 .wxhead .rf { margin-left: auto; } #weather + .rf { display: none; }
 /* how to add the page to the home screen: a window at the bottom of a phone */
 #how { width: min(420px, 100vw - 24px); max-width: none; margin: auto auto calc(12px + env(safe-area-inset-bottom)); padding: 20px; border: 0; border-radius: 22px; background: var(--panel); color: var(--ink); font-size: 16px; line-height: 1.45; box-shadow: 0 10px 40px #0005; }
@@ -125,7 +125,7 @@ button { font: inherit; cursor: pointer; }
 #about .mark { grid-area: mark; touch-action: manipulation; -webkit-user-select: none; user-select: none; display: flex; align-items: center; gap: .18em; padding-left: 10px; font-size: 34px; }
 /* quiet tabs: small text in the sky, a short line under the open one */
 #about [role="tablist"] { display: flex; gap: 2px; } #about [role="tab"] { position: relative; min-height: 40px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink2); opacity: .88; font-size: 14px; white-space: nowrap; font-weight: 500; } #about [role="tab"][aria-selected="true"] { color: var(--ink); opacity: 1; font-weight: 600; } #about [role="tab"][aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 7px; height: 1.5px; border-radius: 1px; background: currentColor; opacity: .55; }
-#about .x { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink2); opacity: .88; } #about .x:hover { background: #8883; } #about .x svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+#about .x { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink2); opacity: .88; } @media (hover: hover) { #about .x:hover { background: #8883; } } #about .x svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 #about :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #about .pages { position: relative; flex: 0 1 auto; min-height: 0; display: flex; } #about section { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; } #about section:focus-visible { outline: none; }
 #about #p-about { position: relative; inset: auto; display: flex; flex-direction: column; width: 100%; min-height: 0; } #about #p-about[hidden] { display: flex !important; visibility: hidden; } #about .scene { flex: 0 1 auto; min-height: 60px; overflow: hidden; }
@@ -212,7 +212,7 @@ main { flex: 1; min-height: 0; }
 /* handle on the map's right edge: hides or shows the right column */
 #side { position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 650; border: 1px solid var(--line); border-right: 0;
   border-radius: 10px 0 0 10px; background: var(--glass); box-shadow: -1px 1px 5px #0002; padding: 14px 6px; font: 700 14px/1.1 inherit; color: var(--muted); cursor: pointer; }
-#side:hover { color: var(--ink); background: var(--raised); }
+@media (hover: hover) { #side:hover { color: var(--ink); background: var(--raised); } }
 #side span { display: block; writing-mode: vertical-rl; font-size: 12px; margin-top: 6px; }
 
 /* one weather line in the side bar */
@@ -221,7 +221,7 @@ main { flex: 1; min-height: 0; }
 .wxline b { font-size: 15px; }
 .wxline .go { border: 1px solid var(--line); background: var(--raised); border-radius: 8px; padding: 5px 9px; font-size: 12px; font-weight: 600;
   color: var(--accent); white-space: nowrap; }
-.wxline .go:hover { background: var(--hover); }
+@media (hover: hover) { .wxline .go:hover { background: var(--hover); } }
 
 #q { width: 100%; background: var(--raised); color: var(--ink); padding: 9px 12px; border-radius: 9px; border: 1px solid var(--edge); font-size: 14px; outline: none; }
 #q::placeholder { color: var(--muted); } #q::-webkit-search-cancel-button { display: none; }
@@ -232,7 +232,7 @@ main { flex: 1; min-height: 0; }
 .grp { font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .5px;
   padding: 10px 8px 3px; display: flex; gap: 6px; align-items: center; }
 .row { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 7px; cursor: pointer; font-size: 13.5px; }
-.row:hover { background: var(--hover); }
+@media (hover: hover) { .row:hover { background: var(--hover); } }
 .row.sel { background: var(--sel); } .row.sel .tag { color: var(--ink2); }
 .row.closed .nm { color: var(--dim); }
 .row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -299,7 +299,7 @@ main { flex: 1; min-height: 0; }
 .wxr .rn { border: 0; background: none; padding: 0; font-size: 14px; font-weight: 700; color: var(--ink); text-align: left; }
 .wxr .rn i { font-style: normal; color: var(--accent); margin-left: 4px; }
 .wxr .rn { position: relative; justify-self: start; } .wxr .rn::after { content: ""; position: absolute; inset: -6px 0 -8px -8px; }   /* easier to tap, but not wider than the name */
-.wxr .rn:hover { color: var(--accent); text-decoration: underline; }
+@media (hover: hover) { .wxr .rn:hover { color: var(--accent); text-decoration: underline; } }
 .wxs { cursor: crosshair; }
 .wxr.hd .night { fill: var(--night); } .wxs .night { fill: var(--dark); }
 .wxs .sky { fill: var(--c-sky); fill-opacity: .3; }
@@ -401,9 +401,10 @@ main { flex: 1; min-height: 0; }
 @media (max-height: 640px) { .phone { height: 144px; } .phone svg { height: 52px; } .phone .grid { top: 9px; } #friends .phone .ask p { display: none; } #friends .laststep h3 { display: none; } }       /* a small phone: all must fit */
 @media (prefers-color-scheme: dark) { #friends .okay { color: #4ade80; } }
 #friends .red { background: var(--lift); color: #fff; }
-#friends .pair { flex: none; display: flex; gap: 10px; margin-top: 10px; } #friends .pair .big { flex: 1 1 0; width: auto; } #friends .pair .big + .stop { flex: 0 0 92px; } #friends .stop { background: color-mix(in srgb, var(--lift) 13%, var(--panel)); color: var(--lift); }
+#friends .pair { flex: none; display: flex; gap: 10px; margin-top: 10px; } #friends .pair .big { flex: 1 1 0; width: auto; }
+#friends .out { display: block; margin: 8px auto -6px; min-height: 40px; padding: 0 16px; border: 0; background: none; color: var(--lift); font-size: 14px; font-weight: 600; }       /* "Leave group": small, away from the big button, and it asks once more */
 #people { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; }
-.pal:is(div, form) { display: flex; align-items: center; border-radius: 11px; } div.pal:hover { background: var(--hover); } form.pal { gap: 11px; padding: 6px 8px; } #friends form.pal input { flex: 1; min-width: 0; margin: 0; }
+.pal:is(div, form) { display: flex; align-items: center; border-radius: 11px; } @media (hover: hover) { div.pal:hover { background: var(--hover); } } form.pal { gap: 11px; padding: 6px 8px; } #friends form.pal input { flex: 1; min-width: 0; margin: 0; }
 .pal .to { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 8px; border: 0; background: none; color: var(--ink); text-align: left; font-size: 15px; } .pal .to span { min-width: 0; } .pal b { font-weight: 650; }
 .pal small { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pal em, .palinfo em { font-style: normal; font-weight: 650; color: var(--open); }
 .pal .pen { flex: none; width: 44px; height: 44px; border: 0; background: none; } .pal .pen svg { width: 19px; height: 19px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; }

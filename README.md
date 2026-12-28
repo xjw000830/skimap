@@ -168,17 +168,20 @@ Friends in a group see each other on the map. The button with two people stands 
 
 - Create a group, or join with the link or the 6-digit code. No account. A name is enough; this phone remembers it. At most 12
   people; every group ends at 5 PM in Colorado (made from 4 PM on: at 10 PM, for night skiing; from 9 PM on: the next day at 5 PM; `endOf` in `groups.js`).
-- **The rule in one line: in a group a person is live or not live.** Live = friends see the position, until 5 PM, only at a resort. The two buttons are "Stop" (red) and "Go live" (green).
+- **The rule in one line: who is in a group is live.** Friends see the position, until 5 PM, only at a resort. "Leave group" (small, asks once more) is a clean cut: nothing of the group stays on the phone, and only the code brings somebody back.
+  (A version with "Stop", "Go live" and "Other group" was on the test page on 2026-12-28: a stopped group that stayed there, with its number on the map button, only confused.)
   The card of the group shows one line and one button (`renderApp` in `web/friends.js`):
   - Yellow "Friends see you only while this page is open and your phone is unlocked": live, without Traccar. Button "Stay live when locked". Yellow on purpose: it is the reason to get Traccar.
   - Green "Live until 5 PM, also when locked": all is well, no button.
   - Red "Not live when locked since 2:10 PM" with "Fix it": Traccar should send and does not. The first tap opens Traccar again, the second one connects it again, and then the card also names the switch in the settings.
-  - Not live: the green button "Go live". Only when Traccar really sends on after the end: red, "Stop Traccar".
-  - Every wait has a bar, "About 40 s left" and says if the page may be left (`wait`). All times are times of the clock and are saved (`me.app.run`): they run on while the page is closed or the phone is locked,
-    so whoever comes back late finds the result, not the rest of the wait. Each wait has an end: green, or red with "Fix it".
-  - The buttons stand in one row, always in the same place (`row`): what to do now, then "Stop". Copy and share stand at the top beside the code: they belong to the code.
+  - Gone home (10 minutes outside the resort): the green button "Go live". Only when Traccar really sends on after the end: red, "Stop Traccar".
+  - Green "Traccar is on. You can lock your phone": right after Traccar opened. Nobody waits for the first position. It comes by itself (up to a minute or so later) and then the green line says "Live until 5 PM".
+    When none comes for about 75 to 90 s, the card and the button on the map get red ("Check", "Fix it"). The check is needed most after the first set-up: without "Always" iOS holds back every position of a locked phone ("Permissions" below).
+  - Only two waits have a bar and "About 10 s left" (`wait`): step 4 of the set-up on an iPhone (13 s, because iOS asks its last question only then), and after "Fix it". All times are times of the clock and are saved
+    (`me.app.run`): they run on while the page is closed or the phone is locked. Each wait has an end: green, or red with "Fix it".
+  - The buttons have always the same place (`row`): what to do now, below it "Leave group". Copy and share stand at the top beside the code: they belong to the code.
 - **The next ski days:** type the 6 digits, tap "Open" when Safari asks, come back. The last digit joins, and Traccar opens by itself when it is set up (`auto`; tested in Safari in the simulator with a small app that has Traccar's links).
-  When Safari does not open it, the yellow line has the button. The first position after the tap is enough then; only the first set-up and "Fix it" wait for a position from the background (`strict`).
+  When Safari does not open it, the yellow line has the button. The first position after the tap is enough then; only the first set-up and "Fix it" need a position from the background (`strict`).
 - The details (top of `groups.js`):
   - Page open (screen on): it sends the position and gets the others every 10 s. Only after 20,000 positions in one group (a very busy day): every 60 s.
   - Phone locked, with Traccar Client: a position every 100 m or every minute (iPhone), or every 30 seconds (Android), also when the person stands still.
@@ -190,8 +193,7 @@ Friends in a group see each other on the map. The button with two people stands 
 - 10 minutes outside the resort = gone home: the position is deleted, the list says "Left the resort at 3:40 PM", and the helper app is told to stop (`home` in `groups.js`).
   This is final for the group: no other resort and no way back starts it again, only the button "Go live" (`do: "again"`). The own resort is the first one where
   somebody stays for 15 minutes, so driving past Loveland on I-70 in the morning does not count. Its area is 3 km larger than the lifts: parking lots, the village, and linked resorts (Alta and Snowbird).
-  "Stop" (`do: "stop"`) deletes the position at once (without signal: as soon as there is signal again); the person stays in the list as "Not live". There is no button "Leave":
-  "Other group" (shown when not live) takes the person out of the old group (`do: "leave"`), and at 5 PM all is deleted anyway.
+  "Leave group" (`do: "leave"`) deletes the person and the position at once (without signal: as soon as there is signal again), and Traccar is told to stop. To join another group leaves the old one too.
 - 6 digits = 1,000,000 codes. So that nobody can try them all, one internet connection gets 20 wrong codes an hour (`Door` in `worker.js`); the number
   of wrong codes is kept for one hour. A person who joins is always in the list, so nobody can watch unseen.
 - The server keeps only the newest position of each person (with speed and direction), for at most 2 hours, never a track.
@@ -208,7 +210,7 @@ Friends in a group see each other on the map. The button with two people stands 
   This stops one person or a simple script. It does not stop a large attack: the free limit can then still be used up, and groups stop until midnight UTC.
   Over the free limit the group gets no answers until 5 PM (midnight UTC); the maps and the lift status still work.
 - **Position with a locked phone.** A web page gets no position then. Who wants it also installs the free app Traccar Client (iPhone, Android).
-  The page sets it up with a link, starts it with "Go live" and stops it with "Stop". The app sends `POST /live` with its own secret and the position;
+  The page sets it up with a link, starts it with "Go live" and stops it with "Leave group". The app sends `POST /live` with its own secret and the position;
   `Phone` in `worker.js` is the address book: secret -> code of today's group (deleted when the person leaves, or when the group ends). Height and battery are dropped.
   - Settings (read in the source of Traccar Client 10, `traccar-client-sdk`): iPhone `distance=100`, `interval=60` (seconds); Android `distance=0`, `interval=30`; both `stop_detection=false`,
     `heartbeat=0`, `accuracy=high`, `buffer=false` (no old positions later). The app sends when either the distance or the time is reached (`LocationFilter.kt`). On Android
@@ -217,10 +219,10 @@ Friends in a group see each other on the map. The button with two people stands 
     for walking, running, cycling or driving, or some time after leaving the place. On a real ski day (2026-12-21) friends were grey for 30 to 40 minutes with it.
     GPS never pauses now, so the battery goes down faster than on that day (iPhone, 10 AM to 3 PM: 93% to 50%); how much is not measured yet.
     The app cannot be slowed down by the server, so these values decide the load. A new value in `groups.js` makes the page ask each phone to connect again.
-  - Links: `org.traccar.client://config?...` (Traccar asks "change the settings?", OK), `org.traccar.client://action/start` and `.../action/stop`.
+  - Links: `org.traccar.client://config?...` (Traccar asks "Apply new configuration?", OK; "Enjoying Traccar Client?" can cover it after a second, so the second "Fix it" connects again), `org.traccar.client://action/start` and `.../action/stop`.
     It posts a form to `/live`: id, lat, lon, timestamp (seconds), accuracy, speed (knots), bearing, battery.
   - Set-up on the page: 1 get the app, 2 "Connect", 3 "Go live", then allow location (next point). Only the button of the step to do now shows; "×" goes back to the group.
-    Each step has a title that starts with a verb, one line that says first where and then what ("In Traccar: tap OK."), and one button: people read no more than that, and they know how to come back. Only an app itself can call its location question,
+    Each step has a title that starts with a verb, one line that says first where and then what ('Traccar asks “Apply new configuration?” Tap OK.'), and one button: people read no more than that, and they know how to come back. Only an app itself can call its location question,
     so our page can prepare people but not ask for Traccar.
   - **The switch "Continuous tracking" in Traccar itself** (source of 10.3.1: `main_screen.dart`, `preferences.dart`; `Tracker.kt` of its SDK 1.1.5). It does the same as our link `action/start`.
     - Turned on before "Connect": Traccar sends to the demo server of its maker (`http://demo.traccar.org:5055`, not encrypted) with a random number as its name, every 300 s or 75 m, and it uses battery.
@@ -258,7 +260,7 @@ Friends in a group see each other on the map. The button with two people stands 
     - The page itself: Safari asks again after each reload (tested in the simulator), unless Settings › Apps › Safari › Location is "Allow". When Traccar is live and the page has no permission yet, the page does not ask (`locate` in `web/friends.js`). While Safari asks "Open in Traccar?", the page waits with its own question: one at a time.
   - Traccar on, but no position for 3 minutes: the button on the map is red with the word "Check", and the card says since when, with "Fix it" below.
   - **Stop and ask from outside** (off until the key is there): with the owner's key of traccar.org as the secret `TRACCAR_KEY` at Cloudflare, the server tells the app "stop" when the
-    person taps "Stop", drives home, or the group ends, again after 15 minutes if it still sends; and "send your position now" when somebody looks at a friend whose app is silent for 3 minutes, at most every 15 minutes.
+    person taps "Leave group", drives home, or the group ends, again after 15 minutes if it still sends; and "send your position now" when somebody looks at a friend whose app is silent for 3 minutes, at most every 15 minutes.
     The key is free: it stands on the account page of traccar.org (registered users); its maker wrote in the forum that thousands of messages a day would be too many.
     Never used so far: on 2026-12-28 a real iPhone was still turned off by the link ("Leave" opened Traccar). Open: does a message reach a locked iPhone in a car, and how an iPhone treats many messages (it allows only a few an hour, none after the app was swiped away).
     The app gives its message address to our server only when it starts (`push_service.dart`: once, right at the start), so this works from the second start on. On the first day it starts before

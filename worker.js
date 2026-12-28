@@ -269,7 +269,7 @@ async function group(request, env) {
   let came = false; const ask = async (code) => {
     const r = await env.GROUPS.get(env.GROUPS.idFromName(code)).fetch("https://group/", { method: "POST", body: JSON.stringify({ q, code }) }); came = r.headers.has("New");
     if (!r.ok || !cleanLive(q.live)) return r;                         // the page sends it once in each group
-    const end = q.do === "leave" || q.do === "stop";
+    const end = q.do === "leave";
     const d = await r.json(), yes = await (await book(env, q.live)(end ? "out" : "in", end ? code : `${code} ${Date.now() + d.left}${q.do === "again" ? " again" : ""}`)).text() === "yes";
     await globalThis.caches?.default?.delete(new URL(`/live/${q.live}`, request.url).href);
     return Response.json({ ...d, [end ? "stopped" : "remote"]: yes, ...(!end && env.TRACCAR_KEY && { can: true }) }, { headers: { "Cache-Control": "no-store" } });

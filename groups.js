@@ -4,13 +4,12 @@
  *   answer(group, question, now) -> { group, status, reply, ask }      group: as saved before (null: there is none); null back: delete it
  *                                                                  ask: helper apps that should send their position now (worker.js, class Phone)
  *
- * question: { do: "create" | "join" | "sync" | "stop" | "again" | "leave", key, name, pos: { lat, lon, acc, age, v, h } }       v, h: speed (m/s) and direction, or null
+ * question: { do: "create" | "join" | "sync" | "again" | "leave", key, name, pos: { lat, lon, acc, age, v, h } }       v, h: speed (m/s) and direction, or null
  *   key   a secret made by the phone; it tells who asks. Nobody else ever gets it: others see only a number.
  *   live  a second secret, only for the helper app Traccar Client, which sends the position while the phone is locked: { do: "live", live, pos }.
  *         It can only set the position of its person: no list, no names.
  *   age   how old the position is, in ms. Times of phones are not compared, because their clocks may be wrong.
- * A person is live or not live. To join = to go live. "stop" deletes the position at once, and the person stays in the list as "Not live"; "again" = the button "Go live".
- * "leave" (the page says it when somebody goes to another group) deletes the person too. A position is kept only at a resort, and only the newest one, never a track. */
+ * To join = to go live. "leave" (the button "Leave group") deletes the person and the position at once. "again" = the button "Go live" of somebody who had gone home. A position is kept only at a resort, and only the newest one, never a track. */
 /* The rules, simple on purpose:
  *   page open (screen on)   it sends its position and asks for the others every 10 s (`every`); after `many` positions in a group (a very busy day) every 60 s
  *   helper app (locked)     Traccar Client sends always, also while the person stands still. iPhone: after 100 m (`metres`) or 60 s (`minute`);
@@ -105,7 +104,7 @@ const pace = (group) => ((group.sent || 0) >= RULE.many ? RULE.slow : RULE.every
 const view = (group, me, now) => ({
   next: pace(group), metres: RULE.metres, minute: RULE.minute, android: RULE.android, ...(me.heard && { heard: now - me.heard }),       // heard: the last news from my helper app
   code: group.code, left: group.ends - now, you: me.n,
-  people: group.people.map((p) => ({ n: p.n, name: p.name, ...(p.pos && { lat: p.pos.lat, lon: p.pos.lon, acc: p.pos.acc, age: now - p.pos.at, ...(now - p.pos.at < 120e3 && { v: p.pos.v, h: p.pos.h }) }), ...(p.away && { away: true }), ...(p.left && { left: now - p.left }), ...(p.off && { off: true }) })),       // left: not live since; off: because of the button "Stop"
+  people: group.people.map((p) => ({ n: p.n, name: p.name, ...(p.pos && { lat: p.pos.lat, lon: p.pos.lon, acc: p.pos.acc, age: now - p.pos.at, ...(now - p.pos.at < 120e3 && { v: p.pos.v, h: p.pos.h }) }), ...(p.away && { away: true }), ...(p.left && { left: now - p.left }) })),       // left: gone home, not live since
 });
 
 export function answer(group, q, now, code) {
@@ -142,8 +141,7 @@ export function answer(group, q, now, code) {
     else group.people.push(me = { n: group.next++, key: q.key, name: freeName(group.people, name), pos: null });
   } else if (cleanName(q.name)) me.name = freeName(group.people, cleanName(q.name), me);
   if (cleanLive(q.live)) me.live = q.live;
-  if (q.do === "again" || q.do === "stop") for (const k of ["left", "off", "out", "hill", "near", "away", "page"]) delete me[k];
-  if (q.do === "stop") Object.assign(me, { left: now, off: true, pos: null });
+  if (q.do === "again") for (const k of ["left", "out", "hill", "near", "away", "page"]) delete me[k];
   if (take(me) && !home(me, now)) me.page = now;
   const ask = group.people.filter((p) => p !== me && p.live && p.heard && p.pos && now - Math.max(p.heard, p.page || 0) > RULE.silent && !(now - p.asked < RULE.ask));
   for (const p of ask) p.asked = now;

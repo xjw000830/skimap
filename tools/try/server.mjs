@@ -27,7 +27,7 @@ function group(q) {
   if (!code) return { status: 404, body: { why: "gone" } };
   const r = answer(groups.get(code) || null, q, now(), code);
   if (r.group) groups.set(code, r.group); else groups.delete(code);
-  if (q.live && q.do !== "live" && r.status === 200) book.set(q.live, ["leave", "stop"].includes(q.do) ? null : code);
+  if (q.live && q.do !== "live" && r.status === 200) book.set(q.live, q.do === "leave" ? null : code);
   return { status: r.status, body: r.reply };
 }
 
