@@ -251,8 +251,9 @@ Friends in a group see each other on the map. The button with two people stands 
     The app gives its message address to our server only when it starts (`push_service.dart`: once, right at the start), so this works from the second start on. On the first day it starts before
     it knows our server; so step 3 of the set-up says "First swipe Traccar closed" (only when the server has the key and not yet this address), and "Go live" then starts it a second time (whoever does not do it loses only the stop on this day). Nothing else from outside can stop it: it takes orders only from a message or from a link that somebody taps, and it ignores what our server answers.
     A message that was sent proves nothing: the page says "Stopping Traccar…" and believes it only after 2.5 minutes without a position (`SURE` in `worker.js`); else the red button "Stop Traccar" comes.
-    `stop_told`, `stop_late` (it sent on more than a minute later) and `stop_none` (no message address) in the owner's numbers show how often it works.
-  - Forgotten in a car the app would send every 4 s (100 m). It sends one position at a time, so the server answers a fast one that belongs to no group only after 45 s (`HOLD`): 12 times fewer questions.
+    `stop_told`, `stop_late` (it sent on more than a minute later) and `stop_none` (no message address) in the owner's numbers show how often it works; `stop_addr` = new addresses, `stop_gone` and `stop_bad` = messages that the service refused (the reason is in Cloudflare's log).
+  - A speed limit for the app: it sends every 100 m, a skier every 8 s or slower, a car every 4 s. It has no setting for "at most every 8 s" (`LocationFilter.kt`), but it sends one position at a time, so the server
+    answers late when somebody is faster than 30 mph (`hold` in `worker.js`): at a resort after 8 s, on the road after 30 s, without a group after 45 s. The dot of a car is then up to a minute behind.
   - Without it, the page shows a red button "Stop Traccar" at the next visit. Positions without a group are thrown away with one question each (a store is asked once a minute).
   - `node tools/ski_day.mjs` plays ski days on real runs through the real `worker.js` and counts questions and saved rows.
 - `groups.js` has the rules. Check (also of the server): `node tools/check_groups.mjs`.
