@@ -278,7 +278,7 @@ Friends in a group see each other on the map. The button with two people stands 
     `stop_told`, `stop_late` (it sent on more than a minute later) and `stop_none` (no message address) in the owner's numbers show how often it works; `stop_addr` = new addresses, `stop_gone` and `stop_bad` = messages that the service refused (the reason is in Cloudflare's log).
   - A speed limit for the app: it sends every 100 m, a skier every 8 s or slower, a car every 4 s. It has no setting for "at most every 8 s" (`LocationFilter.kt`), but it sends one position at a time, so the server
     answers late when somebody is faster than 30 mph (`hold` in `worker.js`): at a resort after 8 s, on the road after 30 s, without a group after 45 s. The dot of a car is then up to a minute behind.
-  - Without it, the page shows a red button "Stop Traccar" at the next visit. Positions without a group are thrown away with one question each (a store is asked once a minute).
+  - Without it, the page shows a red button "Stop Traccar" at the next visit. Positions without a group are thrown away with one question each (a store is asked every 5 minutes; once a minute when the phone can be told to stop, to see if that worked).
   - `node tools/ski_day.mjs` plays ski days on real runs through the real `worker.js` and counts questions and saved rows.
 - `groups.js` has the rules. Check (also of the server): `node tools/check_groups.mjs`.
 - Test without a resort: `http://localhost:8765/try` shows two phones, fake friends on real runs (a group with the code 123 456 is always there), and buttons for no signal,

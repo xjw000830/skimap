@@ -180,7 +180,7 @@ async function numbers(request, env) {
 /* POST /live: the helper app Traccar Client sends one position of a phone that is locked. It knows only its own secret ("id"), not the group.
  * So the phone has a page in an address book (class Phone): secret -> code of today's group. The code stays in the cache for an hour, to ask
  * the book less often; when the group does not know the phone, the book is asked again. A phone without a group (forgotten after 5 PM, when
- * all groups end) is remembered for 5 minutes: until then its positions cost one question each and nothing more. The speed tells how far the
+ * all groups end) is remembered for 5 minutes (1 minute when the server can tell it to stop): until then its positions cost one question each and nothing more. The speed tells how far the
  * dot moves on until the next position; height and battery are dropped here. The answer is always "OK", also when there is no group: the app would try again for nothing.
  *
  * The other way round, the server can tell a phone: "send your position now" or "stop". The app takes such messages only through the message
@@ -214,8 +214,10 @@ async function live(request, env, ctx) {
   if (kept === NOBODY) { await hold(45); return ok; }
   if (kept && await tell(kept)) { await shown(); return ok; }
   const code = await (await book(env, id)("where")).text(), good = code && code !== kept && await tell(code);
-  if (!good) ctx.waitUntil(book(env, id)("stop"));                      // group over, left, or gone home, and the app still sends
-  if (cache) ctx.waitUntil(cache.put(at, new Response(good ? code : NOBODY, { headers: { "Cache-Control": `max-age=${good ? 3600 : 60}` } })));
+  const know = async (what, s) => cache?.put(at, new Response(what, { headers: { "Cache-Control": `max-age=${s}` } }));
+  if (good) ctx.waitUntil(know(code, 3600));
+  /* Group over, left, or gone home, and the app still sends: tell it to stop, and look again after a minute if that worked. Nobody can tell a phone without a message address: every 5 minutes is enough */
+  else ctx.waitUntil(Promise.all([know(NOBODY, 60), book(env, id)("stop")]).then(async ([, r]) => { if (await r.text() !== "yes") await know(NOBODY, 300); }));
   await (good ? shown() : hold(45));
   return ok;
 }
@@ -232,7 +234,7 @@ export class Phone {
     }
     if (what === "/out" && code === old) return yes(await this.end());
     if (what === "/ask") { const token = await this.store.get("token"); return yes(token && this.env.TRACCAR_KEY && await message(this.env, token, "positionSingle") === "ok"); }
-    if (what === "/stop") { if (old) await this.none(); return yes(await this.stop()); }
+    if (what === "/stop") { if (old) await this.none(); await this.stop(); return yes(this.env.TRACCAR_KEY && await this.store.get("token")); }      // yes: it has a message address
     /* Did it really stop? A message that was sent proves nothing. An app that is on sends at least once a minute, so after SURE without a position it is off. "wait 90000" = ask again then.
      * The page asks only when the person is not live any more. So who was not told yet (the page saw first that somebody left the resort) is told now */
     if (what === "/stopped") { if (!await this.store.get("told")) await this.stop(); const told = await this.store.get("told"), left = told + SURE - Date.now(); return !told || await this.store.get("still") ? yes(false) : left > 0 ? new Response(`wait ${left}`) : yes(true); }
