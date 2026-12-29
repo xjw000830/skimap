@@ -149,6 +149,9 @@ button { font: inherit; cursor: pointer; }
 .mapwrap .rf { position: absolute; top: 12px; left: 12px; z-index: 600; background: var(--glass); box-shadow: 0 1px 6px #0002; }
 .rf.spin { pointer-events: none; } .rf.spin svg { animation: turn 1s linear infinite; } @keyframes turn { to { transform: rotate(360deg); } }
 #errors:empty { display: none; }
+/* "Traccar is still on": one line under the tabs, on every page */
+#still { flex: none; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 7px 12px; background: #c92a2a; color: #fff; font-size: 15px; font-weight: 600; } #still[hidden] { display: none; }
+#still .sg circle { fill: #fff; } #still .sg path { stroke: #c92a2a; } #still button { margin-left: 5px; border: 0; border-radius: 9px; padding: 0 14px; min-height: 38px; background: #fff; color: #b42318; font-size: 15px; font-weight: 700; white-space: nowrap; }
 #errors { padding: 6px 18px 0; }
 #errors .err { padding: 6px 10px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 12px; margin-bottom: 4px; }
 

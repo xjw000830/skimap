@@ -186,7 +186,7 @@ async function numbers(request, env) {
  * The other way round, the server can tell a phone: "send your position now" or "stop". The app takes such messages only through the message
  * service of its maker (traccar.org), with the owner's key: the secret TRACCAR_KEY in the Cloudflare settings. Without the key nothing is
  * sent or kept, and people stop the app with the button on the page. The service learns the phone's message address and the command, nothing else. */
-const TELL = "https://www.traccar.org/push/", AGAIN = 900e3, SURE = 150e3, TOKEN = 30 * 24 * 3600e3;
+const TELL = "https://www.traccar.org/push/", AGAIN = 900e3, SURE = 150e3, SEEN = 1200e3, TOKEN = 30 * 24 * 3600e3;
 async function message(env, token, command) {                          // -> "ok", "gone" (the app is not there any more) or "bad"
   try {
     const r = await fetch(TELL, { method: "POST", headers: { Authorization: `key=${env.TRACCAR_KEY}`, "Content-Type": "application/json" },
@@ -227,26 +227,40 @@ export class Phone {
   async fetch(request) {
     const what = new URL(request.url).pathname, old = await this.store.get("code"), text = await request.text(), [code, ends, again] = text.split(" "), yes = (x) => new Response(x ? "yes" : "");
     if (what === "/where") return new Response(old || "");
-    if (what === "/token") { if (text !== await this.store.get("token")) { this.note("stop_addr"); await this.store.put("token", text); if (await this.store.getAlarm() == null) await this.store.setAlarm(Date.now() + TOKEN); } return yes(true); }
+    if (what === "/token") { if (text !== await this.store.get("token")) { this.note("stop_addr"); await this.store.put("token", text); if (!old) await this.store.setAlarm(Date.now() + TOKEN); } return yes(true); }
     if (what === "/in") {
-      if (code !== old || again) { await this.store.delete(["told", "still", "late", "none"]); await this.store.put("code", code); await this.store.setAlarm(+ends); }
+      if (code !== old || again) { await this.store.delete(["told", "check", "still", "late", "none"]); await this.store.put("code", code); await this.store.setAlarm(+ends); }
       return yes(this.env.TRACCAR_KEY && await this.store.get("token"));      // yes: this phone can be stopped from here
     }
     if (what === "/out" && code === old) return yes(await this.end());
     if (what === "/ask") { const token = await this.store.get("token"); return yes(token && this.env.TRACCAR_KEY && await message(this.env, token, "positionSingle") === "ok"); }
-    if (what === "/stop") { if (old) await this.none(); await this.stop(); return yes(this.env.TRACCAR_KEY && await this.store.get("token")); }      // yes: it has a message address
-    /* Did it really stop? A message that was sent proves nothing. An app that is on sends at least once a minute, so after SURE without a position it is off. "wait 90000" = ask again then.
+    if (what === "/stop") {                                            // a position came, and the phone is in no group. The answer "yes": look again in a minute (it can be told, or a check runs)
+      if (old) await this.none();
+      const from = await this.from(), still = await this.store.get("still"), now = Date.now();
+      if (!from) await this.check(now); else if (now - from > 60e3 && !(now - still < SEEN)) await this.store.put("still", now);
+      if (await this.store.get("told") && now - from > 60e3 && !await this.store.get("late")) { await this.store.put("late", true); this.note("stop_late"); }
+      await this.stop(); return yes(this.env.TRACCAR_KEY && await this.store.get("token") || now - from < 2 * SURE);
+    }
+    /* Is the app really off? A message that was sent proves nothing, and many phones cannot be told at all, or somebody turned it off by hand. An app that is on sends at least once a minute, so after
+     * SURE without a position it is off. "wait 90000" = ask again then. still = the time of a position that came later than a minute after the message, or after the last question.
      * The page asks only when the person is not live any more. So who was not told yet (the page saw first that somebody left the resort) is told now */
-    if (what === "/stopped") { if (!await this.store.get("told")) await this.stop(); const told = await this.store.get("told"), left = told + SURE - Date.now(); return !told || await this.store.get("still") ? yes(false) : left > 0 ? new Response(`wait ${left}`) : yes(true); }
+    if (what === "/stopped") {
+      if (!await this.store.get("told")) await this.stop();
+      const from = await this.from(), still = await this.store.get("still"), now = Date.now(), left = from + SURE - now;
+      if (still && now - still > 1.5 * SEEN) return yes(true);         // it did send on, but nothing came for half an hour
+      if (still || !from) { await this.check(now); return still ? yes(false) : new Response(`wait ${SURE}`); }       // on. The next question starts from now, so it sees when somebody turns the app off
+      return left > 0 ? new Response(`wait ${left}`) : yes(true);
+    }
     return yes(false);
   }
   /* The owner's numbers, each phone once in each group: told to stop (stop_told), sent on more than a minute after that (stop_late), or no message address, so nobody could tell it (stop_none).
    * stop_addr: new addresses that came; stop_gone, stop_bad: messages that the service refused (the phone does not know the app any more; any other reason) */
   note(what) { if (this.env.VISITS) this.ctx.waitUntil(add(this.env, periods().map((p) => [p, what, 1])).catch((e) => console.error("count", e.message))); }
+  async from() { return Math.max(await this.store.get("told") || 0, await this.store.get("check") || 0); }       // the last message or question: from here on the app should be silent
+  async check(now) { await this.store.put("check", now); await this.store.delete("still"); if (await this.store.getAlarm() == null) await this.store.setAlarm(now + 864e5); }
   async none() { if (this.env.TRACCAR_KEY && !await this.store.get("token") && !await this.store.get("none")) { await this.store.put("none", true); this.note("stop_none"); } }
   async stop() {                                                       // at most every 15 minutes -> told?
     const token = await this.store.get("token"), told = await this.store.get("told"), now = Date.now(); if (!token || !this.env.TRACCAR_KEY) return false;
-    if (told && now - told > 60e3) { await this.store.put("still", true); if (!await this.store.get("late")) { await this.store.put("late", true); this.note("stop_late"); } }
     if (told && now - told < AGAIN) return false;
     const r = await message(this.env, token, "positionStop"); if (r !== "ok") this.note(`stop_${r}`); if (r === "gone") await this.store.delete("token");
     if (r === "ok") { if (!told) this.note("stop_told"); await this.store.put("told", now); await this.store.delete("still"); }
@@ -277,7 +291,8 @@ async function group(request, env) {
     return Response.json({ ...d, [end ? "stopped" : "remote"]: yes, ...(!end && env.TRACCAR_KEY && { can: true }) }, { headers: { "Cache-Control": "no-store" } });
   };
   if (q.do === "stopped") {                                            // the page asks after the end of a group; wait: not sure yet, ask again after so many ms
-    const said = cleanLive(q.live) ? await (await book(env, q.live)("stopped")).text() : "", wait = +said.match(/^wait (\d+)/)?.[1];
+    const said = cleanLive(q.live) ? await (await book(env, q.live)("stopped")).text() : ""; await globalThis.caches?.default?.delete(new URL(`/live/${q.live}`, request.url).href);       // so the next position comes to the book, not in 5 minutes
+    const wait = +said.match(/^wait (\d+)/)?.[1];
     return Response.json({ stopped: said === "yes", ...(wait && { wait }) }, { headers: { "Cache-Control": "no-store" } });
   }
   const make = q.do === "create", code = make ? null : cleanCode(q.code); if (!make && !code) return no(404, "gone");

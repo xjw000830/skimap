@@ -148,7 +148,7 @@ ip = "1.2.3.4"; await later(61 * MIN); assert.equal((await web({ ...right, key: 
   await later(2 * 864e5); assert.ok([...all.values()].every((o) => !o.storage.data.size)); ip = was; }
 const send = async (f) => { const r = await worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(f) }), env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs); return `${r.status} ${await r.text()}`; };
 const at = (lat, more = {}) => ({ id: L, lat, lon: -106.82, timestamp: Math.round(clock / 1e3), accuracy: 6, altitude: 3000, speed: 9, batt: 80, ...more });
-assert.equal(await send(at(39.1)), "200 OK"); assert.equal(all.get(L).storage.data.size, 0);       // no group: nothing is kept
+assert.equal(await send(at(39.1)), "200 OK"); assert.deepEqual([...all.get(L).storage.data.keys()], ["check"]);       // no group: no position is kept, only the time since when it sends for nobody (a day)
 w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const c1 = w.d.code, saved = () => all.get(c1).storage.data.get("group")?.people[0];
 await send(at(39.2)); assert.equal(saved().pos.lat, 39.2); assert.ok(!/batt|3000/.test(JSON.stringify(all.get(c1).storage.data.get("group"))));
 await later(10 * MIN); await send(at(39.21, { timestamp: Math.round(clock / 1e3) - 100 })); assert.equal(saved().pos.at, clock);       // the clock of the phone is a little wrong
@@ -159,17 +159,24 @@ w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await web(
 assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.13); assert.equal(all.get(c1).storage.data.size, 0);
 await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); assert.equal(all.get(L).storage.data.size, 0); assert.equal(await send(at(39.16)), "200 OK");
 w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const end5 = endOf(clock); await later(end5 - clock - 1); await send(at(39.14)); assert.equal(all.get(w.d.code).storage.data.get("group").people[0].pos.lat, 39.14);
-await later(1); assert.ok([...all.values()].every((o) => [...o.storage.data.keys()].every((k) => k === "people")));       // the end: nothing is left but the count of today's places, a plain number
+await later(1); assert.ok([...all.values()].every((o) => [...o.storage.data.keys()].every((k) => k === "people" || k === "check")));       // the end: nothing is left but the count of today's places, a plain number, and a time
 const kept = new Map(); let asked = 0; globalThis.caches = { default: { async match(u) { const x = kept.get(u); return x && x.end > clock ? new Response(x.text) : undefined; }, async put(u, r) { kept.set(u, { text: await r.text(), end: clock + 1e3 * r.headers.get("Cache-Control").match(/\d+/)[0] }); }, async delete(u) { kept.delete(u); } } };
 const get = PHONES.get; env.PHONES = { ...PHONES, get: (n) => { asked++; return get(n); } }; const wait = { waitUntil: (p) => p }, drive = () => worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(at(39.7)) }), env, wait);
 for (let i = 0; i < 100; i++) { await drive(); await later(12e3); } assert.equal(asked, 8);        // forgotten on a drive of 20 minutes: 100 positions, 2 questions to the book every 5 minutes
 { const real = globalThis.fetch, book = all.get(L).storage; globalThis.fetch = async () => Response.json({ responses: [{ success: true }] }); env.TRACCAR_KEY = "k"; await book.put("token", "t".repeat(22)); kept.clear(); asked = 0;       // a phone with an address: every minute, to see if it stopped
-  for (let i = 0; i < 100; i++) { await drive(); await later(12e3); } assert.equal(asked, 34); assert.equal(await book.get("still"), true); await book.deleteAll(); kept.clear(); delete env.TRACCAR_KEY; globalThis.fetch = real; }
+  for (let i = 0; i < 100; i++) { await drive(); await later(12e3); } assert.equal(asked, 34); assert.ok(await book.get("still") > clock - 21 * MIN); await book.deleteAll(); kept.clear(); delete env.TRACCAR_KEY; globalThis.fetch = real; }
 { const real = globalThis.setTimeout, held = []; globalThis.setTimeout = (f, ms) => { held.push(ms); f(); }; const fast = (v) => worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(at(39.7, { speed: v })) }), env, wait);
   await fast(20); assert.equal(held.length, 0); await fast(55); await later(2 * MIN); await fast(55); assert.deepEqual(held, [45e3, 45e3]); held.length = 0;
   w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); const go = (lat, v) => worker.fetch(new Request(`${HOME}/live`, { method: "POST", body: new URLSearchParams(at(lat, { speed: v })) }), env, wait);
   await go(39.15, 25); assert.deepEqual(held, []); await go(39.151, 30); assert.deepEqual(held, [8e3]); await later(MIN); await go(39.4, 55); await later(MIN); await go(39.41, 55); assert.deepEqual(held, [8e3, 30e3, 30e3]); await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); globalThis.setTimeout = real; }       // in a car (55 knots) the answer comes late, so the app sends less; a skier gets it at once
 await drive(); w = await web({ do: "create", key: key("a"), name: "Ann", live: L }); await drive(); assert.equal(all.get(w.d.code).storage.data.get("group").people[0].away, true);       // a new group: at once there again
+/* Traccar is on and nobody can tell it (no message address). The page asks: does it still send? */
+{ await web({ do: "leave", key: key("a"), code: w.d.code, live: L }); await later(DAY + 864e5); kept.clear(); const ask = async () => { const { d } = await web({ do: "stopped", live: L }); return d.wait || d.stopped; }, beat = async (n) => { for (let i = 0; i < n; i++) { await send(at(39.7)); await later(60.5e3); } };
+  assert.equal(await ask(), 150e3); await later(150e3); assert.equal(await ask(), true);       // off all the time: never red
+  await later(2 * 864e5); await beat(30); assert.equal(await ask(), false);                    // forgotten: red at once
+  await beat(3); assert.equal(await ask(), false); await beat(1); assert.equal(await ask(), 150e3 - 60.5e3);
+  await later(150e3); assert.equal(await ask(), true);                                         // turned off by hand: no red any more, without a tap on the page
+  await beat(30); await later(31 * MIN); assert.equal(await ask(), true); }                     // off for half an hour: at once
 await later(DAY + 864e5); delete globalThis.caches; assert.ok([...all.values()].every((o) => !o.storage.data.size));
 // with the owner's key: the server stops the app, and asks for a position. The message service is played here
 const sentTo = [], realFetch = globalThis.fetch; let reply = { responses: [{ success: true }] }; env.TRACCAR_KEY = "k".repeat(20);

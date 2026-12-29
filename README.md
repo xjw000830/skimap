@@ -177,7 +177,7 @@ Friends in a group see each other on the map. The button with two people stands 
   - Green "Your location is live with your friends" (away from a resort: "You go live at the resort"): all is well, no button. One line for the whole time, right after Traccar opened. Not in it, on purpose: Traccar, the background, 5 PM.
   - Red "Not live when locked since 2:10 PM" with "Fix it": Traccar should send and does not. The first tap opens Traccar again, the second one connects it again, and then the card also names the switch in the settings.
   - "Paused: you left the resort at 3:40 PM" (10 minutes outside the resort): the button "Resume". The map button is grey with the word "Paused", without a number, so people see that the sharing stopped by itself.
-    Friends read "Left the resort at 3:40 PM". Only when Traccar really sends on after that: red, "Stop Traccar".
+    Friends read "Left the resort at 3:40 PM". Only when Traccar really sends on after that: the red line "Traccar is still on".
   - Nobody waits for the first position of Traccar. It comes by itself, up to a minute or so later, and nothing changes on the page.
     When none comes for about 75 to 90 s, the card and the button on the map get red ("Check", "Fix it"). The check is needed most after the first set-up: without "Always" iOS holds back every position of a locked phone ("Permissions" below).
   - Only two waits have a bar and "About 10 s left" (`wait`): step 4 of the set-up on an iPhone (13 s, because iOS asks its last question only then), and after "Fix it". All times are times of the clock and are saved
@@ -274,11 +274,12 @@ Friends in a group see each other on the map. The button with two people stands 
     Who answers "Apply new configuration?" fast can be quicker than the app's registration at the message service; then the address comes to us already the first time, and the page skips "Close Traccar" by itself.
     After Traccar was deleted (`noApp` in `web/friends.js`), the page takes a new secret: under the old one the server still has the address of the deleted app, so "Close Traccar" could be left out wrongly.
     In a new group the page does not trust its own memory that Traccar is on (2026-12-28: a green line for 75 s without Traccar on the phone): yellow until the first position, except when one came a moment ago in the group before (`enter`).
-    A message that was sent proves nothing: the page believes it only after 2.5 minutes without a position (`SURE` in `worker.js`), and says nothing until then; if it still sends, the red button "Stop Traccar" comes.
+    A message that was sent proves nothing: the page believes it only after 2.5 minutes without a position (`SURE` in `worker.js`), and says nothing until then. The same check runs for a phone that cannot be told, and for somebody who turned Traccar off by hand (`/stopped`: the times `told`, `check`, `still`; no position, deleted after a day).
+    If it still sends: a red line under the tabs, "Traccar is still on" with "Stop Traccar", on every page, also Weather (`renderStill` in `web/friends.js`). It goes away when Traccar is off.
     `stop_told`, `stop_late` (it sent on more than a minute later) and `stop_none` (no message address) in the owner's numbers show how often it works; `stop_addr` = new addresses, `stop_gone` and `stop_bad` = messages that the service refused (the reason is in Cloudflare's log).
   - A speed limit for the app: it sends every 100 m, a skier every 8 s or slower, a car every 4 s. It has no setting for "at most every 8 s" (`LocationFilter.kt`), but it sends one position at a time, so the server
     answers late when somebody is faster than 30 mph (`hold` in `worker.js`): at a resort after 8 s, on the road after 30 s, without a group after 45 s. The dot of a car is then up to a minute behind.
-  - Without it, the page shows a red button "Stop Traccar" at the next visit. Positions without a group are thrown away with one question each (a store is asked every 5 minutes; once a minute when the phone can be told to stop, to see if that worked).
+  - Without it, the red line comes at the next visit. Positions without a group are thrown away with one question each (a store is asked every 5 minutes; once a minute when the phone can be told to stop, to see if that worked).
   - `node tools/ski_day.mjs` plays ski days on real runs through the real `worker.js` and counts questions and saved rows.
 - `groups.js` has the rules. Check (also of the server): `node tools/check_groups.mjs`.
 - Test without a resort: `http://localhost:8765/try` shows two phones, fake friends on real runs (a group with the code 123 456 is always there), and buttons for no signal,
