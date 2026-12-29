@@ -150,8 +150,9 @@ button { font: inherit; cursor: pointer; }
 .rf.spin { pointer-events: none; } .rf.spin svg { animation: turn 1s linear infinite; } @keyframes turn { to { transform: rotate(360deg); } }
 #errors:empty { display: none; }
 /* "Traccar is still on": one line under the tabs, on every page */
-#still { flex: none; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 7px 12px; background: #c92a2a; color: #fff; font-size: 15px; font-weight: 600; } #still[hidden] { display: none; }
-#still .sg circle { fill: #fff; } #still .sg path { stroke: #c92a2a; } #still button { margin-left: 5px; border: 0; border-radius: 9px; padding: 0 14px; min-height: 38px; background: #fff; color: #b42318; font-size: 15px; font-weight: 700; white-space: nowrap; }
+#still { flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 4px 12px; background: #c92a2a; color: #fff; font-size: 14px; font-weight: 600; } #still[hidden] { display: none; }
+#still .sg circle { fill: #fff; } #still .sg path { stroke: #c92a2a; } #still .sg { width: 18px; height: 18px; } #still button { position: relative; margin-left: 5px; border: 0; border-radius: 7px; padding: 0 11px; height: 26px; background: #fff; color: #b42318; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+#still { position: relative; z-index: 650; } #still button::after { content: ""; position: absolute; inset: -9px -12px; }       /* the line is slim, the place to tap is not */
 #errors { padding: 6px 18px 0; }
 #errors .err { padding: 6px 10px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 12px; margin-bottom: 4px; }
 
