@@ -6,7 +6,7 @@ const NEWS = (() => {
   try { due = Object.keys(localStorage).some((k) => k.startsWith("skiprep.")) && localStorage.getItem(KEY) !== ID; if (!due) localStorage.setItem(KEY, ID); } catch { /* the browser saves nothing: no note */ }
   const chip = (x, w, t, c) => `<rect x="${x}" y="153" width="${w}" height="26" rx="13" class="chip ${c}"/><text x="${x + w / 2}" y="171" class="t ${c}">${t}</text>`;
   const row = chip(24, 78, "All terrain", "a") + chip(108, 70, "Groomed", "b") + chip(184, 50, "Trees", "") + chip(240, 48, "Park", "");
-  const run = (d, c, on) => `<path d="${d}" class="w"/><path d="${d}" class="r ${c}"/>${on ? `<path d="${d}" class="vio"/>` : ""}`;      // dots: a dashed line with dashes of no length and round ends
+  const run = (d, c, on) => `<path d="${d}" class="w ${on ? "on" : ""}"/><path d="${d}" class="r ${c} ${on ? "on" : ""}"/>`;      // on: a groomed run
   const groomed = `<svg viewBox="0 0 320 196" class="gm" aria-hidden="true"><path d="M0 142 70 62 104 88 168 18 214 66 244 46 320 128V142z" class="hill"/><path d="M168 18 146 42l12 4 10-6 10 8 14-6z" class="cap"/>
     ${run("M164 24C140 52 150 74 118 94S92 122 84 138", "bl")}${run("M168 24C166 56 186 70 172 98S176 124 170 138", "gr", true)}${run("M173 26C196 50 190 72 214 90S232 122 244 138", "bk")}
     ${run("M72 68C62 92 74 108 52 138", "gr")}${run("M242 52C250 78 268 92 262 112S280 128 284 138", "bl", true)}${run("M150 60C128 84 138 104 122 138", "bl", true)}

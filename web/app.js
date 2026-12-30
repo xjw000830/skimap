@@ -283,7 +283,7 @@ function renderWxLine(key) {
   el.querySelector(".go").onclick = () => show("weather");
 }
 
-/* two filters. Open | All: only the list. Terrain: the list and the map, where the open runs of this kind turn violet and back (nothing else changes);
+/* two filters. Open | All: only the list. Terrain: the list and the map, where the open runs of this kind are bold and the other open runs slim;
    the sign on the map says so and ends it */
 const onlyTerrain = () => (S.terrain ? (it) => has(it, S.terrain) : null);
 function setFilter(f) { S.filter = f; renderList(); }

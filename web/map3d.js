@@ -153,7 +153,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   const DEPTH_U = { look: { value: new THREE.Vector3(0, -1, 0) }, dr: { value: new THREE.Vector2(0, 1) } };  // shared by terrain and trees
   const FAR_U = { far: { value: 0 } };                                                                        // 0 = close, 1 = far away: houses
   const JUMP = 1.2;
-  let depthRT = null, liftMats = [], terrainMesh = null, treeMesh = null, coverMap = null, glowMat = null, violetMats = [];
+  let depthRT = null, liftMats = [], terrainMesh = null, treeMesh = null, coverMap = null, glowMat = null;
 
   /* ---------------- data ---------------- */
   const wy = (h) => (h - M.hmin) * EXAG;                    // world up from a height in metres
@@ -379,24 +379,21 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     };
     liftMats = [[MAT.lift, 3], [MAT.liftCase, 7]];     // thinner when zoomed out, see updateCamera()
     glowMat = lineMat(0xffd43b, 11, 0.6);
-    // terrain filter: the chosen runs turn violet and back to their own colour, see drawViolet (nothing else on the map is violet; the same as the sign #only, style.css)
-    violetMats = [lineMat(0xb026ff, 3.8), dashed(0xb026ff, 2.4)];       // as wide as the line below: a run, the edge of an area
-    const under = [lineMat(0, 7), lineMat(0, 3)]; liftMats.push([under[0], 7]);      // open and closed lifts: not drawn, they only keep the violet off their place, so it goes under them
-    for (const m of under) m.colorWrite = false;
-    for (const m of [...violetMats, ...under]) Object.assign(m, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });     // each pixel once: no dark spots where pieces meet
     const byDiff = {};
     for (const [d, c] of Object.entries(COLOR)) byDiff[d] = lineMat(c, 3.8);
+    // terrain filter: the open runs of this kind are bold, all other open runs slim; each keeps its colour
+    const boldMat = {}, slimMat = {}, boldArea = {}, slimArea = {}, boldCase = lineMat(0xffffff, 9), slimCase = lineMat(0xffffff, 3.4, 0.8), boldEdge = dashed(0xffffff, 7.5), slimEdge = dashed(0xffffff, 3);
+    if (S.only) for (const [d, c] of Object.entries({ ...COLOR, park: 0xf2780c })) { boldMat[d] = lineMat(c, 6); slimMat[d] = lineMat(c, 1.6); boldArea[d] = dashed(c, 4.5); slimArea[d] = dashed(c, 1.4); }
     // only what is on the resort's list is drawn; closed first, open on top, lifts on top of runs
     const z = (f) => (f.kind === "lift" ? 4 : 0) + (f.open ? 2 : 0) + (f.quiet ? 0 : 1);
     let ro = 10;
     for (const f of [...shown].sort((a, b) => z(a) - z(b))) {
-      f.violet = !!S.only && f.open && !f.quiet && f.kind !== "lift";
-      const extra = f.violet ? [violetMats[f.area ? 1 : 0], 1] : S.only && f.kind === "lift" ? [under[f.open ? 0 : 1], 0] : null; f.top = extra ? [extra] : [];       // layer 3
-      if (f.area) { f.mats = [[areaEdge, ro], [f.open ? areaMat[f.difficulty] || areaClosed : areaClosed, ro + 1]]; drawLine(f, null); ro += 2; continue; }
+      const d = f.park ? "park" : f.difficulty, pick = S.only && f.open && f.kind !== "lift" && (f.quiet ? [slimCase, slimMat[d], slimEdge, slimArea[d]] : [boldCase, boldMat[d], boldEdge, boldArea[d]]);
+      if (f.area) { f.mats = [[pick ? pick[2] : areaEdge, ro], [(pick ? pick[3] : f.open && areaMat[f.difficulty]) || areaClosed, ro + 1]]; drawLine(f, null); ro += 2; continue; }
       const lift = f.kind === "lift";
       const line = lift ? (f.open ? MAT.lift : MAT.liftClosed)
                         : !f.open ? MAT.closed : f.park ? MAT.park : byDiff[f.difficulty] || MAT.closed;
-      f.mats = [[f.open ? (lift ? MAT.liftCase : MAT.case) : MAT.caseClosed, ro], [line, ro + 1]];
+      f.mats = pick ? [[pick[0], ro], [pick[1] || line, ro + 1]] : [[f.open ? (lift ? MAT.liftCase : MAT.case) : MAT.caseClosed, ro], [line, ro + 1]];
       drawLine(f, null);
       ro += 2;
     }
@@ -509,10 +506,10 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         else cur.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
       }
       if (cur.length >= 6) runs.push(cur);
-      for (const qq of runs) for (const [m, r] of [...f.mats, ...f.top]) {
+      for (const qq of runs) for (const [m, r] of f.mats) {
         const g = new LineGeometry(); g.setPositions(qq);
         const o = new Line2(g, m); o.renderOrder = r; if (m.dashed) o.computeLineDistances();
-        if (f.top[0]?.[0] === m) o.layers.set(3); else if (f.area) o.layers.set(2);        // layer 2: glade outlines, drawn over the trees (see draw())
+        if (f.area) o.layers.set(2);                    // glade outlines: drawn over the trees (see draw())
         scene.add(o); f.objs.push(o);
       }
     });
@@ -1444,32 +1441,16 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     renderer.setRenderTarget(depthRT); renderer.clear(); renderer.render(scene, camera);
     scene.overrideMaterial = null; camera.layers.set(0);
     renderer.setRenderTarget(null); renderer.render(scene, camera);
-    if (shown.some((f) => f.area)) over(2);
-  }
-  function over(layer) {
-    renderer.autoClear = false; renderer.clearDepth(); renderer.clearStencil();
+    if (!shown.some((f) => f.area)) return;
+    renderer.autoClear = false; renderer.clearDepth();
     camera.layers.set(1); scene.overrideMaterial = depthOnly; renderer.render(scene, camera);
-    scene.overrideMaterial = null; camera.layers.set(layer); renderer.render(scene, camera);
+    scene.overrideMaterial = null; camera.layers.set(2); renderer.render(scene, camera);
     camera.layers.set(0); renderer.autoClear = true;
   }
-  /* the violet lines (layer 3) come and go, PULSE ms for one round. While the map moves they are drawn with it. When it rests, they are copied once to a thin
-     canvas over the map, and the browser fades only that (CSS animation "pulse"): the map itself is not drawn again, which saves battery */
-  const PULSE = 2400, violetCv = document.createElement("canvas"); violetCv.className = "pulse"; cv.after(violetCv);
-  let lastDraw = 0;
-  function violet(strength) { for (const m of violetMats) m.opacity = strength; over(3); }
-  const withViolet = (now) => { draw(); violet(CALM.matches ? 1 : 0.5 - 0.5 * Math.cos(now / PULSE * 2 * Math.PI)); };
-  function drawViolet(now) {
-    renderer.clear(); violet(1);
-    violetCv.width = cv.width; violetCv.height = cv.height; violetCv.getContext("2d").drawImage(cv, 0, 0);
-    violetCv.style.animationDelay = `${-(now % PULSE)}ms`; violetCv.hidden = false; draw();
-  }
-  const loop = (now = 0) => {
+  const loop = () => {
     if (S.dirty && root.offsetParent !== null) {
       if (S.moved) { updateCamera(); follow(); S.moved = false; }
-      const on = shown.some((f) => f.violet); violetCv.hidden = true; lastDraw = on ? now : 0;
-      if (on) withViolet(now); else draw(); S.dirty = false;
-    } else if (lastDraw && root.offsetParent !== null) {
-      if (now - lastDraw > 250) { lastDraw = 0; drawViolet(now); } else withViolet(now);
+      draw(); S.dirty = false;
     }
     requestAnimationFrame(loop);
   };
