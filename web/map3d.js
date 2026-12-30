@@ -326,17 +326,44 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     F = {};
     for (const [i, f] of Object.entries(lines)) {
       const ft = { ...f, objs: [], scr: [], pts: f.lines.map((l) => onGround(l, f.kind === "lift" ? 9 : LINE_UP)) };   // f.area: a glade drawn as an area (dashed outline)
-      if (ft.area) ft.fall = fallLine(ft.pts);
+      ft.id = i;
       findWays(ft);
       F[i] = ft;
     }
   }
-  function fallLine(pts) {                                   // of a glade area: mean of its highest and lowest 10% of points, and the middle
-    const all = []; for (const p of pts) for (let k = 0; k < p.length; k += 3) all.push(p.slice(k, k + 3));
-    all.sort((a, b) => b[1] - a[1]);
-    const n = Math.max(1, Math.round(all.length * 0.1)), avg = (v) => [0, 1, 2].map((c) => v.reduce((s, r) => s + r[c], 0) / v.length);
-    const top = avg(all.slice(0, n)), bot = avg(all.slice(-n)), x = (top[0] + bot[0]) / 2, z = (top[2] + bot[2]) / 2;
-    return { top, bot, at: [x, groundY(x, z) + 3, z] };
+  /* where the name of an area can stand: points spread over its inside, and its two ends (the points of the outline that are farthest apart) */
+  const inRing = (r, x, y) => { let on = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) on = !on; return on; };
+  function roomOf(f) {
+    const r = []; for (let p = f.pts[0], k = 0; k < p.length; k += 3) r.push([p[k], p[k + 2]]);
+    const X = r.map((p) => p[0]), Z = r.map((p) => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z), at = [];
+    const up = (x, z) => [x, groundY(x, z, true) + 3, z], few = r.filter((_, i) => i % Math.ceil(r.length / 80) === 0);
+    for (let step = Math.max(x1 - x0, z1 - z0) / 16; at.length < 25 && step > 1; step /= 2) {
+      at.length = 0; for (let x = x0 + step / 2; x < x1; x += step) for (let z = z0 + step / 2; z < z1; z += step) if (inRing(r, x, z)) at.push(up(x, z));
+    }
+    let ends = null, far = -1; for (const a of few) for (const b of few) { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > far) { far = d; ends = [up(...a), up(...b)]; } }
+    return { at, ends };
+  }
+  /* the ground inside an area as a thin sheet over the terrain: the outline is cut into squares, so the sheet follows the slope */
+  function sheet(f) {
+    const cut = (r, c, v, side) => {                          // the part of a ring on one side of a line (axis c, value v)
+      const out = [], on = (p) => (p[c] - v) * side >= 0;
+      r.forEach((p, i) => { const q = r[(i + 1) % r.length]; if (on(p)) out.push(p); if (on(p) !== on(q)) { const t = (v - p[c]) / (q[c] - p[c]); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } });
+      return out;
+    };
+    let r = []; for (let p = f.pts[0], k = 0; k < p.length; k += 3) r.push([p[k], p[k + 2]]);
+    if (r.length > 1 && r[0][0] === r.at(-1)[0] && r[0][1] === r.at(-1)[1]) r.pop();
+    const lim = (r, c) => [Math.min(...r.map((p) => p[c])), Math.max(...r.map((p) => p[c]))], pos = [], size = M.step, UPW = LINE_UP * EXAG;
+    const [x0, x1] = lim(r, 0);
+    for (let x = Math.floor(x0 / size) * size; x < x1; x += size) {
+      const col = cut(cut(r, 0, x, 1), 0, x + size, -1); if (col.length < 3) continue;
+      const [z0, z1] = lim(col, 1);
+      for (let z = Math.floor(z0 / size) * size; z < z1; z += size) {
+        const c = cut(cut(col, 1, z, 1), 1, z + size, -1); if (c.length < 3) continue;
+        const v = c.map((p) => new THREE.Vector2(p[0], p[1]));
+        for (const t of THREE.ShapeUtils.triangulateShape(v, [])) for (const i of t) pos.push(c[i][0], groundY(c[i][0], c[i][1], true) + UPW, c[i][1]);
+      }
+    }
+    return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   }
   function applyItems() {
     for (const f of Object.values(F)) { f.itemIdx = []; f.items = []; f.status = "unknown"; }
@@ -362,12 +389,11 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     }
     shown = Object.values(F).filter((f) => f.shown);
     const ids = Object.keys(F).filter((i) => F[i].shown).join(); if (ids !== netOf) { netOf = ids; net = null; people.clear(); }       // other lines: look again where everybody is
-    const onLine = new Set(shown.filter((f) => !f.area).flatMap((f) => f.itemIdx));
-    for (const f of shown) if (f.area) f.lineToo = f.itemIdx.some((i) => onLine.has(i));      // the item also has a run line
+    const zones = shown.filter((f) => f.area); for (const f of shown) f.areaToo = f.area ? null : zones.filter((a) => a.itemIdx.some((i) => f.itemIdx.includes(i)));      // the same item is also drawn as an area
     buildLines(); findPlaces(); highlight();
   }
   function buildLines() {
-    for (const f of Object.values(F)) f.objs = drop(f.objs);
+    for (const f of Object.values(F)) { f.objs = drop(f.objs); for (const o of f.tint || []) o.material.dispose(); f.tint = drop(f.tint || []); }
     for (const m of mats) m.dispose(); mats = [];
     const dashed = (color, width) => { const m = lineMat(color, width); m.dashed = true; m.dashSize = 16; m.gapSize = 10; return m; };
     const areaMat = {}; for (const [d, c] of Object.entries(COLOR)) areaMat[d] = dashed(c, 2.4);
@@ -389,6 +415,10 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     let ro = 10;
     for (const f of [...shown].sort((a, b) => z(a) - z(b))) {
       const d = f.park ? "park" : f.difficulty, pick = S.only && f.open && f.kind !== "lift" && (f.quiet ? [slimCase, slimMat[d], slimEdge, slimArea[d]] : [boldCase, boldMat[d], boldEdge, boldArea[d]]);
+      if (f.area && f.open && !f.quiet) {                 // an open area has a light colour, one that the terrain filter chose a strong one
+        const m = new THREE.MeshBasicMaterial({ color: COLOR[f.difficulty] ?? 0x8d97a3, transparent: true, opacity: (S.only ? 0.4 : 0.14) * (TEXT[f.difficulty] === "#1b1f24" ? 0.8 : 1), depthWrite: false, side: THREE.DoubleSide });
+        const o = new THREE.Mesh(sheet(f), m); o.renderOrder = 4; o.layers.set(2); scene.add(o); f.tint.push(o);
+      }
       if (f.area) { f.mats = [[pick ? pick[2] : areaEdge, ro], [(pick ? pick[3] : f.open && areaMat[f.difficulty]) || areaClosed, ro + 1]]; drawLine(f, null); ro += 2; continue; }
       const lift = f.kind === "lift";
       const line = lift ? (f.open ? MAT.lift : MAT.liftClosed)
@@ -913,13 +943,13 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       const lift = f.kind === "lift";
       if (!f.label_name || !f.scr.length || (!isSel(f) && V.mpp > (f.open ? SHOW.open : lift ? SHOW.closedLift : SHOW.closedRun))) continue;
       f.ways = f.scr.map(toWay).sort((a, b) => b.len - a.len);
-      const key = (f.area ? "area" : f.kind) + ":" + f.label_name;        // a lift and a run may share a name (Corona)
+      const key = f.area ? "area:" + f.id : f.kind + ":" + f.label_name;        // a lift and a run may share a name (Corona); each area has its own name
       const c = { f, key, old: labels.get(key), len: f.ways[0].len }; c.here = c.old?.f === f;
       const b = best.get(key);
       if (!b || (c.here !== b.here ? c.here : c.len > b.len)) best.set(key, c);
     }
     const put1 = (c) => (c.f.kind === "lift" ? placeLift : c.f.area ? placeArea : placeRun)(c);
-    const rank = ({ f, old }) => (f.kind === "lift" ? 0 : 10) + (f.open ? 0 : 20) + (f.quiet ? 5 : 0) + (old ? 0 : 1);
+    const rank = ({ f, old }) => (f.kind === "lift" ? 0 : 10) + (f.open ? 0 : 20) + (f.quiet ? 5 : 0) + (old ? 0 : 1) - (f.area ? 2 : 0);
     const all = [...best.values()].sort((a, b) => rank(a) - rank(b) || b.len - a.len), first = ({ f }) => f.kind === "lift" && f.open;
     // the order says who wins a place: chosen, bases and peaks, open lifts, areas, open runs, closed ones, parking lots
     all.filter((c) => isSel(c.f)).forEach(put1);
@@ -935,16 +965,19 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
 
   /* what a run's label shows: difficulty sign + name */
   function runLook(f) {
-    const sg = signShapes(f), nw = textW(f.label_name, FS, f.open ? 700 : 500), lead = sg ? sg.w + FS * 0.45 : 0, aw = f.arrow ? 14 : 0;
-    return { sg, aw, w: nw + lead + aw, name: lead + nw / 2,      // total width (aw: room for the arrow); middle of the name from the sign's left end
-      sig: [f.label_name, f.open, f.park, f.difficulty, f.sym, f.ex].join("|"),
-      text: { class: "lbl" + (f.open ? "" : " closed"), fill: !f.open ? "#a0a9b4" : f.park ? "#d9480f" : TEXT[f.difficulty] || "#333", "font-weight": f.open ? 700 : 500 } };
+    const big = S.only && f.open && !f.quiet, fs = big ? 13.5 : FS, weight = big ? 900 : !f.open ? 500 : S.only ? 600 : 700;      // the terrain filter: names go with their lines
+    const sg = signShapes(f), nw = textW(f.label_name, fs, weight), lead = sg ? sg.w + fs * 0.45 : 0, aw = f.arrow ? 14 : 0;
+    if (sg && big) { sg.svg = `<g transform="scale(1.2)">${sg.svg}</g>`; }
+    return { sg, aw, fs, weight, lead, w: nw + lead + aw, name: lead + nw / 2,      // total width (aw: room for the arrow); middle of the name from the sign's left end
+      sig: [f.label_name, f.open, f.park, f.difficulty, f.sym, f.ex, fs].join("|"),
+      text: { class: "lbl" + (f.open ? "" : " closed"), fill: !f.open ? "#a0a9b4" : f.park ? "#d9480f" : TEXT[f.difficulty] || "#333", "font-weight": weight, style: `font-size:${fs}px` } };
   }
   function placeRun({ f, key, old }) {                  // along the run, in its straightest free stretch
+    if (f.areaToo?.some((a) => a.label)) return;         // the area of this run already shows the name
     const k = runLook(f), z = size(), L = (k.w + 12) * z, sel = isSel(f), limit = sel ? 0.2 : 0.07;
     const tryAt = (way, d, stay) => {
       let w = stretch(way, d - L / 2, d + L / 2);
-      const cs = w.filter((_, i) => i % 2 === 0 || i === w.length - 1).map((p) => [p[0], p[1], FS * 0.72 * z + gap()]);
+      const cs = w.filter((_, i) => i % 2 === 0 || i === w.length - 1).map((p) => [p[0], p[1], k.fs * 0.72 * z + gap()]);
       if (!claim(cs, stay)) return false;
       if (backwards(w[0], w.at(-1), old)) w.reverse();
       const at = pointAt(way, d), a = w[0], b = w.at(-1), g = Math.atan2(b[1] - a[1], b[0] - a[0]), c = Math.cos(g), s = Math.sin(g);
@@ -960,7 +993,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         draw(n) {
           el("path", { id, fill: "none" }, n);
           const tp = el("textPath", { href: "#" + id, "text-anchor": "middle" }, el("text", k.text, n));
-          el("tspan", { dy: FS * 0.36 }, tp).textContent = f.label_name;
+          el("tspan", { dy: k.fs * 0.36 }, tp).textContent = f.label_name;
           if (k.sg) el("g", { class: "sign" }, n).innerHTML = k.sg.svg;
           if (side) el("path", { class: "arw", d: ARROW_D, fill: k.text.fill }, n);
         },
@@ -980,21 +1013,44 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     }
     for (const way of f.ways) for (const d of spots(way, L, limit)) if (tryAt(way, d)) return;
   }
-  /* a glade area: name and sign in its middle, along its fall line (from its highest to its lowest part, as the
-     resort maps write glade names), unless the same item also has a run line (that line is named) */
+  /* the name of an area stands inside its outline: level when there is room (in one line or two), else along the area.
+     Of the places that fit, the one with the most room around it and the fewest lines under it wins */
   function placeArea({ f, key, old }) {
-    if (f.lineToo) return;
-    const { top, bot, at } = f.fall, k = runLook(f), [x, y] = toScreen(...at);
-    if (x < 0 || y < 0 || x > E.w || y > E.h || !isSeen(...at)) return;
-    const a = toScreen(...top), b = toScreen(...bot), long = Math.hypot(b[0] - a[0], b[1] - a[1]) > 25;
-    const dir = !long ? {} : backwards(a, b, old) ? { from: bot, to: top } : { from: top, to: bot };
-    const g = angleOf(dir) * R;
-    const z = size();
-    if (!claim(row(x, y, k.w * z, FS * 0.72 * z + gap(), FS * z, Math.cos(g), Math.sin(g)), !!old)) return;
-    put({ key, f, kind: "run", cls: "run", sig: k.sig, at, ...dir, draw(n) {
-      el("text", { ...k.text, x: (k.name - k.w / 2).toFixed(1), y: (FS * 0.36).toFixed(1), "text-anchor": "middle" }, n).textContent = f.label_name;
-      if (k.sg) el("g", { class: "sign", transform: `translate(${((k.sg.w - k.w) / 2).toFixed(1)},0)` }, n).innerHTML = k.sg.svg;
-    } });
+    const k = runLook(f), z = size(), fs = k.fs, ring = f.ring.filter((_, i) => i % Math.ceil(f.ring.length / 90) === 0), big = S.only && !f.quiet || isSel(f);
+    const { at, ends } = f.room ||= roomOf(f), names = twoLines(f.label_name), e = ends.map((p) => toScreen(...p));
+    const side = !!old?.from && backwards(e[0], e[1], old) || !old?.from && e[1][0] < e[0][0] ? [ends[1], ends[0]] : ends, along = { from: side[0], to: side[1] };
+    const shapes = [[f.label_name], ...(names.length > 1 ? [names] : [])].flatMap((lines, i) => {
+      const tw = Math.max(...lines.map((t) => textW(t, fs, k.weight))), w = tw + k.lead, h = fs * (lines.length > 1 ? 2.3 : 1.2);
+      return [{ lines, tw, w, h, dir: {}, cost: i * 6 }, { lines, tw, w, h, dir: along, cost: 20 + i * 6 }];
+    });
+    const free = (x, y) => {                              // px to the outline; negative: outside
+      let d = 1e9; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [ax, ay] = ring[j], dx = ring[i][0] - ax, dy = ring[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        d = Math.min(d, Math.hypot(ax + t * dx - x, ay + t * dy - y)); }
+      return inRing(ring, x, y) ? d : -d;
+    };
+    const fit = (s, x, y, part) => {                      // the least room along the name (part: how much of its length must be inside); null: too narrow
+      const g = angleOf(s.dir) * R, c = Math.cos(g), n = Math.sin(g), w = s.w * z, h = s.h * z; let min = 1e9;
+      if (!inside(x, y, Math.abs(w * c) + Math.abs(h * n), Math.abs(w * n) + Math.abs(h * c))) return null;
+      for (const t of [0, -1, 1, -0.5, 0.5]) { const u = free(x + t * c * w * part / 2, y + t * n * w * part / 2); if (u < h * 0.55) return null; min = Math.min(min, u); }
+      return { s, x, y, g, min };
+    };
+    const twin = (x, y) => [...labels.values()].some((l) => l.round === S.round && l.f !== f && l.f?.area && l.f.label_name === f.label_name && Math.hypot(...toScreen(...l.at).map((v, i) => v - [x, y][i])) < 200);
+    const show = (o, p, stay) => {
+      if (twin(o.x, o.y) || !claim(row(o.x, o.y, Math.max(1, (o.s.w - o.s.h * 0.6) * z), o.s.h * 0.55 * z + gap(), fs * z, Math.cos(o.g), Math.sin(o.g)), stay)) return false;
+      const { lines, w, tw, dir } = o.s, x = (w - tw) / 2, y0 = -(lines.length - 1) * fs * 0.55;
+      put({ key, f, kind: "run", cls: "run", sig: k.sig + "|" + lines.length + (dir.from ? "a" : ""), at: p, ...dir, lines: lines.length, draw(n) {
+        lines.forEach((t, i) => { el("text", { ...k.text, x: x.toFixed(1), y: (y0 + i * fs * 1.1 + fs * 0.36).toFixed(1), "text-anchor": "middle" }, n).textContent = t; });
+        if (k.sg) el("g", { class: "sign", transform: `translate(${(x - textW(lines[0], fs, k.weight) / 2 - k.lead + k.sg.w / 2).toFixed(1)},${y0.toFixed(1)})` }, n).innerHTML = k.sg.svg;
+      } });
+      return true;
+    };
+    const cost = (o, part) => o.s.cost + (part < 1 ? 25 : 0) - Math.min(30, o.min) + 0.4 * inkUnder(o.x, o.y, o.s.w * z * Math.abs(Math.cos(o.g)) + 10, o.s.h * z + o.s.w * z * Math.abs(Math.sin(o.g)));
+    const spots = at.map((p) => [p, ...toScreen(...p)]).filter(([, x, y]) => x > 0 && y > 0 && x < E.w && y < E.h).map((s) => [...s, free(s[1], s[2])]).filter((s) => s[3] > fs * 0.6 * z).sort((a, b) => b[3] - a[3]).slice(0, 30).filter(([p]) => isSeen(...p));
+    const all = [], add = (s, p, x, y, stay) => { for (const part of [1, big ? 0.6 : 0.8]) { const o = fit(s, x, y, part); if (o) { all.push([cost(o, part) - (stay ? 12 : 0), o, p, stay]); return; } } };
+    if (old && isSeen(...old.at)) { const s = shapes.find((s) => s.lines.length === old.lines && !!s.dir.from === !!old.from); if (s) add(s, old.at, ...toScreen(...old.at), true); }      // it stays where it is until another place is clearly better
+    for (const s of shapes) for (const [p, x, y] of spots) add(s, p, x, y, false);
+    for (const [, o, p, stay] of all.sort((a, b) => a[0] - b[0]).slice(0, 12)) if (show(o, p, stay)) return;
   }
   function placeLift({ f, key, old }) {                 // red block (grey when closed), centred on the drawn lift line
     const aw = f.arrow ? 12 : 0, way = f.ways[0], T = way.len, bw = textW(f.label_name, FL, 800) + 9 + aw, bh = FL * 1.6, z = size(), w = bw * z, h = bh * z;
@@ -1189,10 +1245,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     }
     if (!best) for (const f of shown) {                     // inside a glade area
       if (!f.area || !f.ring) continue;
-      let c = false; const r = f.ring;
-      for (let i = 0, j = r.length - 1; i < r.length; j = i++)
-        if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
-      if (c) { best = f; break; }
+      if (inRing(f.ring, x, y)) { best = f; break; }
     }
     return best;
   }

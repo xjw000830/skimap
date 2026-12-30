@@ -33,7 +33,7 @@ A web page for 23 ski resorts: 14 in Colorado with 15 tabs (Aspen Snowmass has t
   double-click to zoom (with Shift: out), Cmd + drag (or right-drag) to turn and tilt (drag left = the map turns clockwise), Q / E to turn. On the trackpad of a Mac: pinch to zoom; twist to turn (only Safari tells a page about a twist).
 - **Search** box (key `/`): type a run or lift name; click a row to highlight it on the map. `×` or `Esc` clears it.
   Enter takes the first result; on a phone (blue Search key) it only closes the keyboard. Two filters: "Open / All" changes only the list. The buttons "Terrain: All, Groomed, Trees, Moguls, Park"
-  changes the list and the map: the open runs of this kind are bold, all other open runs slim (`buildLines` in map3d.js). Each run keeps its color, and closed runs stay as they are.
+  changes the list and the map: the open runs of this kind are bold, all other open runs slim (`buildLines` in map3d.js). Each run keeps its color, and closed runs stay as they are. Names follow their lines (bigger and bolder), and a chosen area is filled with its color (`sheet`).
   The button "Terrain" on the map opens the list at these buttons; with a choice it says how many are open, and only its × ends the filter. The signs are our own drawings of what the resorts use (snowcat, trees, orange oval for parks). A search looks at all. A button is there only when the resort has such runs. Where it comes from:
   groomed and moguls: the resort's report (moguls only Winter Park and Deer Valley); park: the report, or "Terrain Park" in the name; trees: the report, the name ("Glade", "... Trees"),
   or an area on the map with 60% forest or more (`woodShare` in map3d.js; so open bowls are not "Trees").
@@ -392,7 +392,8 @@ Notes:
   That is a mapper cutting the whole ski area out of the forest (Eldora), so the forest stays and only the run
   corridors are cleared.
 - Glades are lines or zones as the resort's painted map draws them. A zone is a dashed outline (run color,
-  grey when closed) over the trees, with the name along its fall line; the forest inside is thinner.
+  grey when closed) over the trees, filled lightly with that color when open; the forest inside
+  is thinner. Its name always stands inside the outline: level when there is room (one line or two), else along the zone (`placeArea`).
 - Upper/Lower: when the resort lists "X (U)" and "X (L)" with their own status but OSM has one run X, the run is
   cut where another run or lift crosses it, nearest to half way (tools/edit_geo.py prints each cut).
 - Upper/Middle/Lower (Vail's Riva Ridge and others): one OSM run is cut by height into equal steps, and each cut moves to a

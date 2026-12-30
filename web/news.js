@@ -2,7 +2,7 @@
    line) and give the note a new ID. Each device sees a note once. Not shown: to who is here for the first time (all is new), and while somebody is in a
    group or opens an invitation (then at a later visit). The menu shows it again at any time. This file runs before count.js and app.js, which save things on the device */
 const NEWS = (() => {
-  const ID = "2026-12-29", KEY = "skiprep.news"; let due = false;
+  const ID = "2026-12-30", KEY = "skiprep.news"; let due = false;
   try { due = Object.keys(localStorage).some((k) => k.startsWith("skiprep.")) && localStorage.getItem(KEY) !== ID; if (!due) localStorage.setItem(KEY, ID); } catch { /* the browser saves nothing: no note */ }
   const sign = (x, y, w, d) => `<svg x="${x}" y="${y}" width="${w}" height="${w * .75}" viewBox="0 0 24 18">${d}</svg>`;
   const tile = (i, t, d, c) => `<g class="tl ${c}"><rect x="${12 + i * 76}" y="151" width="68" height="39" rx="9"/>${sign(35 + i * 76, 154, 22, d)}<text x="${46 + i * 76}" y="184">${t}</text></g>`;
