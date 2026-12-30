@@ -4,7 +4,7 @@ Every resort is turned into the same simple form:
     {"name", "kind": "lift"|"run", "status": "open"|"closed"|"hold"|"expected",
      "difficulty": "green"|"blue"|"blueblack"|"black"|"double"|"park"|None, "area", "groomed", "hours", "type", "note"}
 """
-import html, json, re, urllib.request
+import html, json, re, time, urllib.error, urllib.request
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -21,8 +21,14 @@ def _report_time(s, form):
 
 
 def get_text(url, accept="text/html", timeout=30):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept}), timeout=timeout) as r:
-        return r.read().decode()
+    for more in (2, 5, None):                            # "503 Service Unavailable" is often over after some seconds (weather.gov): ask again, 2 times at most
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept}), timeout=timeout) as r:
+                return r.read().decode()
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or more is None:
+                raise
+            time.sleep(more)
 
 
 def get_json(url):
@@ -422,10 +428,35 @@ def sundance(page):
     return lifts + runs, {"night": any(x.get("night") for x in lifts), "new_24h_in": number("24hr"), "base_depth_in": number("base"), "snow_at": None}
 
 
+def monarch(page):
+    """Monarch's public conditions page: a table of lifts, then a table of trails for each area, all with their column in data-label.
+    It gives no hours of the lifts. One diamond is a drawing, two diamonds are a picture."""
+    s = re.sub(r"\s+", " ", get_text(page))
+    text = lambda h: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", h))).strip()
+    area, items = "Lifts", []
+    for head, row in re.findall(r"<h\d[^>]*>(.*?)</h\d>|<tr[^>]*>(.*?)</tr>", s):
+        area = text(head) or area
+        c = dict(re.findall(r'<td[^>]*data-label="([^"]+)"[^>]*>(.*?)</td>', row))
+        if "Lift Name" in c:
+            items.append(_lift(text(c["Lift Name"]), "Lifts", norm_status(text(c["Status"])), None, False, None))
+        elif "Trail" in c:
+            name, _, more = text(c["Trail"]).partition(" (")          # "Butterfly ( Lessons Only )"
+            d = c["Difficulty"]
+            items.append({"name": name, "kind": "run", "status": norm_status(text(c["Status"])), "area": area.removesuffix(" Terrain"),
+                          "difficulty": "green" if "<circle" in d else "blue" if "<rect" in d else "park" if "<ellipse" in d else "double" if "<img" in d else "black" if "<path" in d else None,
+                          "groomed": "<svg" in c["Groomed"], **note_of(more.strip(" )"))})
+    if not any(x["kind"] == "lift" for x in items) or not any(x["kind"] == "run" for x in items):
+        raise ValueError("the conditions page has changed")
+    snow = dict(zip(*[[text(x) for x in re.findall(rf"<{t}[^>]*>(.*?)</{t}>", m)] for m in [s[s.rfind("<thead", 0, s.find("Overnight")):s.find("Season total")]] for t in ("td", "th")]))
+    at = re.search(r"Last Updated: (\w+ \d+, \d{4}) - (\d+:\d\d [AP]M)", s)
+    number = lambda k: _num((snow.get(k) or "").rstrip('"”″'))
+    return items, {"new_24h_in": number("24 hours"), "base_depth_in": number("Base"), "snow_at": _report_time(" ".join(at.groups()), "%B %d, %Y %I:%M %p") if at else None}
+
+
 def resort_status(cfg):
     kind, arg = cfg["feed"]
     return {"mtnpowder": mtnpowder, "powdr": powdr, "epic": epic, "loveland": loveland, "aspen": aspen, "alta": alta, "brighton": brighton,
-            "snowbasin": snowbasin, "powdermountain": powdermountain, "sundance": sundance}[kind](arg)
+            "snowbasin": snowbasin, "powdermountain": powdermountain, "sundance": sundance, "monarch": monarch}[kind](arg)
 
 
 # ---------- weather.gov ----------

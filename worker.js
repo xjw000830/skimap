@@ -19,7 +19,7 @@ import { answer, tidy, due, totals, newCode, cleanCode, cleanLive, RULE, atResor
 const BASE = { eldora: "https://api.eldora.com/api/v1/dor/drupal", copper: "https://api.coppercolorado.com/api/v1/dor/drupal", snowbird: "https://api.snowbird.com/api/v1/dor/drupal" };
 const LOVELAND = "https://skiloveland.com/trail-lift-report/";
 const ASPEN = { snowmass: { Snowmass: null }, aspen: { AspenMountain: "Aspen Mountain", AspenHighlands: "Highlands", Buttermilk: "Buttermilk" } };   // as in resorts.py
-const UTAH = {                                                         // resort -> its report (address as in resorts.py), cut to what direct.js reads
+const REPORT = {                                                       // resort -> its report (address as in resorts.py), cut to what direct.js reads
   alta: async () => {                                                  // the page holds its data as JSON
     const s = await read("https://www.alta.com/lift-terrain-status", /window\.Alta = {/), a = s.indexOf("window.Alta = ") + 14, d = JSON.parse(s.slice(a, s.indexOf("</script>", a)).trim().replace(/;$/, ""));
     return { lifts: d.liftStatus.lifts, snow: d.conditions };
@@ -33,6 +33,10 @@ const UTAH = {                                                         // resort
     const s = await read("https://www.sundanceresort.com/mountain-report/", /id="trails-winter"/), a = s.indexOf("mountain-info__container--conditions"), end = s.indexOf('id="nordic-center"');
     return { page: s.slice(a, end).replace(/<svg[^]*?<\/svg>|\s+(?=\s)/g, "") };
   },
+  monarch: async () => {
+    const s = await read("https://skimonarch.com/conditions/", /data-label="Trail"/), a = s.lastIndexOf("<thead", s.indexOf("Overnight")), end = s.indexOf("</table>", s.lastIndexOf('data-label="Trail"'));
+    return { page: s.slice(a, end + 8).replace(/<(script|style)[^]*?<\/\1>|<img[^>]*>|\s+(?=\s)/g, "").replace(/<svg[^]*?<\/svg>/g, "<svg>") };
+  },
   powdermountain: async () => { const d = JSON.parse(await read("https://powdermountain.com/api/conditions", /^\s*{/)); return { sectors: d.status.sectorsData, snow: d.conditions.currentSnow }; },
 };
 const KEEP = 120, WAIT = 7e3;                                          // seconds; milliseconds
@@ -45,7 +49,7 @@ async function read(url, good = /^\s*\[/) {
   return text;
 }
 // the snow stake cameras that tell the time of their picture only to a server: relay/stake,<resort> -> {"at": time}. The picture itself goes straight to the page
-const STAKE = { copper: "https://img.hdrelay.com/frames/fb469125-f1f3-459f-aeb4-98cb674e395f/default/last.jpg", loveland: "https://cams.skiloveland.com/snowcam/snowcam.jpg",
+const STAKE = { monarch: "https://webcam.io/webcams/z7Arw9/latest.jpg", copper: "https://img.hdrelay.com/frames/fb469125-f1f3-459f-aeb4-98cb674e395f/default/last.jpg", loveland: "https://cams.skiloveland.com/snowcam/snowcam.jpg",
   snowbird: "https://img.hdrelay.com/frames/8611e276-7ee5-42c0-b8cd-d9e1890e1cd4/default/last.jpg",
   snowbasin: "https://img.hdrelay.com/frames/09f922af-169d-4949-9bb7-295c6a859daa/default/last.jpg", brighton: "https://www.skiutah.com/files/blob/webcam/LBSKmCQHw9GVGF5AcHnE2o" };
 async function relay(key) {                                            // -> JSON text, or null when this resort needs no relay
@@ -58,7 +62,7 @@ async function relay(key) {                                            // -> JSO
     const [page, snow] = await Promise.all([read(LOVELAND, /id="tablepress-\d+-name"/), read("https://skiloveland.com/snow-report/", /REPORT/).catch(() => "")]);
     return JSON.stringify({ page, when: /\d+:\d\d [AP]M REPORT[^<]{0,40}/.exec(snow)?.[0] || "" });
   }
-  if (Object.hasOwn(UTAH, key)) return JSON.stringify(await UTAH[key]());
+  if (Object.hasOwn(REPORT, key)) return JSON.stringify(await REPORT[key]());
   if (ASPEN[key]) {
     const feed = (kind, m, more = "") => read(`https://www.aspensnowmass.com/AspenSnowmass/${kind}/Feed?mountain=${m}${more}`, /^\s*{/);
     const all = await Promise.all(Object.entries(ASPEN[key]).map(async ([m, label]) => {
@@ -92,9 +96,9 @@ async function ready(keys, { url }) {                                  // -> JSO
  * each yes adds 1. Nothing else is kept, so nobody can be recognised.
  * A 4th table, uses (period, what, n), counts what people use: from the page the devices that used a part of it (1 = first time today,
  * 2 = also this week, 3 = also ever), from the groups of friends sums such as the minutes shared (totals in groups.js). */
-const RESORTS = ["abasin", "aspen", "beavercreek", "breckenridge", "copper", "crestedbutte", "eldora", "keystone", "loveland", "snowmass", "steamboat", "telluride", "vail", "winterpark",
+const RESORTS = ["abasin", "aspen", "beavercreek", "breckenridge", "copper", "crestedbutte", "eldora", "keystone", "loveland", "monarch", "snowmass", "steamboat", "telluride", "vail", "winterpark",
   "alta", "brighton", "deervalley", "parkcity", "powdermountain", "snowbasin", "snowbird", "solitude", "sundance"];
-const USES = new Set(["weather", "map", "run", "gps", "stake", "share", "friends_see", "friends_in", "friends_app", "setup_see", "setup_connect", "setup_go", "setup_done", "live_go", "live_ok", ...RESORTS.map((k) => `map_${k}`)]);
+const USES = new Set(["weather", "map", "run", "gps", "stake", "groomed", "share", "friends_see", "friends_in", "friends_app", "setup_see", "setup_connect", "setup_go", "setup_done", "live_go", "live_ok", ...RESORTS.map((k) => `map_${k}`)]);
 const periods = () => {                                                // today, this week, all time; Denver time
   const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), mon = new Date(day + "T12:00Z");
   mon.setUTCDate(mon.getUTCDate() - (mon.getUTCDay() + 6) % 7);

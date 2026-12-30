@@ -37,5 +37,9 @@
   {"name": "Buzz’s Glade", "between": ["Happy Thought", "Electra"], "f": 0.5, "frac": [0.05, 0.76], "from": "See Forever", "to": "Lower Woozley's Way"},
   {"name": "NASTAR", "along": "Misty Maiden", "side": "right", "offset": 40, "frac": [0.08, 0.32]},
   {"name": "Beginner Park", "around": ["Lynx"], "pad": 25}
+ ],
+ "monarch": [
+  {"name": "Tilt", "osm": "way/543026883"},
+  {"name": "Steel City", "osm": "way/543026884"}
  ]
 }

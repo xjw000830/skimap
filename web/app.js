@@ -53,7 +53,7 @@ const FILE = new Set();                          // resorts whose file is loaded
 const needFile = (k, refresh) => (SERVER ? refresh || !S.live[k]?.items : !FILE.has(k));
 /* The public page: the file above may be hours old, so ask the resort and weather.gov directly (direct.js) when a part is
    older than 5 minutes (a resort that is not on the screen: 30). server.py does this itself. -> true when something is newer now; also kept for use without signal */
-const SERVER = location.port === "8765";
+const SERVER = /^876\d$/.test(location.port);
 const ASK = {};                                  // questions on their way: never two for the same resort
 async function freshen(key, refresh = false, all = [], quiet = false) {       // all: resorts to ask for in one question; quiet: not on the screen
   const d = S.live[key];
@@ -280,11 +280,18 @@ function renderWxLine(key) {
   el.querySelector(".go").onclick = () => show("weather");
 }
 
+/* Open | Groomed | All. "Groomed" also changes the map; the chip on the map says so and ends it */
+function setFilter(f) {
+  const map = (S.filter === "groomed") !== (f === "groomed"); S.filter = f; if (f === "groomed") globalThis.Used?.("groomed"); if (map) M3?.setItems(items(), f === "groomed"); renderList();
+}
 function renderList() {
+  const smooth = items().filter((i) => i.kind === "run" && i.status === "open" && i.groomed).length; if (!smooth && S.filter === "groomed" && items().length) return setFilter("open");
+  $("#listSeg").querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x.dataset.f === S.filter); if (x.dataset.f === "groomed") x.hidden = !smooth; });
+  const chip = $("#only"); chip.hidden = !smooth || S.filter !== "groomed"; chip.innerHTML = `<svg viewBox="0 0 16 12" aria-hidden="true">${FEAT[0][2]}</svg>${smooth} groomed run${smooth === 1 ? "" : "s"}<b aria-hidden="true">×</b>`; chip.onclick = () => setFilter("open");
   const its = items(), q = S.q.trim().toLowerCase(), sel = new Set(S.sel), drawn = M3?.itemsOnMap(S.cur);
   const onMap = (i) => (drawn ? drawn.has(i) : its[i].osm.length > 0);
   const shown = its.map((it, i) => ({ it, i }))
-    .filter(({ it }) => (q || S.filter === "all" ? true : it.status === "open") && matches(it.name, q));
+    .filter(({ it }) => (q || S.filter === "all" ? true : it.status === "open" && (S.filter !== "groomed" || !!it.groomed)) && matches(it.name, q));
   const groups = [["Lifts", shown.filter((x) => x.it.kind === "lift")]];
   for (const d of DIFF_ORDER) {
     groups.push([d ? DIFF_NAME[d] : "Other", shown.filter((x) => x.it.kind === "run" && (x.it.difficulty || null) === d), d]);
@@ -378,7 +385,7 @@ function stakeBox(k) {
     <div class="txt"><span class="when">Loading…</span> · <a ${link}>${esc(shortName(k))} cameras ↗</a></div><button class="x" title="Close">×</button>`;
   const when = box.querySelector(".when"), img = box.querySelector("img");
   const time = /ipcamlive|cache\.snow\.com|storage\.googleapis/.test(url) ? fetch(url, { method: "HEAD" }).then((r) => r.headers.get("last-modified"))
-    : ["copper", "loveland", "snowbird", "snowbasin", "brighton"].includes(k) ? fetch(`relay/stake,${k}`).then((r) => (r.ok ? r.json() : {})).then((a) => a.at) : Promise.resolve();
+    : ["copper", "loveland", "monarch", "snowbird", "snowbasin", "brighton"].includes(k) ? fetch(`relay/stake,${k}`).then((r) => (r.ok ? r.json() : {})).then((a) => a.at) : Promise.resolve();
   img.onload = async () => {
     const now = Date.now(), at = Date.parse(await time.catch(() => "") || ""), old = Math.floor((now - at) / HR);
     when.textContent = !at ? `Live picture, loaded ${clock(now)}` : old >= 1 ? `Old picture: ${fmt(at, { weekday: "short", hour: "numeric", minute: "2-digit" })}` : `Picture from ${clock(at)}`; when.classList.toggle("late", old >= 1);
@@ -813,6 +820,7 @@ const ICON = {
   again: '<svg viewBox="0 0 24 24"><path d="M19 13a7 7 0 1 1-7-7h2M11 2.5 14.5 6 11 9.5"/></svg>',
   tabs: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5.5 15A2.5 2.5 0 0 1 3 12.5V5.5A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5"/></svg>',
   temp: '<svg viewBox="0 0 24 24"><path d="M14 14V5a2.5 2.5 0 0 0-5 0v9a4.5 4.5 0 1 0 5 0zM11.5 9v8"/></svg>',
+  gift: '<svg viewBox="0 0 24 24"><path d="M12 3l2.200 5.600L20 11l-5.800 2.400L12 19l-2.200-5.600L4 11l5.800-2.400zM19 16.500v4M17 18.500h4"/></svg>',
   flag: '<svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.500 0 0 1 5.500 4h13A1.500 1.500 0 0 1 20 5.500v9a1.500 1.500 0 0 1-1.500 1.500H11l-4.500 4v-4h-1A1.500 1.500 0 0 1 4 14.500zM12 7v3.500M12 13v.01"/></svg>',
   dots: '<svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></svg>',
   dotsUp: '<svg viewBox="0 0 24 24"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="4"/></svg>',
@@ -837,7 +845,7 @@ function addSteps() {                                       // as few words as p
    When only Share is left (a computer, or opened from the home screen), the button is Share itself */
 function renderMore() {
   $("#more").innerHTML = ICON.dotsUp; $("#more").classList.toggle("new", !!newVersion);
-  $("#menu").innerHTML = `${newVersion ? `<button role="menuitem" class="up">${ICON.again}Update to ${esc(newVersion)}</button>` : ""}<button role="menuitem">${ICON.share}Share</button>${canAdd() ? `<button role="menuitem" class="add">${ICON.add}Add to Home Screen</button>` : ""}<button role="menuitem" class="unit" aria-label="Temperature in ${unit()}, change">${ICON.temp}Temp<span class="seg2"><b${celsius ? "" : ' class="on"'}>°F</b><b${celsius ? ' class="on"' : ""}>°C</b></span></button><button role="menuitem" class="say">${ICON.flag}Report a problem</button><small>Version ${esc(VERSION)}</small>`;
+  $("#menu").innerHTML = `${newVersion ? `<button role="menuitem" class="up">${ICON.again}Update to ${esc(newVersion)}</button>` : ""}<button role="menuitem">${ICON.share}Share</button>${canAdd() ? `<button role="menuitem" class="add">${ICON.add}Add to Home Screen</button>` : ""}<button role="menuitem" class="unit" aria-label="Temperature in ${unit()}, change">${ICON.temp}Temp<span class="seg2"><b${celsius ? "" : ' class="on"'}>°F</b><b${celsius ? ' class="on"' : ""}>°C</b></span></button><button role="menuitem" class="news">${ICON.gift}What's new</button><button role="menuitem" class="say">${ICON.flag}Report a problem</button><small>Version ${esc(VERSION)}</small>`;
 }
 function switchUnit() {                                     // the menu stays open, so the change can be seen
   celsius = !celsius; localStorage.setItem("skiprep.unit", celsius ? "C" : "F");
@@ -1098,7 +1106,7 @@ async function show(key, refresh = false) {
   renderList();
   if (ME.watch != null) { ME.first = ME.follow; updateMe(); }
   Friends.draw();
-  if (await newer && S.cur === key) { M3?.setItems(items()); renderList(); updateMe(); }
+  if (await newer && S.cur === key) { M3?.setItems(items(), S.filter === "groomed"); renderList(); updateMe(); }
   freshenOthers();
 }
 
@@ -1129,7 +1137,7 @@ async function refresh() {
   try {
     if (SERVER || key === "weather" || S.bad || !S.live[key]?.items) return await show(key, true);
     const x = await freshen(key, true);                      // a resort: only the numbers change; the chosen run, the search and the map stay
-    if (x && S.cur === key) { renderStats(key); renderWxLine(key); M3?.setItems(items()); renderList(); updateMe(); }
+    if (x && S.cur === key) { renderStats(key); renderWxLine(key); M3?.setItems(items(), S.filter === "groomed"); renderList(); updateMe(); }
     freshenOthers();
   } finally { S.busy = false; S.part = ""; renderUpdated(); }
 }
@@ -1159,13 +1167,11 @@ async function start() {
     if (b?.id === "more" && !open) { openMenu(true); return; }
     if (b?.className === "unit") return switchUnit();
     openMenu(false);
-    if (b?.className === "up") update(); else if (b && b.className === "add") addToHome(); else if (b?.className === "say") sayProblem(); else if (b && !(b.id === "more" && open)) share(); });
+    if (b?.className === "up") update(); else if (b && b.className === "add") addToHome(); else if (b?.className === "say") sayProblem(); else if (b?.className === "news") NEWS.show(); else if (b && !(b.id === "more" && open)) share(); });
   $("#info").addEventListener("click", (e) => { if (e.target.closest(".x")) select(null); });
   $("#listSeg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
-    S.filter = b.dataset.f;
-    $("#listSeg").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
-    renderList();
+    setFilter(b.dataset.f);
   });
   $("#listSeg").querySelector('[data-f="open"]').classList.add("on");
   $("#q").addEventListener("input", (e) => search(e.target.value));
@@ -1208,6 +1214,7 @@ async function start() {
   Friends.start();
   await show(first === "weather" && Friends.invited() ? mine()[0] : first);       // an invitation needs a map
   loadRest();
+  NEWS.start(Friends.sharing() || Friends.invited() || S.cur !== "weather" && $("#panel").classList.contains("fr"));
   initOffline();                                            // after the first view, so that saving does not slow it
 }
 start();

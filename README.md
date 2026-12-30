@@ -2,13 +2,13 @@
 
 **https://whereweskiing.com/** (see "Public page")
 
-A web page for 22 ski resorts: 13 in Colorado with 14 tabs (Aspen Snowmass has two: its mountains are 16 km apart) and 9 in Utah:
+A web page for 23 ski resorts: 14 in Colorado with 15 tabs (Aspen Snowmass has two: its mountains are 16 km apart) and 9 in Utah:
 
 | Pass | Colorado | Utah |
 |---|---|---|
 | Ikon | Eldora, Winter Park, Copper, A-Basin, Steamboat, Snowmass, Aspen (Aspen Mountain, Highlands, Buttermilk) | Snowbird, Alta, Brighton, Solitude, Deer Valley, Snowbasin |
 | Epic | Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Telluride (partner: 7 days on the full Epic Pass) | Park City |
-| Other | Loveland | Powder Mountain, Sundance |
+| Other | Loveland, Monarch | Powder Mountain, Sundance |
 
 - **State** (button at the top): Colorado and Utah, each one on or off, the bar under the word has one part for each, coloured when it is on; the page remembers it. The first visit starts with Colorado. `?state=ut` opens Utah, `?state=co,ut` opens both.
   The offline copy holds the maps of both states. Resorts of Utah lie side by side; a map leaves out the runs of the neighbours
@@ -32,7 +32,10 @@ A web page for 22 ski resorts: 13 in Colorado with 14 tabs (Aspen Snowmass has t
   and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll or
   double-click to zoom (with Shift: out), Cmd + drag (or right-drag) to turn and tilt (drag left = the map turns clockwise), Q / E to turn. On the trackpad of a Mac: pinch to zoom; twist to turn (only Safari tells a page about a twist).
 - **Search** box (key `/`): type a run or lift name; click a row to highlight it on the map. `×` or `Esc` clears it.
-  Enter takes the first result; on a phone (blue Search key) it only closes the keyboard. "Open / All" filters the list; a search looks at all.
+  Enter takes the first result; on a phone (blue Search key) it only closes the keyboard. "Open / Groomed / All" filters the list; a search looks at all.
+  "Groomed" (open and groomed by the resort's report; the button is there only when a resort names such runs) also marks these runs on the map in violet. All other runs look as always,
+  so nobody takes an open run for a closed one. The violet sign on the map says how many they are and ends it with a tap.
+- "What's new" (web/news.js): a card with one moving picture for each new function, once on each device; not for people who are here for the first time, and not while somebody is in a group. "⋮" shows it again.
 - **Right column**: the `›` handle on the map's right edge (or key `L`) hides it, so the map gets the full width;
   `‹ Runs & lifts` shows it again. The page remembers the choice. Key `/` also shows it.
 - **Side bar** weather: one line (now, wind, snow next 7 days) and a button to the Weather tab.
@@ -62,7 +65,7 @@ https://whereweskiing.com/ runs at Cloudflare. `wrangler.jsonc` and `worker.js` 
 server `worker.js` gives the newest status and weather of a resort in one small answer (`now/<resort>`, kept for 2 minutes).
 The page asks for the resort on the screen, then for all others in one question (`now/<resort>,<resort>,...`), then alone for those that were not ready: the free plan of
 Cloudflare counts questions (100,000 a day), not their size.
-It also passes on the data of Eldora, Copper, Loveland, Snowmass, Aspen, Snowbird, Alta, Brighton, Snowbasin, Powder Mountain and Sundance (`relay/<resort>`), which
+It also passes on the data of Eldora, Copper, Loveland, Monarch, Snowmass, Aspen, Snowbird, Alta, Brighton, Snowbasin, Powder Mountain and Sundance (`relay/<resort>`), which
 do not answer other web pages. The page asks for newer data itself when it is opened, so no timer is needed.
 Settings at Cloudflare (Workers Builds, connected to this repository): build command `python3 build_site.py`, deploy command
 `npx wrangler deploy`. Every push to `main` builds and publishes again.
@@ -95,7 +98,7 @@ Table `uses` (`period`, `what`, `n`) tells what people use, for each day, week a
 
 | `what` | Meaning |
 |---|---|
-| `weather`, `map`, `map_vail` …, `run`, `gps`, `stake`, `share` | devices that opened the Weather page, any map, this map, tapped a run or lift, used their position, opened a snow stake photo, tapped Share |
+| `weather`, `map`, `map_vail` …, `run`, `gps`, `stake`, `groomed`, `share` | devices that opened the Weather page, any map, this map, tapped a run or lift, used their position, opened a snow stake photo, used the filter "Groomed", tapped Share |
 | `friends_see`, `friends_in`, `friends_app` | devices that opened "Share location with friends", were in a group, had Traccar connected |
 | `setup_see`, `setup_connect`, `setup_go`, `setup_done` | first set-up of Traccar: devices that opened it, tapped "Connect", tapped "Go live", got the green check. A big fall from one to the next shows where people get stuck |
 | `live_go`, `live_ok` | the same on later days: tapped "Go live", got the green check |
@@ -301,6 +304,7 @@ Friends in a group see each other on the map. The button with two people stands 
 | Lift/run status, Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Telluride, Park City | the public project [Ski Run Scraper](https://github.com/jacobschulman/ski-run-scraper) by Jacob Schulman (`data/<resort>/terrain/latest.json`, every 15 minutes; `snow/latest.json` = the resort's snow report, once a day about 5:30 AM) |
 | Lift/run status, Snowmass, Aspen | `aspensnowmass.com/AspenSnowmass/{LiftStatus,GroomingReport,SnowReport}/Feed?mountain=…` (the feeds behind the resort's own report pages) |
 | Lift/run status, Loveland | the public report page `skiloveland.com/trail-lift-report/` (read from its tables) |
+| Lift/run status and snow, Monarch | the public conditions page `skimonarch.com/conditions/` (read from its tables) |
 | Lift/run status, Alta, Snowbasin, Sundance | the data inside their report pages `alta.com/lift-terrain-status`, `snowbasin.com/the-mountain/mountain-report/`, `sundanceresort.com/mountain-report/` (says nothing about grooming) |
 | Lift/run status, Brighton, Powder Mountain | the data behind their report pages: `brightonresort.com/api/reportpal`, `powdermountain.com/api/conditions` |
 | Run/lift shapes, buildings, roads | OpenStreetMap via Overpass API, saved in `data/osm_*.json`, `data/base_*.json` |
@@ -349,7 +353,7 @@ Friends in a group see each other on the map. The button with two people stands 
 
 ## Notes
 
-- 2513 of the 2689 runs and lifts on the resorts' lists are on the maps. The rest (mostly learning carpets and small
+- 4026 of the 4301 runs and lifts on the resorts' lists are on the maps. The rest (mostly learning carpets and small
   park features) show a "not on map" tag in the list.
 - Weather is for one weather.gov grid point per resort (about 2.5 km cell). Its elevation is shown on the page.
 
@@ -393,13 +397,15 @@ Notes:
   crossing when one is near. So the cut places are about right, not exact.
 - Telluride: compared with its painted map of 2024-25. Its feed gives one time that is always "now", so its new snow counts as today's from 6 AM.
   The cuts of Lower Galloping Goose are guesses. "Zipper" in the feed is taken as "Zipper Rock" in OpenStreetMap, because the feed lists it among the runs of Palmyra Peak.
+- Monarch: its park Steel City is "Never Summer" in OpenStreetMap (the old name, see skimonarch.com/steel-city). Its page gives no hours of the lifts, so at night it shows the status of the day.
+  Its parking lots are drawn by hand after a USGS aerial photo (public domain). Not on the map: the tubing park. Not compared with its painted map.
 - Traced runs are hand placed, so they are about right, not exact. Not on the painted maps, so not drawn:
   Copper's Bucksaw, Kid's Arena, Tubing Hill, Easy Road Traverse; Eldora's Caribou Crossing; A-Basin's Black Forest,
   Upper and Middle Columbine; Steamboat's Bonanza and Easy Rider carpets.
 - Live data on the public page: the files api/live/*.json are only as new as the last build. web/direct.js gets newer data in
   two ways: first from our own server (`now/<resort>` in worker.js, which runs the same direct.js), and when that fails from the
   sources themselves: weather.gov, mtnpowder.com, the Ski Run Scraper project, and `relay/<resort>` for Eldora, Copper,
-  Loveland, Snowmass, Aspen, Snowbird, Alta, Brighton, Snowbasin, Powder Mountain and Sundance, whose servers do not answer other web pages. When all fail, the page shows its last data and their age.
+  Loveland, Monarch, Snowmass, Aspen, Snowbird, Alta, Brighton, Snowbasin, Powder Mountain and Sundance, whose servers do not answer other web pages. When all fail, the page shows its last data and their age.
   direct.js repeats rules of sources.py; check both with
   `python3 build_site.py /tmp/site && node tools/check_direct.mjs /tmp/site` (and once more with `now` at the end).
 - Light on phones: the ground has a point every 12 m and the forest one every 3 m (finer steps could not be seen), and only the

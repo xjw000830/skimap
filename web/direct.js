@@ -195,7 +195,19 @@ const Direct = (() => {
     const number = (k) => num(new RegExp(`data-lookup="snow-weather\\.${k}_snow">([\\d.]+)<`).exec(s)?.[1]);
     return { now, summary: { new_24h_in: number("24hr"), base_depth_in: number("base"), snow_at: null } };
   }
-  const READ = { loveland, snowmass: aspen, aspen, alta, brighton, snowbasin, powdermountain, sundance };   // the others at relay/: powdr
+  function monarch({ page }) {                        // a table of lifts, then a table of trails for each area; see sources.py
+    const now = new Map(), s = page.replace(/\s+/g, " "), text = (h) => letters(h.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim(); let area = "";
+    for (const [, head, row] of s.matchAll(/<h\d[^>]*>(.*?)<\/h\d>|<tr[^>]*>(.*?)<\/tr>/g)) {
+      if (head) area = text(head) || area; if (!row) continue;
+      const c = Object.fromEntries([...row.matchAll(/<td[^>]*data-label="([^"]+)"[^>]*>(.*?)<\/td>/g)].map((m) => [m[1], m[2]]));
+      if (c["Lift Name"]) now.set(key("lift", "Lifts", text(c["Lift Name"])), { status: word(text(c.Status)), hours: null });
+      else if (c.Trail) { const [name, more] = text(c.Trail).split(" ("); now.set(key("run", area.replace(/ Terrain$/, ""), name), { status: word(text(c.Status)), groomed: c.Groomed.includes("<svg"), note: noteOf((more || "").replace(/[ )]+$/, "")) }); }
+    }
+    const t = s.slice(s.lastIndexOf("<thead", s.indexOf("Overnight")), s.indexOf("Season total")), cells = (k) => [...t.matchAll(new RegExp(`<${k}[^>]*>(.*?)</${k}>`, "g"))].map((m) => text(m[1]));
+    const names = cells("td"), snow = cells("th"), number = (k) => num(snow[names.indexOf(k)]?.replace(/["”″]+$/, "")), w = /Last Updated: (\w+) (\d+), (\d{4}) - (\d+):(\d\d) ([AP])M/.exec(s);
+    return { now, summary: { new_24h_in: number("24 hours"), base_depth_in: number("Base"), snow_at: w ? at(w[3], w[1], w[2], w[4], w[5], 0, w[6]) : null } };
+  }
+  const READ = { loveland, snowmass: aspen, aspen, alta, brighton, snowbasin, powdermountain, sundance, monarch };   // the others at relay/: powdr
   function applyStatus(d, { now, summary }) {          // new status for the lifts and runs that we know
     let known = 0;
     const items = d.items.map((it) => { const n = now.get(key(it.kind, it.area, it.name)); known += !!n; return n ? { ...it, ...n } : it; });

@@ -119,6 +119,12 @@ RESORTS = {
         "stake": {"img": "https://cams.skiloveland.com/snowcam/snowcam.jpg", "cleared": "4 PM", "shape": "4/3",
                   "page": "https://skiloveland.com/webcams/"},
     },
+    "monarch": {
+        "name": "Monarch", "pass": "other", "feed": ("monarch", "https://skimonarch.com/conditions/"),
+        "bbox": (38.4905, -106.3615, 38.5315, -106.3205),
+        "wx": (38.507, -106.342), "bearing": 225,
+        "stake": {"img": "https://webcam.io/webcams/z7Arw9/latest.jpg", "cleared": "5:30 AM", "page": "https://skimonarch.com/conditions/cams/"},      # "Powder Cam"
+    },
     # ---------- Utah ----------
     "snowbird": {
         "name": "Snowbird", "state": "ut", "pass": "ikon", "feed": ("powdr", "https://api.snowbird.com/api/v1/dor/drupal"),

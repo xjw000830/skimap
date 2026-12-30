@@ -993,5 +993,24 @@
    "Upper Storyteller": null,
    "Lower Storyteller": null
   }
+ },
+ "monarch": {
+  "peaks": [],
+  "bases": [
+   {
+    "name": "Monarch",
+    "sub": "Base area",
+    "lift": "Breezeway"
+   }
+  ],
+  "areas": {
+   "Lifts": null,
+   "Frontside": null,
+   "Learning Areas": null,
+   "Panorama Ridge": null,
+   "Breezeway": null,
+   "No Name Basin": "No Name Basin",
+   "Mirkwood Basin": "Mirkwood Basin"
+  }
  }
 }

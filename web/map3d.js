@@ -357,6 +357,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       const one = f.items.length === 1 ? f.items[0].name : null;
       f.label_name = one && (/ \/ | - /.test(f.name || "") || one.startsWith((f.name || "") + " - ")) ? one : f.name;
       f.open = f.status === "open";
+      f.smooth = S.only && f.kind !== "lift" && f.items.some((x) => x.status === "open" && x.groomed);       // the filter "Groomed": these runs get a highlight, all others look as always
       f.shown = f.items.length > 0 || !!f.show;     // show: on the resort map but not on its status list (data/edits.json)
     }
     shown = Object.values(F).filter((f) => f.shown);
@@ -382,6 +383,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     for (const [d, c] of Object.entries(COLOR)) byDiff[d] = lineMat(c, 3.8);
     // only what is on the resort's list is drawn; closed first, open on top, lifts on top of runs
     const z = (f) => (f.kind === "lift" ? 4 : 0) + (f.open ? 2 : 0);
+    const halo = lineMat(0xa02cf5, 13, 0.8);           // groomed: violet, because nothing else on the map is; the same as the sign #only (style.css)
     let ro = 10;
     for (const f of [...shown].sort((a, b) => z(a) - z(b))) {
       if (f.area) { f.mats = [[areaEdge, ro], [f.open ? areaMat[f.difficulty] || areaClosed : areaClosed, ro + 1]]; drawLine(f, null); ro += 2; continue; }
@@ -389,6 +391,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       const line = lift ? (f.open ? MAT.lift : MAT.liftClosed)
                         : !f.open ? MAT.closed : f.park ? MAT.park : byDiff[f.difficulty] || MAT.closed;
       f.mats = [[f.open ? (lift ? MAT.liftCase : MAT.case) : MAT.caseClosed, ro], [line, ro + 1]];
+      if (f.smooth) f.mats.unshift([halo, 6]);         // under all lines, over the glow of a chosen run (5)
       drawLine(f, null);
       ro += 2;
     }
@@ -1670,7 +1673,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     if (fitted) moved(); else resize();
     return true;
   }
-  function setItems(items) { S.items = items || []; applyItems(); moved(); }
+  function setItems(items, only) { S.items = items || []; S.only = !!only; applyItems(); moved(); }
   const itemsOnMap = (k) => (k === key ? new Set(shown.flatMap((f) => f.itemIdx)) : null);   // status items with a drawn line (null: map of k not loaded yet)
   const isZone = (it) => (it.osm || []).some((o) => F[o]?.area);       // drawn as a glade area
   const liftOf = (it) => { const f = (it.osm || []).map((o) => F[o]).find((f) => f?.kind === "lift"); return f && { type: f.lift_type, seats: f.seats, fast: f.fast }; };       // from OpenStreetMap
