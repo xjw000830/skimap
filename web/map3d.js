@@ -366,20 +366,19 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     for (const f of shown) if (f.area) f.lineToo = f.itemIdx.some((i) => onLine.has(i));      // the item also has a run line
     buildLines(); findPlaces(); highlight();
   }
-  /* terrain filter: glowing violet dots along the chosen runs (nothing else on the map is violet; the same as the sign #only, style.css). A dot every DOT metres
-     from the middle of a line, with its number; from far away only every 2nd, 4th, 8th ... is drawn, so they stay 1 to 2 times DOT_PX pixels apart.
-     The middle one stays on the longest line of a run; on a shorter line only while the line is long enough on the screen (else the pieces of a run make a cloud of dots) */
-  const DOT = 12, DOT_PX = 20;
+  /* terrain filter: violet dots inside the lines of the chosen runs (nothing else on the map is violet; the same as the sign #only, style.css). They fade in and out,
+     see pulse. A dot every DOT metres from the middle of a line, with its number; from far away only every 2nd, 4th, 8th ... is drawn, so they stay 1 to 2 times DOT_PX
+     pixels apart. The middle one stays on the longest line of a run; on a shorter line only while the line is long enough on the screen */
+  const DOT = 6, DOT_PX = 8.5;
   const dotMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { every: { value: 1 }, size: { value: 24 * DPR }, near: { value: 0 } },
-    vertexShader: `attribute float n, len; uniform float every, size, near;
+    transparent: true, depthWrite: false, uniforms: { every: { value: 1 }, near: { value: 0 }, a: { value: 1 } },
+    vertexShader: `attribute float n, len, wide; uniform float every, near; varying float size;
       void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z -= near;      // a little to the front: else the ground hides the lower half
-        gl_PointSize = mod(n, every) < 0.5 && len > every * 6.0 ? size : 0.0; if (gl_PointSize == 0.0) gl_Position.z = 9.0; }`,
-    fragmentShader: `void main() { float r = length(gl_PointCoord - 0.5) * 24.0;                        // from the middle: white to 1.7, violet to 4, then a glow that ends at 11
-        float white = 1.0 - smoothstep(1.1, 2.3, r), dot = 1.0 - smoothstep(3.5, 4.5, r), glow = 0.7 * pow(1.0 - clamp((r - 4.0) / 7.0, 0.0, 1.0), 1.6);
-        gl_FragColor = vec4(mix(vec3(0.70, 0.16, 1.0), vec3(1.0), white), max(dot, glow)); }`,
+        size = wide * ${DPR.toFixed(2)} + 2.0; gl_PointSize = size; if (mod(n, every) > 0.5 || len < every * ${(DOT / 2).toFixed(1)}) gl_Position.z = 9.0; }`,
+    fragmentShader: `uniform float a; varying float size; void main() { float r = length(gl_PointCoord - 0.5) * size;
+        gl_FragColor = vec4(0.80, 0.18, 1.0, a * (1.0 - smoothstep(size * 0.5 - 1.5, size * 0.5 - 0.5, r))); }`,
   });
-  function dotsOf(p, hide, main) {
+  function dotsOf(p, hide, main, wide) {
     const at = [0]; for (let k = 3; k < p.length; k += 3) at.push(at.at(-1) + Math.hypot(p[k] - p[k - 3], p[k + 1] - p[k - 2], p[k + 2] - p[k - 1]));
     const mid = at.at(-1) / 2, pos = [], n = []; let k = 0;
     for (let i = -Math.floor(mid / DOT); i <= mid / DOT; i++) {
@@ -388,6 +387,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       const t = (d - at[k]) / (at[k + 1] - at[k] || 1); for (const c of [0, 1, 2]) pos.push(p[k * 3 + c] + (p[k * 3 + 3 + c] - p[k * 3 + c]) * t); n.push(Math.abs(i));
     }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("n", new THREE.Float32BufferAttribute(n, 1)); g.setAttribute("len", new THREE.Float32BufferAttribute(n.map(() => (main ? 1e9 : mid * 2)), 1));
+    g.setAttribute("wide", new THREE.Float32BufferAttribute(n.map(() => wide), 1));
     return new THREE.Points(g, dotMat);
   }
   function buildLines() {
@@ -538,7 +538,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         if (f.area) o.layers.set(2);                    // glade outlines: drawn over the trees (see draw())
         scene.add(o); f.objs.push(o);
       }
-      if (f.dots) { const o = dotsOf(p, h, f.main?.has(pi)); o.renderOrder = 9000; o.frustumCulled = false; if (f.area) o.layers.set(2); scene.add(o); f.objs.push(o); }
+      if (f.dots) { const o = dotsOf(p, h, f.main?.has(pi), f.area ? 2.4 : 3.8); o.frustumCulled = false; o.layers.set(3); scene.add(o); f.objs.push(o); }
     });
     S.dirty = true;
   }
@@ -569,8 +569,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     // open lifts: full width from 3 metres a pixel (close), down to 60% of it at 9 (the whole resort on a phone)
     const thin = 1 - 0.4 * Math.min(1, Math.max(0, (V.mpp - 3) / 6));
     for (const [m, width] of liftMats) m.linewidth = width * thin;
-    dotMat.uniforms.every.value = 2 ** Math.max(0, Math.ceil(Math.log2(DOT_PX * V.mpp / DOT))); dotMat.uniforms.near.value = 24 * V.mpp / (camera.far - camera.near);
-    dotMat.uniforms.size.value = 24 * DPR * (1 - 0.25 * Math.min(1, Math.max(0, (V.mpp - 3) / 4)));      // smaller from far away
+    dotMat.uniforms.every.value = 2 ** Math.max(0, Math.ceil(Math.log2(DOT_PX * V.mpp / DOT))); dotMat.uniforms.near.value = 10 * V.mpp / (camera.far - camera.near);
     roadWidths();
     const near = V.mpp < 2.6;                           // zoomed out: flat forest colour only (trees would be noise)
     if (near && !treeMesh) scene.add(treeMesh = trees(coverMap));              // made when first needed
@@ -1470,16 +1469,32 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     renderer.setRenderTarget(depthRT); renderer.clear(); renderer.render(scene, camera);
     scene.overrideMaterial = null; camera.layers.set(0);
     renderer.setRenderTarget(null); renderer.render(scene, camera);
-    if (!shown.some((f) => f.area)) return;
+    if (shown.some((f) => f.area)) over(2);
+  }
+  function over(layer) {
     renderer.autoClear = false; renderer.clearDepth();
     camera.layers.set(1); scene.overrideMaterial = depthOnly; renderer.render(scene, camera);
-    scene.overrideMaterial = null; camera.layers.set(2); renderer.render(scene, camera);
+    scene.overrideMaterial = null; camera.layers.set(layer); renderer.render(scene, camera);
     camera.layers.set(0); renderer.autoClear = true;
   }
-  const loop = () => {
+  /* the violet dots (layer 3) fade in and out, PULSE ms for one round. While the map moves they are drawn with it. When it rests, they are copied once to a thin
+     canvas over the map, and the browser fades only that (CSS animation "pulse"): the map itself is not drawn again, which saves battery */
+  const PULSE = 2400, dotCv = document.createElement("canvas"); dotCv.className = "pulse"; cv.after(dotCv);
+  const strength = (t) => (CALM.matches ? 1 : 0.5 - 0.5 * Math.cos(t / PULSE * 2 * Math.PI));
+  let lastDraw = 0;
+  function drawDots(now) {
+    dotMat.uniforms.a.value = 1; renderer.clear(); over(3);
+    dotCv.width = cv.width; dotCv.height = cv.height; dotCv.getContext("2d").drawImage(cv, 0, 0);
+    dotCv.style.animationDelay = `${-(now % PULSE)}ms`; dotCv.hidden = false; draw();
+  }
+  const loop = (now = 0) => {
     if (S.dirty && root.offsetParent !== null) {
       if (S.moved) { updateCamera(); follow(); S.moved = false; }
-      draw(); S.dirty = false;
+      const dots = shown.some((f) => f.dots); dotCv.hidden = true; lastDraw = dots ? now : 0;
+      draw(); if (dots) { dotMat.uniforms.a.value = strength(now); over(3); } S.dirty = false;
+    } else if (lastDraw && root.offsetParent !== null) {
+      if (now - lastDraw > 250) { lastDraw = 0; drawDots(now); }
+      else { draw(); dotMat.uniforms.a.value = strength(now); over(3); }
     }
     requestAnimationFrame(loop);
   };

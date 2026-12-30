@@ -33,7 +33,8 @@ A web page for 23 ski resorts: 14 in Colorado with 15 tabs (Aspen Snowmass has t
   double-click to zoom (with Shift: out), Cmd + drag (or right-drag) to turn and tilt (drag left = the map turns clockwise), Q / E to turn. On the trackpad of a Mac: pinch to zoom; twist to turn (only Safari tells a page about a twist).
 - **Search** box (key `/`): type a run or lift name; click a row to highlight it on the map. `×` or `Esc` clears it.
   Enter takes the first result; on a phone (blue Search key) it only closes the keyboard. Two filters: "Open / All" changes only the list. The row "All terrain, Groomed, Trees, Moguls, Park"
-  changes the list and the map: glowing violet dots lie along the open runs of this kind (`dotsOf` in map3d.js). All other runs look as always, and closed runs get no dots.
+  changes the list and the map: small violet dots inside the lines of the open runs of this kind fade in and out (`dotsOf` and `drawDots` in map3d.js:
+  the map itself is not drawn again for this, only a thin canvas over it fades; with "reduce motion" the dots stay). All other runs look as always, and closed runs get no dots.
   The violet sign on the map says how many are open and ends the filter with a tap. A search looks at all. A button is there only when the resort has such runs. Where it comes from:
   groomed and moguls: the resort's report (moguls only Winter Park and Deer Valley); park: the report, or "Terrain Park" in the name; trees: the report, the name ("Glade", "... Trees"),
   or an area on the map with 60% forest or more (`woodShare` in map3d.js; so open bowls are not "Trees").

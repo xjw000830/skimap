@@ -512,6 +512,9 @@ main { flex: 1; min-height: 0; }
 }
 /* the filter "Groomed": a sign on the map in the violet of the runs (map3d.js), which also ends it */
 #only { position: absolute; left: 12px; top: 12px; z-index: 5; display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 6px 0 12px; border: 0; border-radius: 18px; background: #8a1fd6; color: #fff; font-size: 14px; font-weight: 650; box-shadow: 0 2px 8px #0003; }
+/* the violet dots of the terrain filter: they come and go (map3d.js, drawDots) */
+.pulse { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; animation: pulse 2.4s infinite cubic-bezier(.37, 0, .63, 1); } .pulse[hidden] { display: none; }
+@keyframes pulse { 0%, 100% { opacity: 0; } 50% { opacity: 1; } } @media (prefers-reduced-motion: reduce) { .pulse { animation: none; opacity: 1; } }
 #only[hidden], #terrain[hidden], .find:has(#qx:not([hidden])) + #terrain { display: none; } #only svg { width: 18px; height: 14px; fill: currentColor; } #only b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: color-mix(in srgb, currentColor 22%, transparent); font-size: 17px; font-weight: 500; }
 @media (min-width: 701px) { #only { top: 52px; } }
 /* "What's new" (news.js) */
@@ -522,14 +525,14 @@ main { flex: 1; min-height: 0; }
 #news h3 { margin: 16px 0 4px; font-size: 20px; } #news p { margin: 0; font-size: 16px; color: var(--ink2); }
 #news .dots { display: flex; justify-content: center; gap: 7px; margin: 16px 0; } #news .dots i { width: 7px; height: 7px; border-radius: 4px; background: var(--edge); transition: .25s; } #news .dots .on { width: 20px; background: var(--accent); }
 #news .ok { display: block; width: calc(100% - 40px); height: 48px; margin: 0 20px; border: 0; border-radius: 13px; background: var(--accent); color: var(--panel); font-size: 16px; font-weight: 650; }
-#news .hill { fill: #a9cdbd; } #news .cap { fill: #fff; } #news .dots1 { fill: none; stroke: #b129ff; stroke-linecap: round; stroke-dasharray: 0 24; stroke-dashoffset: -14; opacity: 0; } #news .glow { stroke-width: 17; filter: blur(3px); } #news .vio { stroke-width: 8; } #news .mid { stroke: #fff; stroke-width: 3.4; } #news .w { fill: none; stroke: #fff; stroke-width: 8; stroke-linecap: round; } #news .r { fill: none; stroke-width: 4.5; stroke-linecap: round; } #news .gr { stroke: #2f9e44; } #news .bl { stroke: #1c7ed6; } #news .bk { stroke: #1b1f24; }
+#news .hill { fill: #a9cdbd; } #news .cap { fill: #fff; } #news .dots1 { fill: none; stroke: #cc2eff; stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: 0 8; stroke-dashoffset: -4; opacity: 0; } #news .w { fill: none; stroke: #fff; stroke-width: 8; stroke-linecap: round; } #news .r { fill: none; stroke-width: 4.5; stroke-linecap: round; } #news .gr { stroke: #2f9e44; } #news .bl { stroke: #1c7ed6; } #news .bk { stroke: #1b1f24; }
 #news .chip { fill: var(--panel); } #news .chip.a { fill: var(--accent); } #news .t { font: 600 12.5px -apple-system, "Segoe UI", sans-serif; text-anchor: middle; fill: var(--muted); } #news .cat { fill: #f08c00; opacity: 0; } #news .blade { stroke: #f08c00; stroke-width: 2; stroke-linecap: round; } #news .tap { fill: #18212f55; opacity: 0; }
 #news .state { fill: var(--panel); stroke: var(--accent); stroke-width: 2; } #news .ridge { fill: color-mix(in srgb, #a9cdbd 60%, var(--panel)); } #news .dot { fill: var(--accent); opacity: .5; } #news .co { font: 700 11px -apple-system, sans-serif; letter-spacing: .12em; fill: var(--muted); } #news .nm { font: 700 16px -apple-system, "Segoe UI", sans-serif; fill: var(--ink); } #news .pin { fill: #e03131; } #news .pin circle { fill: #fff; } #news .ring { fill: none; stroke: #e03131; stroke-width: 2; opacity: 0; }
-/* 6 s, again and again: a tap on "Groomed", glowing violet dots come on the groomed runs, the snowcat drives down */
+/* 6 s, again and again: a tap on "Groomed", violet dots come and go on the groomed runs, the snowcat drives down */
 #news .gm .t.a { fill: var(--panel); } #news .now .chip.a { animation: nCa 6s infinite; } #news .now .chip.b { animation: nCb 6s infinite; } #news .now .t.a { animation: nA 6s infinite; } #news .now .t.b { animation: nB 6s infinite; }
 #news .now .dots1 { animation: nDots 6s infinite; }
 #news .now .tap { animation: nTap 6s infinite; } #news .cat { offset-path: path("M168 24C166 56 186 70 172 98S176 124 170 138"); offset-rotate: 0deg; } #news .now .cat { animation: nCat 6s infinite; }
-@keyframes nDots { 0%, 24% { opacity: 0; } 32%, 93% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes nDots { 0%, 24% { opacity: 0; } 36% { opacity: 1; } 48% { opacity: 0; } 60% { opacity: 1; } 72% { opacity: 0; } 84% { opacity: 1; } 96%, 100% { opacity: 0; } }
 @keyframes nCa { 0%, 20% { fill: var(--accent); } 26%, 94% { fill: var(--panel); } 100% { fill: var(--accent); } } @keyframes nCb { 0%, 20% { fill: var(--panel); } 26%, 94% { fill: #8a1fd6; } 100% { fill: var(--panel); } }
 @keyframes nA { 0%, 20% { fill: var(--panel); } 26%, 94% { fill: var(--muted); } 100% { fill: var(--panel); } } @keyframes nB { 0%, 20% { fill: var(--muted); } 26%, 94% { fill: #fff; } 100% { fill: var(--muted); } }
 @keyframes nTap { 0% { opacity: 0; transform: translate(200px, 196px); } 12% { opacity: 1; transform: translate(146px, 168px); } 18% { opacity: 1; transform: translate(146px, 168px) scale(.7); } 24% { opacity: 1; transform: translate(146px, 168px); } 32%, 100% { opacity: 0; transform: translate(146px, 168px); } }
