@@ -12,7 +12,7 @@ const Friends = (() => {
   const COLORS = ["#8b3fd9", "#d9480f", "#0c8599", "#d6249f", "#7a4a21", "#5c7a00", "#a80f2d", "#37414f", "#b07d00", "#6475f0", "#00805a"], YOU = "#1a73e8";
   /* kept on this phone: key = the secret that tells the server who asks; name; code of the group; left = groups the server still has to hear about;
      app = the helper app: key = its secret, m = its settings (setup below), code = the group that knows it, on = started, ok = a position came through, remote = the server can stop it,
-     run = the times of the wait that is on the screen, still = it sends on after the end, fix = how often "Fix it" was tapped, told = "Go live" was tapped under "Swipe Traccar closed", tries = how often somebody came back from that without the address, check = the page looks if it came */
+     run = the times of the wait that is on the screen, still = it sends on after the end, fix = how often "Fix it" was tapped, away = "Open Traccar again" was tapped, check = since when somebody is back from that (the page looks if the address came), tries = how often it did not come */
   const me = (() => { try { return JSON.parse(localStorage.getItem("skiprep.friends")) || {}; } catch { return {}; } })();
   const save = () => localStorage.setItem("skiprep.friends", JSON.stringify(me));
   const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, home: me.home, edit: false, sure: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0, metres: 100, minute: 60, android: 30, heard: null, tapped: 0, fresh: false, due: 0, ready: 0, from: 0, seen: 0, last: false, back: false, later: false, ...me.app?.run };
@@ -53,10 +53,10 @@ const Friends = (() => {
     F.at = Date.now(); F.lost = false; F.you = d.you; F.next = d.next || EVERY; me.ends = F.at + d.left; save(); F.metres = d.metres || F.metres; F.minute = d.minute || F.minute; F.android = d.android || F.android;
     F.heard = d.heard == null ? null : F.at - d.heard; globalThis.Used?.("friends_in"); if (F.heard) globalThis.Used?.("friends_app");
     /* Somebody turned on "Continuous tracking" in Traccar itself, the natural thing to do there: it sends already, so "Go live" is not needed. The same test follows */
-    if (me.app && !me.app.on && !me.app.ok && me.app.linked && me.app.m === setup() && F.heard > me.app.linked) {
-      Object.assign(me.app, { on: true, test: F.heard }); delete me.app.linked; F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; F.fresh = document.hidden; me.app.check = need(); keep(); globalThis.Used?.("setup_go"); if (opened()) { render(); fit(); }
+    if (me.app && !me.app.on && !me.app.ok && me.app.linked && me.app.m === setup() && F.heard > me.app.linked && !need()) {
+      Object.assign(me.app, { on: true, test: F.heard }); delete me.app.linked; F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; F.fresh = document.hidden; keep(); globalThis.Used?.("setup_go"); if (opened()) { render(); fit(); }
     }
-    if (ready() && !me.app.on && !off() && F.tapped && F.heard > F.tapped) { me.app.on = true; delete me.app.still; F.due = 0; keep(); if (opened()) { render(); fit(); } }       // it sends, whatever this page thinks: "Open" was tapped late
+    if (ready() && !me.app.on && !off() && F.tapped && F.heard > F.tapped && !(F.form === "app" && need())) { me.app.on = true; delete me.app.still; F.due = 0; if (F.form === "app") F.form = "start"; keep(); if (opened()) { render(); fit(); } }       // it sends, whatever this page thinks: "Open" was tapped late
     if (F.tapped && testing() && (F.heard > F.tapped || strict() && F.heard > me.app.test + 60e3)) { globalThis.Used?.(me.app.ok ? "live_ok" : "setup_done"); me.app.ok = true; for (const k of ["test", "home", "fix"]) delete me.app[k]; F.due = 0; keep(); F.form = F.form === "app" ? "start" : F.form; if (opened()) { render(); fit(); } }
     if (me.app?.test && !me.app.may && F.heard > me.app.test) { me.app.may = true; save(); }
     if (F.watch == null && !F.blocked) locate();                        // after the test above: when Traccar just sent, no question of the browser is needed
@@ -229,7 +229,7 @@ const Friends = (() => {
   const gotApp = () => { globalThis.Used?.("setup_see"); me.app ||= { key: secret() }; F.gone = false; me.app.got = true; save(); sync(); setTimeout(() => { F.form = "app"; render(); fit(); }, 1500); };       // to the App Store: the next button is there when this page comes back. The group must know the app before its first position
   function setUpApp() {
     globalThis.Used?.("setup_connect"); me.app.m = setup(); me.app.linked = Date.now(); if (me.app.ok) me.app.home = true;       // connected again: the iPhone asked its last question long ago
-    me.app.on = false; for (const k of ["ok", "test", "code", "told", "tries", "check"]) delete me.app[k]; F.tapped = F.due = 0; keep(); F.gone = false; renderApp(); refit(); let undo;
+    me.app.on = false; for (const k of ["ok", "test", "code", "away", "tries", "check"]) delete me.app[k]; F.tapped = F.due = 0; keep(); F.gone = false; renderApp(); refit(); let undo;
     openApp("config?" + new URLSearchParams({ url: `${location.origin}/live`, id: me.app.key, accuracy: "high", ...rule(), heartbeat: 0, stop_detection: false, buffer: false }), () => { undo = noApp(); }, () => undo?.());
   }
   /* The wait after each "Go live". The first time (and after "Fix it") a position counts only when it was sent after this page came back, so while Traccar is in the background: only that
@@ -241,7 +241,7 @@ const Friends = (() => {
   const testing = () => !!me.app?.on && (!!me.app.test || !me.app.ok), strict = () => !me.app.ok || me.app.fix > 0;
   const again = () => {
     if (document.hidden) { if (F.last && opened()) { me.app.home = true; F.back = true; keep(); } return; }       // away from the last step: on the Home Screen
-    F.seen = Date.now(); if (F.fresh && testing() && me.app.told) { delete me.app.told; if (need()) me.app.tries = (me.app.tries || 0) + 1; }
+    F.seen = Date.now(); if (me.app?.away) { delete me.app.away; F.from = me.app.check = Date.now(); keep(); render(); if (opened()) fit(); }
     if (F.back) { F.back = false; F.from = Date.now(); F.due = Math.max(F.from + 15e3, (F.heard || F.tapped) + 75e3); keep(); render(); if (opened()) fit(); }       // Traccar sends 60 s after its last position, or at once when that is over
     if (!F.fresh || !testing()) return; F.fresh = false; if (!IPHONE) me.app.home = true; F.from = Date.now(); if (strict()) F.tapped = F.from; F.due = F.from + (strict() ? 90e3 : 75e3); F.ready = F.from + 13e3; keep(); if (F.form === "app") F.form = "start"; if (opened()) { render(); fit(); }       // once after "Go live", not at each look at the page
   };
@@ -274,7 +274,7 @@ const Friends = (() => {
   }
   /* auto: after "Join" or "Go live" of a phone that is set up. When Traccar does not open then (Safari can refuse it without a tap), that is no trouble: the yellow line has the button */
   function startApp(auto) {
-    let undo; globalThis.Used?.(me.app.ok ? "live_go" : "setup_go"); Object.assign(me.app, { on: true, test: Date.now(), check: need() }); for (const k of ["linked", "still"]) delete me.app[k];
+    let undo; globalThis.Used?.(me.app.ok ? "live_go" : "setup_go"); Object.assign(me.app, { on: true, test: Date.now() }); for (const k of ["linked", "still"]) delete me.app[k];
     F.from = F.tapped = Date.now(); F.due = F.tapped + 90e3; F.ready = F.tapped + 13e3; F.fresh = true; F.heard = null; F.gone = F.later = false; keep(); renderButton(); render(); if (opened()) fit();
     const not = () => { const { test } = me.app; me.app.on = false; delete me.app.test; keep(); draw(); if (opened()) fit(); return () => { Object.assign(me.app, { on: true, test }); keep(); draw(); if (opened()) fit(); }; };
     openApp("action/start", () => { undo = auto === true ? not() : noApp(); }, () => undo?.());
@@ -291,13 +291,20 @@ const Friends = (() => {
   }
   const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.4l2.9 2.9 6-6.3"/></svg>';
   /* The buttons of the group, always in the same place: first what to do now (if anything), then "Leave group", small, and it asks once more */
-  const steps = () => F.form === "app" || first() || proof();           // the set-up covers the card
-  /* Traccar tells our server its message address only when it starts, and without that nobody can stop it on the way home. So it must start once more after "Connect": people swipe it closed, and "Go live" opens it.
-   * Nobody has to say "I closed it": the address is the proof (remote). 10 s after somebody is back and it did not come, the same step comes again. After 2 tries everybody goes on: some phones never send it (no signal at that moment, Android without
-   * Google services). need: the server has the key for such messages (can; not on the test page) and no address. Also for people who were set up before December 28, 2026, at their next "Go live" */
+  const steps = () => F.form === "app" || first();           // the set-up covers the card
+  /* Traccar tells our server its message address only when it starts, and without that nobody can stop it on the way home. So it must start once more after "Connect": people swipe it closed, and "Open Traccar again" opens it.
+   * Nobody has to say "I closed it": the address is the proof (remote). 5 s after somebody is back and it did not come, the same step comes again. After 2 tries everybody goes on: some phones never send it (no signal at that moment, Android without
+   * Google services). This comes before "Go live", and its link only opens Traccar ("open" is no order that it knows): with "Go live" in this step, whoever had not closed it got the location questions and the wait, went back from step 4 to 3, and then
+   * waited again for a question that was answered already (recording of 2026-12-29).
+   * need: the server has the key for such messages (can; not on the test page) and no address. Also for people who were set up before December 28, 2026, at their next "Go live" */
   const need = () => !!me.app?.can && !me.app.remote && me.app.m === setup() && !((me.app.tries || 0) >= 2);
-  const proof = () => !!me.app?.on && !!me.app.check && need() && !F.fresh && !F.later && !off() && !!me.code, late = () => Date.now() > F.from + 10e3 && F.at > F.from + 5e3;       // late: a new answer of the server, and still no address
-  const toStep = () => { F.gone = F.later = false; F.form = "app"; render(); fit(); sync(); };
+  const toStep = () => { F.gone = F.later = false; for (const k of ["away", "check"]) delete me.app?.[k]; F.form = "app"; save(); render(); fit(); sync(); };
+  function reopen() { me.app.away = true; save(); renderApp(); refit(); let undo; openApp("action/open", () => { undo = noApp(); }, () => undo?.()); }
+  function proof() {                                                    // once a second while the page looks
+    if (!me.app?.check || !me.code) return; const t = me.app.check;
+    if (need()) { if (Date.now() - F.asked > 1800) sync(); if (Date.now() < t + 5e3 || F.at < t + 3e3) return; me.app.tries = (me.app.tries || 0) + 1; }       // a new answer of the server, and still no address
+    delete me.app.check; save(); renderApp(); refit();                 // not render(): the same button must stay under the finger
+  }
   const row = (main = "") => (steps() ? main : `${main && `<div class="pair">${main}</div>`}<button class="out" data-do="sure">Leave group</button>`);
   const SURE = '<p class="what">Leave the group?</p><p class="hint">Friends will not see you any more.</p><div class="pair"><button class="big red" data-do="leave">Leave</button><button class="big two" data-do="cancel">Stay</button></div>';
   /* All is well: one line, the same from the first moment on. Nothing about Traccar, the background or 5 PM: people only want to know that friends see them. Away from a resort "live" would be wrong */
@@ -312,16 +319,16 @@ const Friends = (() => {
     const el = $("#app"); if (!el) return;
     const on = me.app?.on && !off(), set = me.app?.m === setup(), set4 = steps();
     if (!set4 && on && set && !testing() && !F.lost && !judged() && !appLive() && el.innerHTML) return;       // just back on the screen: its news is old, the first answer comes in a moment
-    const shut = need() && (on ? proof() && late() : F.form === "app"), twice = on && me.app.tries > 0;       // "Swipe Traccar closed": before "Go live", and after it when no address came
-    const now = shut ? 3 : first() ? 4 : set ? 3 : me.app?.got || me.app?.ok ? 2 : 1;       // connected, with the rule of today; the step to do now. Only this one shows: nobody reads three
+    const shut = need() && F.form === "app", twice = me.app?.tries > 0, all = IPHONE || me.app?.can !== false ? 4 : 3;       // "Swipe Traccar closed"; without the key this step is not there, so an Android phone has 3
+    const now = shut ? 3 : first() || set && me.app.can ? 4 : set ? 3 : me.app?.got || me.app?.ok ? 2 : 1;       // connected, with the rule of today; the step to do now. Only this one shows: nobody reads three
     const step = (title, line, button) => `<p class="what">${title}</p><p class="hint">${line}</p>${button}`;       // each step: a title that starts with a verb, one line, one button. The line says first where, then what
     const html = F.sure && !set4 ? SURE : !IPHONE && !ANDROID ? row(off() ? RESUME : "")             // a computer has no helper app
-      : set4 ? `${F.gone ? note("bad", "Traccar did not open. Get it first.") : ""}${ready() ? "" : `<div class="steps" aria-label="Step ${now} of ${IPHONE ? 4 : 3}">${(IPHONE ? [1, 2, 3, 4] : [1, 2, 3]).map((n) => `<b class="${n < now ? "done" : n === now ? "now" : ""}">${n < now ? CHECK : n}</b>`).join("<i></i>")}</div>`}${
+      : set4 ? `${F.gone ? note("bad", "Traccar did not open. Get it first.") : ""}${ready() ? "" : `<div class="steps" aria-label="Step ${now} of ${all}">${[1, 2, 3, 4].slice(0, all).map((n) => `<b class="${n < now ? "done" : n === now ? "now" : ""}">${n < now ? CHECK : n}</b>`).join("<i></i>")}</div>`}${
         now === 1 ? `<img class="appicon" src="traccar.png" alt="" width="52" height="52">` + step("Get Traccar Client", "This free app shares your location when your phone is locked.", `<a class="big" href="${STORE}" target="_blank" rel="noopener" data-do="getApp">Open ${IPHONE ? "App Store" : "Google Play"}</a>`)
-        : shut ? step(twice ? "Traccar was not closed" : "Swipe Traccar closed", (twice ? "Swipe it closed, then go live." : "Then go live.") + (me.app.may || me.app.ok || me.app.home ? "" : IPHONE ? " In Traccar: tap <b>Allow While Using App</b>." : " In Traccar: allow everything, location <b>all the time</b>."), '<button class="big green" data-do="shutGo">Go live</button>')
+        : shut ? me.app.away ? '<p class="what">Opening Traccar…</p>' : me.app.check ? F.lost ? note("warn", "No signal. It continues by itself.") : wait("Checking…", me.app.check + 5e3, "")
+          : step(twice ? "Traccar was not closed" : "Swipe Traccar closed", twice ? "Swipe it closed, then open it again." : "Then open it again.", '<button class="big" data-do="reopen">Open Traccar again</button>')
         : now === 2 ? step("Connect Traccar", 'Traccar asks “Apply new configuration?” Tap <b>OK</b>.', '<button class="big" data-do="setUpApp">Connect</button>')
-        : now === 4 ? testView()
-        : proof() ? wait("Checking…", F.from + 10e3, "")
+        : first() ? testView()
         : step("Start sharing", me.app.may || me.app.home ? "This turns Traccar on." : IPHONE ? "In Traccar: tap <b>Allow While Using App</b>." : "In Traccar: allow everything, location <b>all the time</b>.", '<button class="big green" data-do="startApp">Go live</button>')}`       // Android: README.md, "Permissions"
       : off() ? row(RESUME)
       : on && !set ? broken() : on && testing() ? testView() : on && F.lost ? row() : on && appQuiet() ? broken()
@@ -457,9 +464,8 @@ const Friends = (() => {
   }
 
   const invite = () => share(new URL(`?go=${S.cur}#g=${me.code}&by=${encodeURIComponent(me.name || "")}`, location.href).href);
-  const DO = { close: () => { if (!me.code || !steps()) return close(); F.later = first() || proof(); F.form = "start"; render(); fit(); }, setUpApp, startApp, stopApp, leave, resume, fix: repair, getApp: gotApp,
+  const DO = { close: () => { if (!me.code || !steps()) return close(); F.later = first(); F.form = "start"; render(); fit(); }, setUpApp, startApp, stopApp, leave, resume, reopen, fix: repair, getApp: gotApp,
     stay: () => { if (testing() && !me.app.ok) { F.later = false; render(); fit(); } else if (ready() && !need()) startApp(); else toStep(); },
-    shutGo: () => { me.app.told = true; startApp(); },
     sure: () => { F.sure = true; renderApp(); refit(); }, cancel: () => { F.sure = false; renderApp(); refit(); },
     create: () => go("create"), join: () => go("join"), twinYes: () => go("join", "yes"), twinNo: () => go("join", "no"), invite, code: () => { F.form = "code"; F.err = F.typed = ""; keepName(); render(); startTyping($(`#friends [name=${me.name ? "code" : "who"}]`)); }, back: () => { F.form = "start"; F.err = ""; keepName(); render(); fit(); },
     no: () => { forget(); if (me.code) render(); else close(); }, 
@@ -486,7 +492,7 @@ const Friends = (() => {
     addEventListener("hashchange", () => { if (readLink()) { history.replaceState(null, "", address()); open(); } });
     addEventListener("online", sync); again(); document.addEventListener("visibilitychange", () => { again(); sync(); appOff(); });
     setInterval(() => { if (Date.now() - F.asked > (waiting() ? TICK : F.next) - TICK / 2) sync(); }, TICK);       // as often as the server says; every 5 s for 90 s after "Go live", so the check comes soon
-    setInterval(() => { if (!document.hidden && opened() && (testing() || proof())) { renderApp(); refit(); if ($("#pals").classList.contains("quiet") !== appQuiet()) renderButton(); } if (!document.hidden && F.people.some((p) => p.v > 1 || p.me)) drawMap(); }, 1000);       // the dots move on between two answers
+    setInterval(() => { if (!document.hidden) proof(); if (!document.hidden && opened() && (testing() || me.app?.check)) { renderApp(); refit(); if ($("#pals").classList.contains("quiet") !== appQuiet()) renderButton(); } if (!document.hidden && F.people.some((p) => p.v > 1 || p.me)) drawMap(); }, 1000);       // the dots move on between two answers
     if (F.invite && F.invite.code === me.code) { forget(); open(); } else if (F.invite) open(); else if (me.code && testing()) open(); else if (!me.code || off()) appOff();               // the helper app was forgotten?
     renderButton(); locate(); sync();
   }
