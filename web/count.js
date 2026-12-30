@@ -8,7 +8,7 @@ globalThis.Used = () => {};                                            // Used("
   const sw = navigator.serviceWorker, app = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
   const read = () => JSON.parse(localStorage.getItem(KEY) || "null"), save = (o) => localStorage.setItem(KEY, JSON.stringify(o));
   try {                                                                // before app.js: was this device here before? (an icon on the home screen: yes, in the browser)
-    if (!read()) save({ fresh: !app && !sw?.controller && !Object.keys(localStorage).some((k) => k.startsWith("skiprep.")) });
+    if (!read()) save({ fresh: !app && !sw?.controller && !Object.keys(localStorage).some((k) => k.startsWith("skiprep.") && k !== "skiprep.news") });      // news.js ran just before this and leaves its mark on new devices too
   } catch { return; }                                                  // the browser saves nothing: it would be "new" each time
   const send = (marks) => fetch("/count", { method: "POST", body: JSON.stringify(marks), keepalive: true }).then((r) => r.ok, () => false);   // no signal: the next visit counts
 

@@ -1,6 +1,6 @@
-/* Test of the visitor numbers: web/count.js on made-up devices sends to worker.js with a database in memory.   node tools/check_count.mjs */
+/* Test of the visitor numbers: web/count.js (after web/news.js, as in the page: it saves a mark on the device too) on made-up devices sends to worker.js with a database in memory.   node tools/check_count.mjs */
 import { readFileSync } from "fs"; import { DatabaseSync } from "node:sqlite"; import vm from "vm"; import assert from "assert";
-const root = new URL("..", import.meta.url), code = readFileSync(new URL("web/count.js", root), "utf8"), HOME = "https://whereweskiing.com";
+const root = new URL("..", import.meta.url), code = ["web/news.js", "web/count.js"].map((f) => readFileSync(new URL(f, root), "utf8")).join("\n"), HOME = "https://whereweskiing.com";
 let now; const RealDate = Date;
 class FakeDate extends RealDate { constructor(...a) { a.length ? super(...a) : super(now); } static now() { return now; } }
 globalThis.Date = FakeDate;
