@@ -98,7 +98,7 @@ async function ready(keys, { url }) {                                  // -> JSO
  * 2 = also this week, 3 = also ever), from the groups of friends sums such as the minutes shared (totals in groups.js). */
 const RESORTS = ["abasin", "aspen", "beavercreek", "breckenridge", "copper", "crestedbutte", "eldora", "keystone", "loveland", "monarch", "snowmass", "steamboat", "telluride", "vail", "winterpark",
   "alta", "brighton", "deervalley", "parkcity", "powdermountain", "snowbasin", "snowbird", "solitude", "sundance"];
-const USES = new Set(["weather", "map", "run", "gps", "stake", "groomed", "share", "friends_see", "friends_in", "friends_app", "setup_see", "setup_connect", "setup_go", "setup_done", "live_go", "live_ok", ...RESORTS.map((k) => `map_${k}`)]);
+const USES = new Set(["weather", "map", "run", "gps", "stake", "terrain", "share", "friends_see", "friends_in", "friends_app", "setup_see", "setup_connect", "setup_go", "setup_done", "live_go", "live_ok", ...RESORTS.map((k) => `map_${k}`)]);
 const periods = () => {                                                // today, this week, all time; Denver time
   const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" }), mon = new Date(day + "T12:00Z");
   mon.setUTCDate(mon.getUTCDate() - (mon.getUTCDay() + 6) % 7);

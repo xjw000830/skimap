@@ -357,7 +357,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       const one = f.items.length === 1 ? f.items[0].name : null;
       f.label_name = one && (/ \/ | - /.test(f.name || "") || one.startsWith((f.name || "") + " - ")) ? one : f.name;
       f.open = f.status === "open";
-      f.smooth = S.only && f.kind !== "lift" && f.items.some((x) => x.status === "open" && x.groomed);       // the filter "Groomed": these runs get a highlight, all others look as always
+      f.quiet = !!S.only && f.kind !== "lift" && !f.items.some((x) => x.status === "open" && S.only(x));     // the terrain filter: not one of the chosen runs
       f.shown = f.items.length > 0 || !!f.show;     // show: on the resort map but not on its status list (data/edits.json)
     }
     shown = Object.values(F).filter((f) => f.shown);
@@ -366,11 +366,17 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     for (const f of shown) if (f.area) f.lineToo = f.itemIdx.some((i) => onLine.has(i));      // the item also has a run line
     buildLines(); findPlaces(); highlight();
   }
+  const LINE = "gl_FragColor = vec4( diffuseColor.rgb, alpha );";              // a line of LineMaterial.js; vUv.x goes from -1 to 1 across the line: above 0.33 is a third
+  function violetEdge(m) {
+    if (!m.fragmentShader.includes(LINE)) console.error("LineMaterial.js changed: no violet edge");
+    m.fragmentShader = m.fragmentShader.replace(LINE, "gl_FragColor = vec4( vUv.x > 0.33 ? vec3( 0.45, 0.075, 1.0 ) : diffuseColor.rgb, alpha );"); return m;
+  }
   function buildLines() {
     for (const f of Object.values(F)) f.objs = drop(f.objs);
     for (const m of mats) m.dispose(); mats = [];
     const dashed = (color, width) => { const m = lineMat(color, width); m.dashed = true; m.dashSize = 16; m.gapSize = 10; return m; };
     const areaMat = {}; for (const [d, c] of Object.entries(COLOR)) areaMat[d] = dashed(c, 2.4);
+    const areaBold = {}; if (S.only) for (const [d, c] of Object.entries(COLOR)) areaBold[d] = dashed(c, 4);
     const areaClosed = dashed(0x8d97a3, 2);
     const areaEdge = dashed(0xffffff, 5);              // white edge under the dashes: they stay visible on dark trees
     const MAT = {
@@ -382,16 +388,22 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     const byDiff = {};
     for (const [d, c] of Object.entries(COLOR)) byDiff[d] = lineMat(c, 3.8);
     // only what is on the resort's list is drawn; closed first, open on top, lifts on top of runs
-    const z = (f) => (f.kind === "lift" ? 4 : 0) + (f.open ? 2 : 0);
-    const halo = lineMat(0xa02cf5, 13, 0.8);           // groomed: violet, because nothing else on the map is; the same as the sign #only (style.css)
+    const z = (f) => (f.kind === "lift" ? 4 : 0) + (f.open ? 2 : 0) + (f.quiet ? 0 : 1);
+    // terrain filter: the chosen runs are wide and have two colours, one third violet (nothing else on the map is; the same as the sign #only, style.css);
+    // the other open runs keep their colour (grey would say "closed") but are thin, without the white edge
+    const thin = {}, bold = {}; if (S.only) for (const [d, c] of Object.entries({ ...COLOR, park: 0xf2780c })) { thin[d] = lineMat(c, 1.8); bold[d] = violetEdge(lineMat(c, 7)); }
+    const boldCase = S.only && lineMat(0xffffff, 10, 1), areaBoldEdge = S.only && dashed(0x9a2ff5, 8);
     let ro = 10;
     for (const f of [...shown].sort((a, b) => z(a) - z(b))) {
-      if (f.area) { f.mats = [[areaEdge, ro], [f.open ? areaMat[f.difficulty] || areaClosed : areaClosed, ro + 1]]; drawLine(f, null); ro += 2; continue; }
+      if (f.area) { f.mats = [[S.only && f.open && !f.quiet ? areaBoldEdge : areaEdge, ro], [f.open ? (S.only && !f.quiet ? areaBold : areaMat)[f.difficulty] || areaClosed : areaClosed, ro + 1]]; drawLine(f, null); ro += 2; continue; }
       const lift = f.kind === "lift";
       const line = lift ? (f.open ? MAT.lift : MAT.liftClosed)
                         : !f.open ? MAT.closed : f.park ? MAT.park : byDiff[f.difficulty] || MAT.closed;
       f.mats = [[f.open ? (lift ? MAT.liftCase : MAT.case) : MAT.caseClosed, ro], [line, ro + 1]];
-      if (f.smooth) f.mats.unshift([halo, 6]);         // under all lines, over the glow of a chosen run (5)
+      if (S.only && f.open && !lift) {
+        const d = f.park ? "park" : f.difficulty;
+        f.mats = f.quiet ? [[thin[d] || line, ro + 1]] : [[boldCase, ro], [bold[d] || line, ro + 1]];
+      }
       drawLine(f, null);
       ro += 2;
     }
@@ -917,7 +929,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
       if (!b || (c.here !== b.here ? c.here : c.len > b.len)) best.set(key, c);
     }
     const put1 = (c) => (c.f.kind === "lift" ? placeLift : c.f.area ? placeArea : placeRun)(c);
-    const rank = ({ f, old }) => (f.kind === "lift" ? 0 : 10) + (f.open ? 0 : 20) + (old ? 0 : 1);
+    const rank = ({ f, old }) => (f.kind === "lift" ? 0 : 10) + (f.open ? 0 : 20) + (f.quiet ? 5 : 0) + (old ? 0 : 1);
     const all = [...best.values()].sort((a, b) => rank(a) - rank(b) || b.len - a.len), first = ({ f }) => f.kind === "lift" && f.open;
     // the order says who wins a place: chosen, bases and peaks, open lifts, areas, open runs, closed ones, parking lots
     all.filter((c) => isSel(c.f)).forEach(put1);
@@ -1673,10 +1685,24 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     if (fitted) moved(); else resize();
     return true;
   }
-  function setItems(items, only) { S.items = items || []; S.only = !!only; applyItems(); moved(); }
+  function setItems(items, only) { S.items = items || []; S.only = only || null; applyItems(); moved(); }
   const itemsOnMap = (k) => (k === key ? new Set(shown.flatMap((f) => f.itemIdx)) : null);   // status items with a drawn line (null: map of k not loaded yet)
-  const isZone = (it) => (it.osm || []).some((o) => F[o]?.area);       // drawn as a glade area
+  /* a run drawn as an area is tree skiing when forest covers 60% of it or more (else an open bowl or chutes): share of the cover map's points inside it */
+  function woodShare(f) {
+    const woodAt = (x, z) => coverMap[Math.floor((z + M.y1) / M.cstep) * M.cw + Math.floor((x - M.x0) / M.cstep)] >= 7;        // as in plant()
+    let n = 0, wood = 0;
+    for (const p of f.pts) {
+      const X = [], Z = []; for (let k = 0; k < p.length; k += 3) { X.push(p[k]); Z.push(p[k + 2]); }
+      const step = M.cstep * 2, x1 = Math.max(...X), z1 = Math.max(...Z);
+      for (let x = Math.min(...X); x <= x1; x += step) for (let z = Math.min(...Z); z <= z1; z += step) {
+        let on = false; for (let i = 0, j = X.length - 1; i < X.length; j = i++) if ((Z[i] > z) !== (Z[j] > z) && x < (X[j] - X[i]) * (z - Z[i]) / (Z[j] - Z[i]) + X[i]) on = !on;
+        if (on) { n++; if (woodAt(x, z)) wood++; }
+      }
+    }
+    return n ? wood / n : 0;
+  }
+  const isZone = (it) => (it.osm || []).some((o) => F[o]?.area && F[o].items.includes(it) && (F[o].wood ??= woodShare(F[o])) >= 0.6);
   const liftOf = (it) => { const f = (it.osm || []).map((o) => F[o]).find((f) => f?.kind === "lift"); return f && { type: f.lift_type, seats: f.seats, fast: f.fast }; };       // from OpenStreetMap
   const lost = () => renderer.getContext().isContextLost();           // the phone took the drawing away
-  return { lost, load, setItems, selectItems, itemsOnMap, isZone, liftOf, track, where, hereHidden, setHere, goHere, setFriends, goTo, _debug: { V, S, E, shown: () => shown, labels, leaving, layout, moved, toScreen } };
+  return { lost, load, setItems, selectItems, itemsOnMap, isZone, liftOf, track, where, hereHidden, setHere, goHere, setFriends, goTo, _debug: { V, S, E, woodShare, shown: () => shown, labels, leaving, layout, moved, toScreen } };
 }

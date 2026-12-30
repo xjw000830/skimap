@@ -10,7 +10,7 @@ const RANK = { open: 3, hold: 2, expected: 2, closed: 1, unknown: 0 };
 
 const S = {
   resorts: {}, pass: new Set(), states: new Set(), cur: null, live: {},
-  sel: null, q: "", filter: "open", asking: 0,
+  sel: null, q: "", filter: "open", terrain: "", asking: 0,
 };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -136,9 +136,12 @@ const FEAT = [
   ["moguls", "Moguls", '<path d="M.8 10.5c1.4-5 3.4-5 4.8 0 1.4-5 3.4-5 4.8 0 1.2-4 2.8-4 4 0z"/>'],
   ["glades", "Trees", '<path d="M8 .8 12.6 9H3.4z"/><rect x="7.2" y="8.6" width="1.6" height="2.8" rx=".4"/>'],
 ];
-const has = (it, k) => it[k] || (k === "glades" && it.kind !== "lift" && (/\bglades?\b/i.test(it.name) || !!M3?.isZone(it)));   // trees: also from the name or the map
+const has = (it, k) => !!it[k] || (it.kind !== "lift" && (k === "glades" ? /\bglades?\b|\btrees$/i.test(it.name) || !!M3?.isZone(it)          // trees: also from the name, or an area on the map with forest
+  : k === "park" && (it.difficulty === "park" || /\bterrain park\b/i.test(it.name))));                                              // Telluride and Solitude list their parks as normal runs
 const feats = (it, words) => FEAT.filter(([k]) => has(it, k)).map(([, t, d]) =>
   `<span class="ft" title="${t}"><svg viewBox="0 0 16 12" aria-hidden="true">${d}</svg>${words ? t : ""}</span>`).join("");
+
+const TERRAIN = [...FEAT.filter(([k]) => k !== "moguls"), FEAT[1], ["park", "Park", '<path d="M.5 10.500c5 0 8-2 9.500-7.500h5.500v7.500z"/>']];           // the row of buttons: groomed, trees, moguls, park
 
 /* what kind of lift, as a small sign (sym) and in words (liftWords) ("High-speed quad chair"), like the legend of a resort's trail map.
    From the resort's own word for it (e.g. "High-Speed 6 Chair", "quad", "conveyor"), else from OpenStreetMap (type and seats).
@@ -280,18 +283,25 @@ function renderWxLine(key) {
   el.querySelector(".go").onclick = () => show("weather");
 }
 
-/* Open | Groomed | All. "Groomed" also changes the map; the chip on the map says so and ends it */
-function setFilter(f) {
-  const map = (S.filter === "groomed") !== (f === "groomed"); S.filter = f; if (f === "groomed") globalThis.Used?.("groomed"); if (map) M3?.setItems(items(), f === "groomed"); renderList();
+/* two filters. Open | All: only the list. Terrain: the list and the map, where the open runs of this kind are bold (closed runs stay as they are);
+   the sign on the map says so and ends it */
+const onlyTerrain = () => (S.terrain ? (it) => has(it, S.terrain) : null);
+function setFilter(f) { S.filter = f; renderList(); }
+function setTerrain(t) { S.terrain = t; if (t) globalThis.Used?.("terrain"); M3?.setItems(items(), onlyTerrain()); renderList(); $("#list").scrollTop = 0; }
+function renderTerrain() {
+  const runs = items().filter((i) => i.kind === "run"), kinds = TERRAIN.filter(([k]) => runs.some((i) => has(i, k) && (k !== "groomed" || i.status === "open")));   // groomed: only when a run is open
+  if (runs.length && S.terrain && !kinds.some(([k]) => k === S.terrain)) { S.terrain = ""; M3?.setItems(items()); }          // this resort names no such run
+  const row = $("#terrain"); row.hidden = !kinds.length;
+  row.innerHTML = [["", "All terrain", ""], ...kinds].map(([k, t]) => `<button data-t="${k}" aria-pressed="${k === S.terrain}">${t}</button>`).join("");
+  const chip = $("#only"), now = kinds.find(([k]) => k === S.terrain); chip.hidden = !now; if (!now) return;
+  chip.innerHTML = `<svg viewBox="0 0 16 12" aria-hidden="true">${now[2]}</svg>${now[1]} · ${runs.filter((i) => i.status === "open" && has(i, S.terrain)).length} open<b aria-hidden="true">×</b>`; chip.onclick = () => setTerrain("");
 }
 function renderList() {
-  const smooth = items().filter((i) => i.kind === "run" && i.status === "open" && i.groomed).length; if (!smooth && S.filter === "groomed" && items().length) return setFilter("open");
-  $("#listSeg").querySelectorAll("button").forEach((x) => { x.classList.toggle("on", x.dataset.f === S.filter); if (x.dataset.f === "groomed") x.hidden = !smooth; });
-  const chip = $("#only"); chip.hidden = !smooth || S.filter !== "groomed"; chip.innerHTML = `<svg viewBox="0 0 16 12" aria-hidden="true">${FEAT[0][2]}</svg>${smooth} groomed run${smooth === 1 ? "" : "s"}<b aria-hidden="true">×</b>`; chip.onclick = () => setFilter("open");
+  renderTerrain(); $("#listSeg").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.f === S.filter));
   const its = items(), q = S.q.trim().toLowerCase(), sel = new Set(S.sel), drawn = M3?.itemsOnMap(S.cur);
   const onMap = (i) => (drawn ? drawn.has(i) : its[i].osm.length > 0);
   const shown = its.map((it, i) => ({ it, i }))
-    .filter(({ it }) => (q || S.filter === "all" ? true : it.status === "open" && (S.filter !== "groomed" || !!it.groomed)) && matches(it.name, q));
+    .filter(({ it }) => (q || ((S.filter === "all" || it.status === "open") && (!S.terrain || (it.kind !== "lift" && has(it, S.terrain))))) && matches(it.name, q));
   const groups = [["Lifts", shown.filter((x) => x.it.kind === "lift")]];
   for (const d of DIFF_ORDER) {
     groups.push([d ? DIFF_NAME[d] : "Other", shown.filter((x) => x.it.kind === "run" && (x.it.difficulty || null) === d), d]);
@@ -309,7 +319,7 @@ function renderList() {
               `${showPill ? `<span class="pill ${it.status}">${it.status}</span>` : (it.hours && it.kind === "lift" ? `<span class="tag">${esc(it.hours)}</span>` : "")}</div>`;
     }
   }
-  $("#list").innerHTML = html || `<p class="muted" style="padding:10px">${its.length ? "No match." : "Loading…"}</p>`;
+  $("#list").innerHTML = html || `<p class="muted" style="padding:10px">${its.length ? (q ? "No match." : "None open now.") : "Loading…"}</p>`;
 }
 const matches = (name, q) => !q || q.split(/\s+/).every((w) => name.toLowerCase().includes(w));
 function markQ(name, q) {
@@ -1106,7 +1116,7 @@ async function show(key, refresh = false) {
   renderList();
   if (ME.watch != null) { ME.first = ME.follow; updateMe(); }
   Friends.draw();
-  if (await newer && S.cur === key) { M3?.setItems(items(), S.filter === "groomed"); renderList(); updateMe(); }
+  if (await newer && S.cur === key) { M3?.setItems(items(), onlyTerrain()); renderList(); updateMe(); }
   freshenOthers();
 }
 
@@ -1137,7 +1147,7 @@ async function refresh() {
   try {
     if (SERVER || key === "weather" || S.bad || !S.live[key]?.items) return await show(key, true);
     const x = await freshen(key, true);                      // a resort: only the numbers change; the chosen run, the search and the map stay
-    if (x && S.cur === key) { renderStats(key); renderWxLine(key); M3?.setItems(items(), S.filter === "groomed"); renderList(); updateMe(); }
+    if (x && S.cur === key) { renderStats(key); renderWxLine(key); M3?.setItems(items(), onlyTerrain()); renderList(); updateMe(); }
     freshenOthers();
   } finally { S.busy = false; S.part = ""; renderUpdated(); }
 }
@@ -1173,7 +1183,7 @@ async function start() {
     const b = e.target.closest("button"); if (!b) return;
     setFilter(b.dataset.f);
   });
-  $("#listSeg").querySelector('[data-f="open"]').classList.add("on");
+  $("#terrain").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setTerrain(b.dataset.t); });
   $("#q").addEventListener("input", (e) => search(e.target.value));
   $("#qx").onclick = clearSearch;
   $("#q").addEventListener("keydown", (e) => {

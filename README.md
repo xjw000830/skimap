@@ -32,9 +32,11 @@ A web page for 23 ski resorts: 14 in Colorado with 15 tabs (Aspen Snowmass has t
   and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll or
   double-click to zoom (with Shift: out), Cmd + drag (or right-drag) to turn and tilt (drag left = the map turns clockwise), Q / E to turn. On the trackpad of a Mac: pinch to zoom; twist to turn (only Safari tells a page about a twist).
 - **Search** box (key `/`): type a run or lift name; click a row to highlight it on the map. `×` or `Esc` clears it.
-  Enter takes the first result; on a phone (blue Search key) it only closes the keyboard. "Open / Groomed / All" filters the list; a search looks at all.
-  "Groomed" (open and groomed by the resort's report; the button is there only when a resort names such runs) also marks these runs on the map in violet. All other runs look as always,
-  so nobody takes an open run for a closed one. The violet sign on the map says how many they are and ends it with a tap.
+  Enter takes the first result; on a phone (blue Search key) it only closes the keyboard. Two filters: "Open / All" changes only the list. The row "All terrain, Groomed, Trees, Moguls, Park"
+  changes the list and the map: the open runs of this kind are wide with a violet edge (a third of the line), the other open runs stay in their colour but thin, closed runs stay grey.
+  The violet sign on the map says how many are open and ends the filter with a tap. A search looks at all. A button is there only when the resort has such runs. Where it comes from:
+  groomed and moguls: the resort's report (moguls only Winter Park and Deer Valley); park: the report, or "Terrain Park" in the name; trees: the report, the name ("Glade", "... Trees"),
+  or an area on the map with 60% forest or more (`woodShare` in map3d.js; so open bowls are not "Trees").
 - "What's new" (web/news.js): a card with one moving picture for each new function, once on each device; not for people who are here for the first time, and not while somebody is in a group. "⋮" shows it again.
 - **Right column**: the `›` handle on the map's right edge (or key `L`) hides it, so the map gets the full width;
   `‹ Runs & lifts` shows it again. The page remembers the choice. Key `/` also shows it.
@@ -98,7 +100,7 @@ Table `uses` (`period`, `what`, `n`) tells what people use, for each day, week a
 
 | `what` | Meaning |
 |---|---|
-| `weather`, `map`, `map_vail` …, `run`, `gps`, `stake`, `groomed`, `share` | devices that opened the Weather page, any map, this map, tapped a run or lift, used their position, opened a snow stake photo, used the filter "Groomed", tapped Share |
+| `weather`, `map`, `map_vail` …, `run`, `gps`, `stake`, `terrain`, `share` | devices that opened the Weather page, any map, this map, tapped a run or lift, used their position, opened a snow stake photo, used a terrain filter, tapped Share |
 | `friends_see`, `friends_in`, `friends_app` | devices that opened "Share location with friends", were in a group, had Traccar connected |
 | `setup_see`, `setup_connect`, `setup_go`, `setup_done` | first set-up of Traccar: devices that opened it, tapped "Connect", tapped "Go live", got the green check. A big fall from one to the next shows where people get stuck |
 | `live_go`, `live_ok` | the same on later days: tapped "Go live", got the green check |
