@@ -174,9 +174,9 @@ Friends in a group see each other on the map. The button with two people stands 
   (A version with "Stop", "Go live" and "Other group" was on the test page on 2026-12-28: a stopped group that stayed there, with its number on the map button, only confused.)
   The card of the group shows one line and one button (`renderApp` in `web/friends.js`):
   - Yellow "Friends see you only while this page is open and your phone is unlocked": live, without Traccar. Button "Stay live when locked". Yellow on purpose: it is the reason to get Traccar.
-  - Green "Your location is live with your friends" (away from a resort: "You go live at the resort"): all is well, no button. One line for the whole time, right after Traccar opened. Not in it, on purpose: Traccar, the background, 5 PM.
+  - Green "Your location is live with your friends" (away from a resort: "Ready. Pauses after 10 min outside a resort"): all is well, no button. One line for the whole time, right after Traccar opened. Not in it, on purpose: Traccar, the background, 5 PM.
   - Red "Not live when locked since 2:10 PM" with "Fix it": Traccar should send and does not. The first tap opens Traccar again, the second one connects it again, and then the card also names the switch in the settings.
-  - "Paused: you left the resort at 3:40 PM" (10 minutes outside the resort): the button "Resume". The map button is grey with the word "Paused", without a number, so people see that the sharing stopped by itself.
+  - "Paused: you left the resort at 3:40 PM" (10 minutes outside the resort): the button "Resume". Before the first resort: "Paused. Go live at the resort." and "Go live". The map button is grey with the word "Paused", without a number, so people see that the sharing stopped by itself.
     Friends read "Left the resort at 3:40 PM". Only when Traccar really sends on after that: the red line "Traccar is still on".
   - Nobody waits for the first position of Traccar. It comes by itself, up to a minute or so later, and nothing changes on the page.
     When none comes for about 75 to 90 s, the card and the button on the map get red ("Check", "Fix it"). The check is needed most after the first set-up: without "Always" iOS holds back every position of a locked phone ("Permissions" below).
@@ -193,6 +193,8 @@ Friends in a group see each other on the map. The button with two people stands 
   - Between two answers a coloured dot moves on along the lift or run, at most 90 m (`ahead` in `web/track.js`).
 - While live, the button with two people is green, with a slow ring and the word "Sharing" under it.
 - Away from a resort the server keeps no position at all: the list says "Not at a resort", and the first position inside a resort makes the person live. So a group can be made at home in the morning.
+- 10 minutes of Traccar before any resort (at home, on the road, the evening before) = paused too (since 2026-12-29, decided by the owner): friends see nothing of that, it only costs battery and questions. The list says "Not at a resort", the card "Paused. Go live at the resort." with the button "Go live";
+  a paused phone cannot tell that it arrived, so somebody has to open the page once at the resort (the card is open then, when the page loads). Whoever has only the page, without Traccar, is not paused before the resort. "Go live" at home gives 10 minutes more.
 - 10 minutes outside the resort = gone home: the position is deleted, the list says "Left the resort at 3:40 PM", and the helper app is told to stop (`home` in `groups.js`).
   This is final for the group: no other resort and no way back starts it again, only the button "Resume" (`do: "again"`; a locked phone could not start Traccar anyway). The own resort is the first one where
   somebody stays for 15 minutes, so driving past Loveland on I-70 in the morning does not count. Its area is 3 km larger than the lifts: parking lots, the village, and linked resorts (Alta and Snowbird).

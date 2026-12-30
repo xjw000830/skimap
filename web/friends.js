@@ -17,7 +17,7 @@ const Friends = (() => {
   const save = () => localStorage.setItem("skiprep.friends", JSON.stringify(me));
   const F = { people: [], you: 0, at: 0, form: "start", invite: null, pos: null, blocked: false, lost: false, home: me.home, edit: false, sure: false, sel: null, watch: null, busy: false, next: EVERY, asked: 0, metres: 100, minute: 60, android: 30, heard: null, tapped: 0, fresh: false, due: 0, ready: 0, from: 0, seen: 0, last: false, back: false, later: false, ...me.app?.run };
   const keep = () => { if (me.app) { const { tapped, from, ready, due, fresh, back } = F; me.app.run = { tapped, from, ready, due, fresh, back }; } save(); };       // so somebody can close the page during a wait, and it goes on where it was
-  const off = () => !!F.home;                                           // "Paused": 10 minutes outside the resort, the group still runs
+  const off = () => !!F.home;                                           // "Paused": 10 minutes outside a resort, the group still runs. "early" = was at no resort yet
 
   /* an invitation: ...#g=427183&by=Ben. The part after # is never sent to a server */
   function readLink() {
@@ -62,7 +62,7 @@ const Friends = (() => {
     if (F.watch == null && !F.blocked) locate();                        // after the test above: when Traccar just sent, no question of the browser is needed
     F.people = d.people.map((p) => ({ ...p, at: F.at - p.age, gone: p.left != null ? F.at - p.left : null, me: p.n === d.you, color: p.n === d.you ? YOU : COLORS[(p.n - 1) % COLORS.length] }))
       .sort((a, b) => b.me - a.me || a.name.localeCompare(b.name));
-    const home = F.people.find((p) => p.me)?.gone != null, just = home && !F.home, back = F.home && !home; F.home = me.home = home; save();       // me.home: a page that opens again is "Paused" from the first moment
+    const home = F.people.find((p) => p.me)?.gone != null, just = home && !F.home, back = F.home && !home; F.home = me.home = home && (F.people.find((p) => p.me).early ? "early" : true); save(); if (just && F.form === "app") F.form = "start";       // me.home: a page that opens again is "Paused" from the first moment
     if ((just || back) && opened() && !F.edit && F.form === "start") { render(); fit(); } if (just) { locate(); appOff(); }
     if (first) return;
     const came = d.people.filter((p) => !known.has(p.n)), went = old.filter((p) => !now.has(p.n)), names = (l) => l.map((p) => p.name).join(", ");
@@ -122,7 +122,7 @@ const Friends = (() => {
     const bye = goodbye(code); if (link) stopApp();
     if (await bye) toast("You left the group", 3000, "ok"); else toast("No signal: friends still see your last location", 6000, "warn");
   }
-  /* "Resume": for somebody who is "Paused" (10 minutes outside the resort), back without the code. Never by itself: Traccar was stopped, and a locked phone cannot start it */
+  /* "Resume" / "Go live": for somebody who is "Paused" (10 minutes outside a resort), back without the code. Never by itself: Traccar was stopped, and a locked phone cannot start it */
   async function resume() {
     F.home = false; let d;
     try { d = await ask("again", me.code); } catch (e) { F.home = true; if (e.message === "gone") return over(); return toast("No connection. Try again.", 3500, "bad"); }
@@ -309,8 +309,9 @@ const Friends = (() => {
   const row = (main = "") => (steps() ? main : `${main && `<div class="pair">${main}</div>`}<button class="out" data-do="sure">Leave group</button>`);
   const SURE = '<p class="what">Leave the group?</p><p class="hint">Friends will not see you any more.</p><div class="pair"><button class="big red" data-do="leave">Leave</button><button class="big two" data-do="cancel">Stay</button></div>';
   /* All is well: one line, the same from the first moment on. Nothing about Traccar, the background or 5 PM: people only want to know that friends see them. Away from a resort "live" would be wrong */
-  const good = () => `<p class="okay">${CHECK}${F.people.find((p) => p.me)?.away ? "You go live at the resort" : "Your location is live with your friends"}</p>${row()}`;
-  const RESUME = '<button class="big green" data-do="resume">Resume</button>';
+  const good = () => `<p class="okay">${CHECK}${F.people.find((p) => p.me)?.away ? "Ready. Pauses after 10 min outside a resort" : "Your location is live with your friends"}</p>${row()}`;
+  /* Paused. After skiing: the list says since when. Before the resort: somebody has to come back to this page there, because a paused phone cannot tell that it arrived */
+  const RESUME = () => (F.home === "early" ? note("warn", "Paused. Go live at the resort.") : "") + row(`<button class="big green" data-do="resume">${F.home === "early" ? "Go live" : "Resume"}</button>`);
   /* Yellow, on purpose: the reason to get Traccar. One button for all: the first time to the set-up, later straight to Traccar */
   const only = () => note("warn", "Friends see you only while this page is open and your phone is unlocked.") + row('<button class="big" data-do="stay">Stay live when locked</button>');
   /* Set up, and the server has no new rule. The person is ready after the last step (home), not only when the check behind it worked (ok, a minute later): who left the first group
@@ -323,14 +324,14 @@ const Friends = (() => {
     const shut = need() && F.form === "app", all = IPHONE || me.app?.can !== false ? 4 : 3;       // "Restart Traccar"; without the key this step is not there, so an Android phone has 3
     const now = shut ? 3 : first() || set && me.app.can ? 4 : set ? 3 : me.app?.got || me.app?.ok ? 2 : 1;       // connected, with the rule of today; the step to do now. Only this one shows: nobody reads three
     const step = (title, line, button) => `<img class="appicon" src="traccar.png" alt="" width="52" height="52"><p class="what">${title}</p><p class="hint">${line}</p>${button}`;       // each step: a title that starts with a verb, one instruction, one button. All steps look the same, and the words to tap are bold
-    const html = F.sure && !set4 ? SURE : !IPHONE && !ANDROID ? row(off() ? RESUME : "")             // a computer has no helper app
+    const html = F.sure && !set4 ? SURE : !IPHONE && !ANDROID ? off() ? RESUME() : row()             // a computer has no helper app
       : set4 ? `${F.gone ? note("bad", "Traccar did not open. Get it first.") : shut && F.lost ? note("warn", "No signal. It continues by itself.") : shut && me.app.tries > 0 && !me.app.check ? note("bad", "Traccar did not restart. Try again.") : ""}${ready() ? "" : `<div class="steps" aria-label="Step ${now} of ${all}">${[1, 2, 3, 4].slice(0, all).map((n) => `<b class="${n < now ? "done" : n === now ? "now" : ""}">${n < now ? CHECK : n}</b>`).join("<i></i>")}</div>`}${
         now === 1 ? step("Get Traccar", "Install the free app <b>Traccar Client</b>.", `<a class="big" href="${STORE}" target="_blank" rel="noopener" data-do="getApp">Open ${IPHONE ? "App Store" : "Google Play"}</a>`)
         : shut ? step("Restart Traccar", "Swipe Traccar <b>closed</b>, then <b>open</b> it again.", `<button class="big" disabled>${me.app.check ? "Checking…" : "Go live"}</button>`)
         : now === 2 ? step("Connect Traccar", "In Traccar, tap <b>OK</b> for the new configuration.", '<button class="big" data-do="setUpApp">Connect</button>')
         : first() ? testView()
         : step("Start sharing", me.app.may || me.app.home ? "This turns Traccar on." : IPHONE ? "In Traccar, tap <b>Allow While Using App</b>." : "In Traccar, allow everything, location <b>all the time</b>.", '<button class="big green" data-do="startApp">Go live</button>')}`       // Android: README.md, "Permissions"
-      : off() ? row(RESUME)
+      : off() ? RESUME()
       : on && !set ? broken() : on && testing() ? testView() : on && F.lost ? row() : on && appQuiet() ? broken()
       : on ? good() : only();
     F.last = html.includes(LAST); $("#friends").classList.toggle("last", F.last);       // the last step stands alone: no list, no other buttons
@@ -366,7 +367,7 @@ const Friends = (() => {
   const onMap = () => S.cur !== "weather" && !!M3?.itemsOnMap(S.cur), clock = (t) => fmt(t, { hour: "numeric", minute: "2-digit" });
   const mine = (p) => p.me && F.pos && Date.now() - F.posAt < LIVE;      // my own newest position is here, not at the server
   const fix = (p) => (mine(p) ? { ...F.pos, t: F.posAt } : { lat: p.lat, lon: p.lon, acc: p.acc, v: p.v ?? null, h: p.h ?? null, t: Math.round(p.at / 1e3) * 1e3 });       // whole seconds: the same position stays the same
-  const where = (p) => (p.gone != null ? `${p.me ? "Paused: you left" : "Left"} the resort at ${clock(p.gone)}` : p.lat != null ? `${place(p).text} · ${ago(p)}` : p.away ? "Not at a resort" : p.me && F.blocked ? "Location is blocked" : p.me ? "Looking for your location…" : "No location yet");
+  const where = (p) => (p.gone != null && p.early ? "Not at a resort" : p.gone != null ? `${p.me ? "Paused: you left" : "Left"} the resort at ${clock(p.gone)}` : p.lat != null ? `${place(p).text} · ${ago(p)}` : p.away ? "Not at a resort" : p.me && F.blocked ? "Location is blocked" : p.me ? "Looking for your location…" : "No location yet");
 
   /* ---------- the sheet ---------- */
   const ICONS = {
@@ -493,7 +494,7 @@ const Friends = (() => {
     addEventListener("online", sync); again(); document.addEventListener("visibilitychange", () => { again(); sync(); appOff(); });
     setInterval(() => { if (Date.now() - F.asked > (waiting() ? TICK : F.next) - TICK / 2) sync(); }, TICK);       // as often as the server says; every 5 s for 90 s after "Go live", so the check comes soon
     setInterval(() => { if (!document.hidden) proof(); if (!document.hidden && opened() && (testing() || me.app?.check)) { renderApp(); refit(); if ($("#pals").classList.contains("quiet") !== appQuiet()) renderButton(); } if (!document.hidden && F.people.some((p) => p.v > 1 || p.me)) drawMap(); }, 1000);       // the dots move on between two answers
-    if (F.invite && F.invite.code === me.code) { forget(); open(); } else if (F.invite) open(); else if (me.code && testing()) open(); else if (!me.code || off()) appOff();               // the helper app was forgotten?
+    if (F.invite && F.invite.code === me.code) { forget(); open(); } else if (F.invite) open(); else if (me.code && (testing() || F.home === "early")) open(); else if (!me.code || off()) appOff();               // the helper app was forgotten?
     renderButton(); locate(); sync();
   }
   return { start, draw, pick, invited: () => !!F.invite, sharing: () => !!me.code };

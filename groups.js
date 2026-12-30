@@ -9,7 +9,7 @@
  *   live  a second secret, only for the helper app Traccar Client, which sends the position while the phone is locked: { do: "live", live, pos }.
  *         It can only set the position of its person: no list, no names.
  *   age   how old the position is, in ms. Times of phones are not compared, because their clocks may be wrong.
- * To join = to go live. "leave" (the button "Leave group") deletes the person and the position at once. "again" = the button "Resume" of somebody who had gone home. A position is kept only at a resort, and only the newest one, never a track. */
+ * To join = to go live. "leave" (the button "Leave group") deletes the person and the position at once. "again" = the button "Resume" or "Go live" of somebody who is paused. A position is kept only at a resort, and only the newest one, never a track. */
 /* The rules, simple on purpose:
  *   page open (screen on)   it sends its position and asks for the others every 10 s (`every`); after `many` positions in a group (a very busy day) every 60 s
  *   helper app (locked)     Traccar Client sends always, also while the person stands still. iPhone: after 100 m (`metres`) or 60 s (`minute`);
@@ -24,7 +24,7 @@ export const RULE = { people: 12, pos: 2 * 3600e3, name: 20, every: 10e3, slow: 
    * exist already: new = no new group from so many people on, join = nobody at all.
    * net: the same for one internet connection, so that one person or script cannot take all places; not too small, because a whole lodge can share one Wi-Fi */
   today: { new: 60, join: 75 }, net: { new: 15, join: 25 },
-  settle: 900e3, away: 600e3 };                                        // 15 min at a resort = it is the own one; then 10 min outside of it = gone home
+  settle: 900e3, away: 600e3 };                                        // 15 min at a resort = it is the own one; then 10 min outside of it = gone home; also 10 min of the helper app before any resort
 
 /* The resorts: middle of the lifts and their reach in km (made from data/geo_*.json, checked by tools/check_groups.mjs) */
 export const HILLS = [[39.628, -105.877, 1.6], [39.174, -106.845, 4.3], [39.6, -106.53, 4.6], [39.474, -106.078, 3.5], [39.478, -106.158, 2.6], [38.899, -106.946, 1.9], [39.941, -105.594, 1.4],
@@ -71,15 +71,16 @@ export function tidy(group, now) {
 /* One wild GPS point of a locked phone is not shown: faster than anybody skis. Two in a row: it is true */
 const wild = (p, pos) => p.pos && pos.at - p.pos.at < 120e3 && meters(p.pos, pos) > 35 * (pos.at - p.pos.at) / 1e3 + 100 && (p.odd = !p.odd);
 /* Friends see somebody only at a resort: a position from anywhere else (home, the road) is deleted here and never sent to them, they read "Not at a resort" (away).
- * Who is outside the own resort for 10 minutes is not live any more: nothing more is taken, and the helper app is told to stop. No other resort brings somebody back,
+ * Who is outside the own resort for 10 minutes is not live any more: nothing more is taken, and the helper app is told to stop. The same for a helper app that sends for 10 minutes and was at no resort yet (the evening before, or at home:
+ * nobody sees anything of that, it only costs battery). Without the helper app nobody is paused before the resort: nothing runs then when the page is closed. No other resort brings somebody back,
  * only the button "Resume" (do: "again"). The own resort = the first one where somebody stays for 15 minutes, so who only drives past one in the morning (I-70 at
  * Loveland) does not belong to it. -> true: not live */
 function home(p, now) {
   if (p.left) { p.pos = null; return true; }
   if (typeof p.hill !== "number") {
     const i = p.near && within(p.near.i, p.pos) ? p.near.i : HILLS.findIndex((_, k) => within(k, p.pos));
-    if (i < 0) { delete p.near; p.pos = null; p.away = true; return false; }       // on the way there
-    delete p.away; if (p.near?.i !== i) p.near = { i, at: now };
+    if (i < 0) { delete p.near; p.pos = null; p.away = true; if (!p.heard) return false; p.out ??= now; if (now - p.out < RULE.away) return false; p.left = now; delete p.away; delete p.page; return true; }       // at no resort yet
+    delete p.away; delete p.out; if (p.near?.i !== i) p.near = { i, at: now };
     if (now - p.near.at < RULE.settle) return false;
     p.hill = i; delete p.near;
   }
@@ -105,7 +106,7 @@ const pace = (group) => ((group.sent || 0) >= RULE.many ? RULE.slow : RULE.every
 const view = (group, me, now) => ({
   next: pace(group), metres: RULE.metres, minute: RULE.minute, android: RULE.android, ...(me.heard && { heard: now - me.heard }),       // heard: the last news from my helper app
   code: group.code, left: group.ends - now, you: me.n,
-  people: group.people.map((p) => ({ n: p.n, name: p.name, ...(p.pos && { lat: p.pos.lat, lon: p.pos.lon, acc: p.pos.acc, age: now - p.pos.at, ...(now - p.pos.at < 120e3 && { v: p.pos.v, h: p.pos.h }) }), ...(p.away && { away: true }), ...(p.left && { left: now - p.left }) })),       // left: gone home, not live since
+  people: group.people.map((p) => ({ n: p.n, name: p.name, ...(p.pos && { lat: p.pos.lat, lon: p.pos.lon, acc: p.pos.acc, age: now - p.pos.at, ...(now - p.pos.at < 120e3 && { v: p.pos.v, h: p.pos.h }) }), ...(p.away && { away: true }), ...(p.left && { left: now - p.left, ...(typeof p.hill !== "number" && { early: true }) }) })),       // left: not live since; early: was at no resort before that
 });
 
 export function answer(group, q, now, code) {
