@@ -366,17 +366,35 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     for (const f of shown) if (f.area) f.lineToo = f.itemIdx.some((i) => onLine.has(i));      // the item also has a run line
     buildLines(); findPlaces(); highlight();
   }
-  const LINE = "gl_FragColor = vec4( diffuseColor.rgb, alpha );";              // a line of LineMaterial.js; vUv.x goes from -1 to 1 across the line: above 0.33 is a third
-  function violetEdge(m) {
-    if (!m.fragmentShader.includes(LINE)) console.error("LineMaterial.js changed: no violet edge");
-    m.fragmentShader = m.fragmentShader.replace(LINE, "gl_FragColor = vec4( vUv.x > 0.33 ? vec3( 0.45, 0.075, 1.0 ) : diffuseColor.rgb, alpha );"); return m;
+  /* terrain filter: glowing violet dots along the chosen runs (nothing else on the map is violet; the same as the sign #only, style.css). A dot every DOT metres
+     from the middle of a line, with its number; from far away only every 2nd, 4th, 8th ... is drawn, so they stay 1 to 2 times DOT_PX pixels apart.
+     The middle one stays on the longest line of a run; on a shorter line only while the line is long enough on the screen (else the pieces of a run make a cloud of dots) */
+  const DOT = 12, DOT_PX = 20;
+  const dotMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { every: { value: 1 }, size: { value: 24 * DPR }, near: { value: 0 } },
+    vertexShader: `attribute float n, len; uniform float every, size, near;
+      void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z -= near;      // a little to the front: else the ground hides the lower half
+        gl_PointSize = mod(n, every) < 0.5 && len > every * 6.0 ? size : 0.0; if (gl_PointSize == 0.0) gl_Position.z = 9.0; }`,
+    fragmentShader: `void main() { float r = length(gl_PointCoord - 0.5) * 24.0;                        // from the middle: white to 1.7, violet to 4, then a glow that ends at 11
+        float white = 1.0 - smoothstep(1.1, 2.3, r), dot = 1.0 - smoothstep(3.5, 4.5, r), glow = 0.7 * pow(1.0 - clamp((r - 4.0) / 7.0, 0.0, 1.0), 1.6);
+        gl_FragColor = vec4(mix(vec3(0.70, 0.16, 1.0), vec3(1.0), white), max(dot, glow)); }`,
+  });
+  function dotsOf(p, hide, main) {
+    const at = [0]; for (let k = 3; k < p.length; k += 3) at.push(at.at(-1) + Math.hypot(p[k] - p[k - 3], p[k + 1] - p[k - 2], p[k + 2] - p[k - 1]));
+    const mid = at.at(-1) / 2, pos = [], n = []; let k = 0;
+    for (let i = -Math.floor(mid / DOT); i <= mid / DOT; i++) {
+      const d = mid + i * DOT; while (k < at.length - 2 && at[k + 1] < d) k++;
+      if (hide?.[k] || hide?.[k + 1]) continue;                                                                     // under the name of the run
+      const t = (d - at[k]) / (at[k + 1] - at[k] || 1); for (const c of [0, 1, 2]) pos.push(p[k * 3 + c] + (p[k * 3 + 3 + c] - p[k * 3 + c]) * t); n.push(Math.abs(i));
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("n", new THREE.Float32BufferAttribute(n, 1)); g.setAttribute("len", new THREE.Float32BufferAttribute(n.map(() => (main ? 1e9 : mid * 2)), 1));
+    return new THREE.Points(g, dotMat);
   }
   function buildLines() {
     for (const f of Object.values(F)) f.objs = drop(f.objs);
     for (const m of mats) m.dispose(); mats = [];
     const dashed = (color, width) => { const m = lineMat(color, width); m.dashed = true; m.dashSize = 16; m.gapSize = 10; return m; };
     const areaMat = {}; for (const [d, c] of Object.entries(COLOR)) areaMat[d] = dashed(c, 2.4);
-    const areaBold = {}; if (S.only) for (const [d, c] of Object.entries(COLOR)) areaBold[d] = dashed(c, 4);
     const areaClosed = dashed(0x8d97a3, 2);
     const areaEdge = dashed(0xffffff, 5);              // white edge under the dashes: they stay visible on dark trees
     const MAT = {
@@ -389,21 +407,19 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     for (const [d, c] of Object.entries(COLOR)) byDiff[d] = lineMat(c, 3.8);
     // only what is on the resort's list is drawn; closed first, open on top, lifts on top of runs
     const z = (f) => (f.kind === "lift" ? 4 : 0) + (f.open ? 2 : 0) + (f.quiet ? 0 : 1);
-    // terrain filter: the chosen runs are wide and have two colours, one third violet (nothing else on the map is; the same as the sign #only, style.css);
-    // the other open runs keep their colour (grey would say "closed") but are thin, without the white edge
-    const thin = {}, bold = {}; if (S.only) for (const [d, c] of Object.entries({ ...COLOR, park: 0xf2780c })) { thin[d] = lineMat(c, 1.8); bold[d] = violetEdge(lineMat(c, 7)); }
-    const boldCase = S.only && lineMat(0xffffff, 10, 1), areaBoldEdge = S.only && dashed(0x9a2ff5, 8);
+    for (const f of shown) f.main = new Set();
+    if (S.only) for (const it of S.items) {                // the longest line of each run
+      let top = null; for (const o of it.osm || []) F[o]?.pts.forEach((p, i) => { let l = 0; for (let k = 3; k < p.length; k += 3) l += Math.hypot(p[k] - p[k - 3], p[k + 1] - p[k - 2], p[k + 2] - p[k - 1]); if (!(top?.l >= l)) top = { f: F[o], i, l }; });
+      top?.f.main?.add(top.i);
+    }
     let ro = 10;
     for (const f of [...shown].sort((a, b) => z(a) - z(b))) {
-      if (f.area) { f.mats = [[S.only && f.open && !f.quiet ? areaBoldEdge : areaEdge, ro], [f.open ? (S.only && !f.quiet ? areaBold : areaMat)[f.difficulty] || areaClosed : areaClosed, ro + 1]]; drawLine(f, null); ro += 2; continue; }
+      f.dots = !!S.only && f.open && !f.quiet && f.kind !== "lift";
+      if (f.area) { f.mats = [[areaEdge, ro], [f.open ? areaMat[f.difficulty] || areaClosed : areaClosed, ro + 1]]; drawLine(f, null); ro += 2; continue; }
       const lift = f.kind === "lift";
       const line = lift ? (f.open ? MAT.lift : MAT.liftClosed)
                         : !f.open ? MAT.closed : f.park ? MAT.park : byDiff[f.difficulty] || MAT.closed;
       f.mats = [[f.open ? (lift ? MAT.liftCase : MAT.case) : MAT.caseClosed, ro], [line, ro + 1]];
-      if (S.only && f.open && !lift) {
-        const d = f.park ? "park" : f.difficulty;
-        f.mats = f.quiet ? [[thin[d] || line, ro + 1]] : [[boldCase, ro], [bold[d] || line, ro + 1]];
-      }
       drawLine(f, null);
       ro += 2;
     }
@@ -522,6 +538,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         if (f.area) o.layers.set(2);                    // glade outlines: drawn over the trees (see draw())
         scene.add(o); f.objs.push(o);
       }
+      if (f.dots) { const o = dotsOf(p, h, f.main?.has(pi)); o.renderOrder = 9000; o.frustumCulled = false; if (f.area) o.layers.set(2); scene.add(o); f.objs.push(o); }
     });
     S.dirty = true;
   }
@@ -552,6 +569,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     // open lifts: full width from 3 metres a pixel (close), down to 60% of it at 9 (the whole resort on a phone)
     const thin = 1 - 0.4 * Math.min(1, Math.max(0, (V.mpp - 3) / 6));
     for (const [m, width] of liftMats) m.linewidth = width * thin;
+    dotMat.uniforms.every.value = 2 ** Math.max(0, Math.ceil(Math.log2(DOT_PX * V.mpp / DOT))); dotMat.uniforms.near.value = 24 * V.mpp / (camera.far - camera.near);
+    dotMat.uniforms.size.value = 24 * DPR * (1 - 0.25 * Math.min(1, Math.max(0, (V.mpp - 3) / 4)));      // smaller from far away
     roadWidths();
     const near = V.mpp < 2.6;                           // zoomed out: flat forest colour only (trees would be noise)
     if (near && !treeMesh) scene.add(treeMesh = trees(coverMap));              // made when first needed
