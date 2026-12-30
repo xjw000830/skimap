@@ -382,8 +382,8 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     const byDiff = {};
     for (const [d, c] of Object.entries(COLOR)) byDiff[d] = lineMat(c, 3.8);
     // terrain filter: the open runs of this kind are bold, all other open runs slim; each keeps its colour
-    const boldMat = {}, slimMat = {}, boldArea = {}, slimArea = {}, boldCase = lineMat(0xffffff, 9), slimCase = lineMat(0xffffff, 3.4, 0.8), boldEdge = dashed(0xffffff, 7.5), slimEdge = dashed(0xffffff, 3);
-    if (S.only) for (const [d, c] of Object.entries({ ...COLOR, park: 0xf2780c })) { boldMat[d] = lineMat(c, 6); slimMat[d] = lineMat(c, 1.6); boldArea[d] = dashed(c, 4.5); slimArea[d] = dashed(c, 1.4); }
+    const boldMat = {}, slimMat = {}, boldArea = {}, slimArea = {}, boldCase = lineMat(0xffffff, 9), slimCase = lineMat(0xffffff, 4.4, 0.9), boldEdge = dashed(0xffffff, 7.5), slimEdge = dashed(0xffffff, 3.6);
+    if (S.only) for (const [d, c] of Object.entries({ ...COLOR, park: 0xf2780c })) { boldMat[d] = lineMat(c, 6); slimMat[d] = lineMat(c, 2.3); boldArea[d] = dashed(c, 4.5); slimArea[d] = dashed(c, 1.7); }
     // only what is on the resort's list is drawn; closed first, open on top, lifts on top of runs
     const z = (f) => (f.kind === "lift" ? 4 : 0) + (f.open ? 2 : 0) + (f.quiet ? 0 : 1);
     let ro = 10;

@@ -130,18 +130,20 @@ function popHTML(idx) {
   }).join("") + `</div>`;
 }
 
-/* what a run is like: groomed today (from the resort), moguls and trees (from the resort, else from OpenStreetMap). Icons as on resort reports */
+/* what a run is like: groomed today (from the resort), moguls and trees (from the resort, else from OpenStreetMap). The signs mean the same as in the resorts'
+   own reports, but are our own drawings: a snowcat, trees, and the orange oval that marks a terrain park everywhere; for moguls each resort has another sign */
 const FEAT = [
-  ["groomed", "Groomed", '<path d="M3.5 7V3.6c0-.5.4-.9.9-.9h4.3l2.2 2.7h2.2c.5 0 .9.4.9.9V7z"/><path d="M5.2 4.2h3l1.3 1.6H5.2z" fill="#fff"/><rect x="2" y="7.8" width="12" height="3.4" rx="1.7"/><path d="M14.6 6.2v5.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>'],
-  ["moguls", "Moguls", '<path d="M.8 10.5c1.4-5 3.4-5 4.8 0 1.4-5 3.4-5 4.8 0 1.2-4 2.8-4 4 0z"/>'],
-  ["glades", "Trees", '<path d="M8 .8 12.6 9H3.4z"/><rect x="7.2" y="8.6" width="1.6" height="2.8" rx=".4"/>'],
+  ["groomed", "Groomed", '<path fill-rule="evenodd" d="M4.500 9.700V8.400c0-.8.6-1.400 1.400-1.400h.9V2.700C6.800 1.800 7.500 1.100 8.400 1.100h7.300c.7 0 1.300.5 1.500 1.200l1.500 5.200c.2.6.3 1 .3 1.500v.7zM8.500 7h2.400V2.800H8.500zM12.500 7h4.300l-1.200-4.200h-3.100z"/><path fill-rule="evenodd" d="M5.200 10.700h12.600a3.300 3.300 0 0 1 0 6.600H5.200a3.300 3.300 0 0 1 0-6.600zM5.700 12.900a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200zM9.600 12.900a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200zM13.400 12.900a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200zM17.300 12.900a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200z"/><path d="M21.400 8.600h1.700v5.300l.9.700v2.300l-2.600-1.700z"/>'],
+  ["glades", "Trees", '<path d="M8.200.4 4 5.800h1.900L2.700 10.300h2L1.500 14.700h5.700V17.600h2V14.700h5.700l-3.200-4.400h2l-3.200-4.500h1.900z"/><path d="M18.600 5.400l-3.300 4.300h1.400l-1.300 2 2.300 3h.1V17.600h1.700V14.700h4.300l-2.600-3.500h1.600L20.500 7.900"/>'],
+  ["moguls", "Moguls", '<path d="M7.4 8C8.55 3.95 10.39 2.6 12 2.6s3.45 1.35 4.6 5.4zM0.6 16.6C1.95 11.65 4.11 10 6 10s4.05 1.65 5.4 6.6zM12.6 16.6C13.95 11.65 16.11 10 18 10s4.05 1.65 5.4 6.6z"/>'],
 ];
 const has = (it, k) => !!it[k] || (it.kind !== "lift" && (k === "glades" ? /\bglades?\b|\btrees$/i.test(it.name) || !!M3?.isZone(it)          // trees: also from the name, or an area on the map with forest
   : k === "park" && (it.difficulty === "park" || /\bterrain park\b/i.test(it.name))));                                              // Telluride and Solitude list their parks as normal runs
 const feats = (it, words) => FEAT.filter(([k]) => has(it, k)).map(([, t, d]) =>
-  `<span class="ft" title="${t}"><svg viewBox="0 0 16 12" aria-hidden="true">${d}</svg>${words ? t : ""}</span>`).join("");
+  `<span class="ft" title="${t}"><svg viewBox="0 0 24 18" aria-hidden="true">${d}</svg>${words ? t : ""}</span>`).join("");
 
-const TERRAIN = [...FEAT.filter(([k]) => k !== "moguls"), FEAT[1], ["park", "Park", '<path d="M.5 10.500c5 0 8-2 9.500-7.500h5.500v7.500z"/>']];           // the row of buttons: groomed, trees, moguls, park
+const PARK = ["park", "Park", '<rect x="1.500" y="4" width="21" height="10.500" rx="5.250" class="oval"/>'], TERRAIN = [...FEAT, PARK];          // the row of buttons
+const HILL = '<path fill-rule="evenodd" d="M.8 16.600 8.300 4.100c.4-.6 1.200-.6 1.600 0l2.300 3.700 1.700-2.600c.4-.6 1.200-.6 1.600 0l7.700 11.400zM9.100 6.200 6.700 10.200l1.500.9 1-.9 1.300 1.100 1.100-1z"/>';
 
 /* what kind of lift, as a small sign (sym) and in words (liftWords) ("High-speed quad chair"), like the legend of a resort's trail map.
    From the resort's own word for it (e.g. "High-Speed 6 Chair", "quad", "conveyor"), else from OpenStreetMap (type and seats).
@@ -284,17 +286,22 @@ function renderWxLine(key) {
 }
 
 /* two filters. Open | All: only the list. Terrain: the list and the map, where the open runs of this kind are bold and the other open runs slim;
-   the sign on the map says so and ends it */
-const onlyTerrain = () => (S.terrain ? (it) => has(it, S.terrain) : null);
+   the button on the map opens the list at these buttons, and tells the choice; only its × ends the choice */
+const onlyTerrain = () => (S.terrain ? (it) => has(it, S.terrain) : null), signOf = (d) => `<svg viewBox="0 0 24 18" aria-hidden="true">${d}</svg>`;
 function setFilter(f) { S.filter = f; renderList(); }
 function setTerrain(t) { S.terrain = t; if (t) globalThis.Used?.("terrain"); M3?.setItems(items(), onlyTerrain()); renderList(); $("#list").scrollTop = 0; }
 function renderTerrain() {
   const runs = items().filter((i) => i.kind === "run"), kinds = TERRAIN.filter(([k]) => runs.some((i) => has(i, k) && (k !== "groomed" || i.status === "open")));   // groomed: only when a run is open
   if (runs.length && S.terrain && !kinds.some(([k]) => k === S.terrain)) { S.terrain = ""; M3?.setItems(items()); }          // this resort names no such run
-  const row = $("#terrain"); row.hidden = !kinds.length;
-  row.innerHTML = [["", "All terrain", ""], ...kinds].map(([k, t]) => `<button data-t="${k}" aria-pressed="${k === S.terrain}">${t}</button>`).join("");
-  const chip = $("#only"), now = kinds.find(([k]) => k === S.terrain); chip.hidden = !now; if (!now) return;
-  chip.innerHTML = `<svg viewBox="0 0 16 12" aria-hidden="true">${now[2]}</svg>${now[1]} · ${runs.filter((i) => i.status === "open" && has(i, S.terrain)).length} open<b aria-hidden="true">×</b>`; chip.onclick = () => setTerrain("");
+  $("#terrain").hidden = $("#only").hidden = !kinds.length; if (!kinds.length) return;
+  $("#terrain div").innerHTML = [["", "All", HILL], ...kinds].map(([k, t, d]) => `<button data-t="${k}" aria-pressed="${k === S.terrain}">${signOf(d)}${t}</button>`).join("");
+  const now = kinds.find(([k]) => k === S.terrain), [open, end] = $("#only").children; end.hidden = !now; $("#only").classList.toggle("on", !!now);
+  open.innerHTML = now ? `${signOf(now[2])}${now[1]} · ${runs.filter((i) => i.status === "open" && has(i, S.terrain)).length} open` : `${signOf(HILL)}Terrain`;
+}
+function openTerrain() {                                    // the button on the map: the list comes up (or goes down again), and the terrain buttons blink once
+  const p = $("#panel"), up = listOpen() && !p.classList.contains("fr"); if (up && sheet()) return showPanel(false);
+  p.classList.remove("fr"); if ($("#q").value) { $("#q").value = ""; search(""); } showPanel(true); $("#list").scrollTop = 0;
+  const row = $("#terrain"); row.classList.remove("look"); row.offsetWidth; row.classList.add("look");
 }
 function renderList() {
   renderTerrain(); $("#listSeg").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.f === S.filter));
@@ -971,19 +978,19 @@ let fitT = 0;
 function fitList(half = $("#panel").dataset.at === "half") {
   const p = $("#panel"), v = window.visualViewport, typing = p.classList.contains("typing");
   const rise = p.classList.contains("fr") ? +p.dataset.up || 0 : p.offsetHeight * .46;
-  const below = !sheet() ? 0 : typing && v ? p.getBoundingClientRect().bottom - v.offsetTop - v.height : half || p.classList.contains("fr") ? rise - $("#offline").offsetHeight : 0;
+  const below = !sheet() ? 0 : typing && v ? $("#resort").getBoundingClientRect().bottom - v.offsetTop - v.height : half || p.classList.contains("fr") ? rise - $("#offline").offsetHeight : 0;
   p.style.paddingBottom = below > 0 ? `${below}px` : "";
 }
 /* Search on a phone. The keyboard covers the lower half of the screen, and an iPhone pushes the whole page up if the search box is under it.
-   So the sheet goes up before the keyboard comes, at once and without the numbers: the box and the results fill the place above the
-   keyboard (fitList). Without the keyboard the sheet goes back to where it was */
+   So the sheet glides up together with the keyboard, and the numbers fold away: the box and the results fill the place above the
+   keyboard (fitList). Without the keyboard the sheet glides back to where it was */
 const BOX = "#q, #friends input";                           // the boxes in the sheet for which this is done
 let typedFrom = "half";
 function startTyping(q = $("#q")) {
   const p = $("#panel");
   if (sheet() && !p.classList.contains("typing")) {
     typedFrom = p.dataset.at === "full" ? "full" : "half";
-    p.classList.add("typing"); putSheet("full"); p.offsetHeight;      // offsetHeight: take the new place now, before the focus
+    p.classList.add("typing"); putSheet("full");
   }
   if (document.activeElement !== q) q.focus({ preventScroll: true });
 }
@@ -1184,6 +1191,7 @@ async function start() {
     setFilter(b.dataset.f);
   });
   $("#terrain").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setTerrain(b.dataset.t); });
+  $("#only").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b === $("#only").lastElementChild) setTerrain(""); else if (b) openTerrain(); });
   $("#q").addEventListener("input", (e) => search(e.target.value));
   $("#qx").onclick = clearSearch;
   $("#q").addEventListener("keydown", (e) => {

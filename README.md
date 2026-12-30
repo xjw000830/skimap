@@ -32,9 +32,9 @@ A web page for 23 ski resorts: 14 in Colorado with 15 tabs (Aspen Snowmass has t
   and lifts are thin grey. Hover a run for its status; click it (or a list row) to select it. Drag to move, scroll or
   double-click to zoom (with Shift: out), Cmd + drag (or right-drag) to turn and tilt (drag left = the map turns clockwise), Q / E to turn. On the trackpad of a Mac: pinch to zoom; twist to turn (only Safari tells a page about a twist).
 - **Search** box (key `/`): type a run or lift name; click a row to highlight it on the map. `×` or `Esc` clears it.
-  Enter takes the first result; on a phone (blue Search key) it only closes the keyboard. Two filters: "Open / All" changes only the list. The row "All terrain, Groomed, Trees, Moguls, Park"
+  Enter takes the first result; on a phone (blue Search key) it only closes the keyboard. Two filters: "Open / All" changes only the list. The buttons "Terrain: All, Groomed, Trees, Moguls, Park"
   changes the list and the map: the open runs of this kind are bold, all other open runs slim (`buildLines` in map3d.js). Each run keeps its color, and closed runs stay as they are.
-  The sign on the map says how many are open and ends the filter with a tap. A search looks at all. A button is there only when the resort has such runs. Where it comes from:
+  The button "Terrain" on the map opens the list at these buttons; with a choice it says how many are open, and only its × ends the filter. The signs are our own drawings of what the resorts use (snowcat, trees, orange oval for parks). A search looks at all. A button is there only when the resort has such runs. Where it comes from:
   groomed and moguls: the resort's report (moguls only Winter Park and Deer Valley); park: the report, or "Terrain Park" in the name; trees: the report, the name ("Glade", "... Trees"),
   or an area on the map with 60% forest or more (`woodShare` in map3d.js; so open bowls are not "Trees").
 - "What's new" (web/news.js): a card with one moving picture for each new function, once on each device; not for people who are here for the first time, and not while somebody is in a group. "⋮" shows it again.
