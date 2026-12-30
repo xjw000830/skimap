@@ -398,6 +398,9 @@ Notes:
   cut where another run or lift crosses it, nearest to half way (tools/edit_geo.py prints each cut).
 - Upper/Middle/Lower (Vail's Riva Ridge and others): one OSM run is cut by height into equal steps, and each cut moves to a
   crossing when one is near. So the cut places are about right, not exact.
+- Telluride at night: its feed writes "Closed" for each lift when it stops in the afternoon, and gives no hours. So from 3 PM to 9:30 AM a closed lift that was
+  open at the last look before 1 PM of that ski day (`lifts/<day>.ndjson` of the project) counts as open, "stopped for the night" (`telluride_ran`, `ranThatDay`).
+  Checked with Dec 21-29, 2026: this gives exactly the lifts that ran on each day.
 - Telluride: compared with its painted map of 2024-25. Its feed gives one time that is always "now", so its new snow counts as today's from 6 AM.
   The cuts of Lower Galloping Goose are guesses. "Zipper" in the feed is taken as "Zipper Rock" in OpenStreetMap, because the feed lists it among the runs of Palmyra Peak.
 - Monarch: its park Steel City is "Never Summer" in OpenStreetMap (the old name, see skimonarch.com/steel-city). Its page gives no hours of the lifts, so at night it shows the status of the day.

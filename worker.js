@@ -75,7 +75,7 @@ async function relay(key) {                                            // -> JSO
   const [lifts, trails, snow] = await Promise.all([read(`${base}/lifts`), read(`${base}/trails`), read(`${base}/snow-reports`).catch(() => "[]")]);
   return `{"lifts":${lifts},"trails":${trails},"snow":${snow}}`;
 }
-const get = async (url) => JSON.parse(await (url.startsWith("relay/") ? relay(url.slice(6)) : read(url, /^\s*[[{]/)));
+const get = async (url) => url.endsWith(".ndjson") ? read(url, /^\s*{/) : JSON.parse(await (url.startsWith("relay/") ? relay(url.slice(6)) : read(url, /^\s*[[{]/)));
 
 async function now(key, { url }, env, ctx) {                           // -> JSON text, or null for an unknown resort
   const cache = globalThis.caches?.default, id = new URL(`/now/${key}`, url).href;

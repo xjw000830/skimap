@@ -210,7 +210,7 @@ function renderStats(key) {
     <div><b>${open(runs)}<small>/${runs.length}</small></b><span>runs open</span></div>
     <div><b class="${snowDay(key) ? "past" : ""}">${snow(newSnow(key))}</b><span>${snowEnd(key)}</span></div>
     <div><b>${snow(sm.base_depth_in)}</b><span>base</span></div></div>` +
-    (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = ${epic || PLANNED.has(key) ? "planned for the next ski day" : "runs today"}.</div>` : "") +
+    (sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Lifts are stopped for the night. Open = ${(epic && key !== "telluride") || PLANNED.has(key) ? "planned for the next ski day" : "runs today"}.</div>` : "") +
     (key === "aspen" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Aspen Mountain, Highlands and Buttermilk. Snow = the highest number of the three.</div>` : "") +
     (key === "alta" && sm.night ? `<div class="muted" style="font-size:12px;margin:4px 0 0">At night, Alta names only the groomed runs. The others follow in the morning.</div>` : "") +
     (key === "loveland" ? `<div class="muted" style="font-size:12px;margin:4px 0 0">Loveland's report does not show short stops (wind, repairs) during the day.</div>` : "");

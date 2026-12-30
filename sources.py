@@ -5,7 +5,7 @@ Every resort is turned into the same simple form:
      "difficulty": "green"|"blue"|"blueblack"|"black"|"double"|"park"|None, "area", "groomed", "hours", "type", "note"}
 """
 import html, json, re, time, urllib.error, urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 UA = "SkiPrepPage/0.1 (personal use)"
@@ -182,6 +182,20 @@ EPIC_DIFF = {"Green": "green", "Blue": "blue", "Black": "black", "DoubleBlack": 
 TELLURIDE_DIFF = {"Green": "green", "advanced_novice": "green", "Blue": "blue", "advanced_intermediate": "blueblack", "DoubleBlack": "black", "extreme": "double"}
 
 
+def telluride_ran(now):
+    """Telluride writes "Closed" for each lift when it stops in the afternoon, and gives no hours. So from 3 PM to 9:30 AM: the names of
+    the lifts that ran on that ski day = open at the last look before 1 PM, from the project's list of all looks of the day."""
+    if "09:30" <= now.strftime("%H:%M") < "15:00":
+        return set()
+    day = (now - timedelta(hours=10)).strftime("%Y-%m-%d")
+    try:
+        looks = [json.loads(x) for x in get_text(EPIC.format("telluride", "lifts").replace("latest.json", day + ".ndjson")).splitlines() if x]
+    except Exception:                                   # no list: the word of the feed stays
+        return set()
+    last = {x["name"].strip(): x["status"] for x in looks if x["localTime"] < day + " 13:00"}       # the list goes from early to late
+    return {k for k, st in last.items() if norm_status(st) == "open"}
+
+
 def epic(name):
     """Vail, Beaver Creek, Breckenridge, Keystone, Crested Butte, Park City, Telluride. Their own pages do not answer programs; the public project "Ski Run
     Scraper" saves their list of lifts and runs every 15 minutes, and their snow report (made once a day, about 5:30 AM)."""
@@ -193,13 +207,14 @@ def epic(name):
         snow = {"new_24h_in": _num(r["snowfall"]["24hour_inches"]), "base_depth_in": _num(r["baseDepth"]["inches"]), "snow_at": _report_time(" ".join(m.groups()), "%B %d, %Y %I:%M %p") if m else _report_time(when, "%Y-%m-%dT%H:%M:%S.%f%z")}
     except Exception:                                   # no snow report: the lifts and runs still count
         snow = {}
-    now, out = datetime.now(ZoneInfo("America/Denver")).strftime("%H:%M"), []
+    clock = datetime.now(ZoneInfo("America/Denver"))
+    now, out, ran = clock.strftime("%H:%M"), [], telluride_ran(clock) if name == "telluride" else set()
     for a in d["GroomingAreas"]:
         area = a["Name"].strip()
         for l in a["Lifts"]:
             st, (t0, t1) = norm_status(l["Status"]), (l.get("OpenTime") or "08:30", l.get("CloseTime") or "16:00")
             # "Scheduled" = runs on the next ski day. Outside the lift's hours it is only stopped for the night.
-            night = st == "expected" and not t0 <= now < t1
+            night = st == "expected" and not t0 <= now < t1 or st == "closed" and l["Name"].strip() in ran
             out.append({"name": l["Name"].strip(), "kind": "lift", "status": "open" if night else st, "area": area, "type": l.get("Type"),
                         "difficulty": None, "hours": f"{l['OpenTime']} – {l['CloseTime']}" if l.get("OpenTime") and l.get("CloseTime") else None,
                         **({"night": True} if night else {})})

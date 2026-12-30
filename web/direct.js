@@ -16,7 +16,7 @@ const Direct = (() => {
   async function json(url) {
     const r = await fetch(url, { signal: AbortSignal.timeout(12e3), cache: "no-cache" });
     if (!r.ok) throw new Error(`${url}: ${r.status}`);
-    return r.json();
+    return url.endsWith(".ndjson") ? r.text() : r.json();
   }
   const num = (x) => (x == null || x === "" || isNaN(x) ? null : +x);
 
@@ -76,11 +76,21 @@ const Direct = (() => {
     const m = /(\w{3})\w* (\d+), (\d{4}) at (\d+):(\d+) ([AP])M/.exec(r.lastUpdated);
     return { new_24h_in: num(r.snowfall["24hour_inches"]), base_depth_in: num(r.baseDepth?.inches), snow_at: m ? at(m[3], m[1], m[2], m[4], m[5], 0, m[6]) : zoned(r.lastUpdated) };      // Telluride: an ISO time
   }
-  function epic(feed, snow) {
+  /* Telluride writes "Closed" for each lift when it stops in the afternoon. From 3 PM to 9:30 AM: the lifts that ran on that ski day; see telluride_ran in
+     sources.py. The list of all looks of a day is long, so only its lines just before 1 PM are read */
+  async function ranThatDay(get) {
+    const part = (t, o) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Denver", ...o }).format(t), clock = part(new Date(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    if (clock >= "09:30" && clock < "15:00") return new Set();
+    const day = part(Date.now() - 10 * 36e5, { year: "numeric", month: "2-digit", day: "2-digit" }), s = await get(`https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/telluride/lifts/${day}.ndjson`);
+    const end = s.search(new RegExp(`"localTime":"${day} (1[3-9]|2)`)), last = new Map();
+    for (const x of s.slice(0, end < 0 ? s.length : s.lastIndexOf("\n", end) + 1).trimEnd().split("\n").slice(-60)) { const l = JSON.parse(x); last.set(l.name.trim(), word(l.status)); }
+    return new Set([...last.keys()].filter((k) => last.get(k) === "open"));
+  }
+  function epic(feed, snow, ran) {
     const now = new Map(), clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Denver", hour: "2-digit", minute: "2-digit" }).format(new Date());
     for (const a of feed.GroomingAreas) {
       for (const l of a.Lifts) {
-        const st = word(l.Status), night = st === "expected" && !((l.OpenTime || "08:30") <= clock && clock < (l.CloseTime || "16:00"));   // runs on the next ski day
+        const st = word(l.Status), night = st === "expected" && !((l.OpenTime || "08:30") <= clock && clock < (l.CloseTime || "16:00")) || st === "closed" && ran.has(l.Name.trim());   // runs on the next ski day, or ran on this one
         now.set(key("lift", a.Name, l.Name), { status: night ? "open" : st, night: night || undefined, hours: l.OpenTime && l.CloseTime ? `${l.OpenTime} – ${l.CloseTime}` : null });
       }
       for (const t of a.Trails) now.set(key("run", a.Name, t.Name), { status: t.IsOpen ? "open" : "closed", groomed: !!t.IsGroomed });
@@ -217,8 +227,9 @@ const Direct = (() => {
   let relay = true;                                    // false: there is no small server here
   const status = (d, get, ask) => (typeof d.feed === "number"
     ? get(`https://mtnpowder.com/feed?resortId=${d.feed}&t=${ask ? "" : "s"}${Math.floor(Date.now() / 3e5)}`).then(mtnpowder)
-    : d.feed ? Promise.all(["terrain", "snow"].map((x) => get(`https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/${d.feed}/${x}/latest.json`)
-        .then(x === "snow" ? epicSnow : null).catch((e) => { if (x === "snow") return d.summary; throw e; }))).then(([t, snow]) => epic(t, snow))      // no snow report: the one we have
+    : d.feed ? Promise.all([...["terrain", "snow"].map((x) => get(`https://raw.githubusercontent.com/jacobschulman/ski-run-scraper/main/data/${d.feed}/${x}/latest.json`)
+        .then(x === "snow" ? epicSnow : null).catch((e) => { if (x === "snow") return d.summary; throw e; })),      // no snow report: the one we have
+        d.feed === "telluride" ? ranThatDay(get).catch(() => new Set()) : new Set()]).then(([t, snow, ran]) => epic(t, snow, ran))
     : get(`relay/${d.key}`).then(READ[d.key] || powdr, (e) => { if (/: 404$/.test(e.message)) relay = false; throw e; }));
 
   /* ---------- weather ---------- */
