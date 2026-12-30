@@ -153,7 +153,7 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
   const DEPTH_U = { look: { value: new THREE.Vector3(0, -1, 0) }, dr: { value: new THREE.Vector2(0, 1) } };  // shared by terrain and trees
   const FAR_U = { far: { value: 0 } };                                                                        // 0 = close, 1 = far away: houses
   const JUMP = 1.2;
-  let depthRT = null, liftMats = [], terrainMesh = null, treeMesh = null, coverMap = null, glowMat = null;
+  let depthRT = null, liftMats = [], terrainMesh = null, treeMesh = null, coverMap = null, glowMat = null, violetMats = [];
 
   /* ---------------- data ---------------- */
   const wy = (h) => (h - M.hmin) * EXAG;                    // world up from a height in metres
@@ -366,30 +366,6 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     for (const f of shown) if (f.area) f.lineToo = f.itemIdx.some((i) => onLine.has(i));      // the item also has a run line
     buildLines(); findPlaces(); highlight();
   }
-  /* terrain filter: violet dots inside the lines of the chosen runs (nothing else on the map is violet; the same as the sign #only, style.css). They fade in and out,
-     see pulse. A dot every DOT metres from the middle of a line, with its number; from far away only every 2nd, 4th, 8th ... is drawn, so they stay 1 to 2 times DOT_PX
-     pixels apart. The middle one stays on the longest line of a run; on a shorter line only while the line is long enough on the screen */
-  const DOT = 6, DOT_PX = 8.5;
-  const dotMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { every: { value: 1 }, near: { value: 0 }, a: { value: 1 } },
-    vertexShader: `attribute float n, len, wide; uniform float every, near; varying float size;
-      void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z -= near;      // a little to the front: else the ground hides the lower half
-        size = wide * ${DPR.toFixed(2)} + 2.0; gl_PointSize = size; if (mod(n, every) > 0.5 || len < every * ${(DOT / 2).toFixed(1)}) gl_Position.z = 9.0; }`,
-    fragmentShader: `uniform float a; varying float size; void main() { float r = length(gl_PointCoord - 0.5) * size;
-        gl_FragColor = vec4(0.80, 0.18, 1.0, a * (1.0 - smoothstep(size * 0.5 - 1.5, size * 0.5 - 0.5, r))); }`,
-  });
-  function dotsOf(p, hide, main, wide) {
-    const at = [0]; for (let k = 3; k < p.length; k += 3) at.push(at.at(-1) + Math.hypot(p[k] - p[k - 3], p[k + 1] - p[k - 2], p[k + 2] - p[k - 1]));
-    const mid = at.at(-1) / 2, pos = [], n = []; let k = 0;
-    for (let i = -Math.floor(mid / DOT); i <= mid / DOT; i++) {
-      const d = mid + i * DOT; while (k < at.length - 2 && at[k + 1] < d) k++;
-      if (hide?.[k] || hide?.[k + 1]) continue;                                                                     // under the name of the run
-      const t = (d - at[k]) / (at[k + 1] - at[k] || 1); for (const c of [0, 1, 2]) pos.push(p[k * 3 + c] + (p[k * 3 + 3 + c] - p[k * 3 + c]) * t); n.push(Math.abs(i));
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("n", new THREE.Float32BufferAttribute(n, 1)); g.setAttribute("len", new THREE.Float32BufferAttribute(n.map(() => (main ? 1e9 : mid * 2)), 1));
-    g.setAttribute("wide", new THREE.Float32BufferAttribute(n.map(() => wide), 1));
-    return new THREE.Points(g, dotMat);
-  }
   function buildLines() {
     for (const f of Object.values(F)) f.objs = drop(f.objs);
     for (const m of mats) m.dispose(); mats = [];
@@ -403,18 +379,19 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     };
     liftMats = [[MAT.lift, 3], [MAT.liftCase, 7]];     // thinner when zoomed out, see updateCamera()
     glowMat = lineMat(0xffd43b, 11, 0.6);
+    // terrain filter: the chosen runs turn violet and back to their own colour, see drawViolet (nothing else on the map is violet; the same as the sign #only, style.css)
+    violetMats = [lineMat(0xb026ff, 3.8), dashed(0xb026ff, 2.4)];       // as wide as the line below: a run, the edge of an area
+    const under = [lineMat(0, 7), lineMat(0, 3)]; liftMats.push([under[0], 7]);      // open and closed lifts: not drawn, they only keep the violet off their place, so it goes under them
+    for (const m of under) m.colorWrite = false;
+    for (const m of [...violetMats, ...under]) Object.assign(m, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });     // each pixel once: no dark spots where pieces meet
     const byDiff = {};
     for (const [d, c] of Object.entries(COLOR)) byDiff[d] = lineMat(c, 3.8);
     // only what is on the resort's list is drawn; closed first, open on top, lifts on top of runs
     const z = (f) => (f.kind === "lift" ? 4 : 0) + (f.open ? 2 : 0) + (f.quiet ? 0 : 1);
-    for (const f of shown) f.main = new Set();
-    if (S.only) for (const it of S.items) {                // the longest line of each run
-      let top = null; for (const o of it.osm || []) F[o]?.pts.forEach((p, i) => { let l = 0; for (let k = 3; k < p.length; k += 3) l += Math.hypot(p[k] - p[k - 3], p[k + 1] - p[k - 2], p[k + 2] - p[k - 1]); if (!(top?.l >= l)) top = { f: F[o], i, l }; });
-      top?.f.main?.add(top.i);
-    }
     let ro = 10;
     for (const f of [...shown].sort((a, b) => z(a) - z(b))) {
-      f.dots = !!S.only && f.open && !f.quiet && f.kind !== "lift";
+      f.violet = !!S.only && f.open && !f.quiet && f.kind !== "lift";
+      const extra = f.violet ? [violetMats[f.area ? 1 : 0], 1] : S.only && f.kind === "lift" ? [under[f.open ? 0 : 1], 0] : null; f.top = extra ? [extra] : [];       // layer 3
       if (f.area) { f.mats = [[areaEdge, ro], [f.open ? areaMat[f.difficulty] || areaClosed : areaClosed, ro + 1]]; drawLine(f, null); ro += 2; continue; }
       const lift = f.kind === "lift";
       const line = lift ? (f.open ? MAT.lift : MAT.liftClosed)
@@ -532,13 +509,12 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
         else cur.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
       }
       if (cur.length >= 6) runs.push(cur);
-      for (const qq of runs) for (const [m, r] of f.mats) {
+      for (const qq of runs) for (const [m, r] of [...f.mats, ...f.top]) {
         const g = new LineGeometry(); g.setPositions(qq);
         const o = new Line2(g, m); o.renderOrder = r; if (m.dashed) o.computeLineDistances();
-        if (f.area) o.layers.set(2);                    // glade outlines: drawn over the trees (see draw())
+        if (f.top[0]?.[0] === m) o.layers.set(3); else if (f.area) o.layers.set(2);        // layer 2: glade outlines, drawn over the trees (see draw())
         scene.add(o); f.objs.push(o);
       }
-      if (f.dots) { const o = dotsOf(p, h, f.main?.has(pi), f.area ? 2.4 : 3.8); o.frustumCulled = false; o.layers.set(3); scene.add(o); f.objs.push(o); }
     });
     S.dirty = true;
   }
@@ -569,7 +545,6 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     // open lifts: full width from 3 metres a pixel (close), down to 60% of it at 9 (the whole resort on a phone)
     const thin = 1 - 0.4 * Math.min(1, Math.max(0, (V.mpp - 3) / 6));
     for (const [m, width] of liftMats) m.linewidth = width * thin;
-    dotMat.uniforms.every.value = 2 ** Math.max(0, Math.ceil(Math.log2(DOT_PX * V.mpp / DOT))); dotMat.uniforms.near.value = 10 * V.mpp / (camera.far - camera.near);
     roadWidths();
     const near = V.mpp < 2.6;                           // zoomed out: flat forest colour only (trees would be noise)
     if (near && !treeMesh) scene.add(treeMesh = trees(coverMap));              // made when first needed
@@ -1472,29 +1447,29 @@ export function createMap(container, { onSelect = () => {}, onDrag = () => {}, o
     if (shown.some((f) => f.area)) over(2);
   }
   function over(layer) {
-    renderer.autoClear = false; renderer.clearDepth();
+    renderer.autoClear = false; renderer.clearDepth(); renderer.clearStencil();
     camera.layers.set(1); scene.overrideMaterial = depthOnly; renderer.render(scene, camera);
     scene.overrideMaterial = null; camera.layers.set(layer); renderer.render(scene, camera);
     camera.layers.set(0); renderer.autoClear = true;
   }
-  /* the violet dots (layer 3) fade in and out, PULSE ms for one round. While the map moves they are drawn with it. When it rests, they are copied once to a thin
+  /* the violet lines (layer 3) come and go, PULSE ms for one round. While the map moves they are drawn with it. When it rests, they are copied once to a thin
      canvas over the map, and the browser fades only that (CSS animation "pulse"): the map itself is not drawn again, which saves battery */
-  const PULSE = 2400, dotCv = document.createElement("canvas"); dotCv.className = "pulse"; cv.after(dotCv);
-  const strength = (t) => (CALM.matches ? 1 : 0.5 - 0.5 * Math.cos(t / PULSE * 2 * Math.PI));
+  const PULSE = 2400, violetCv = document.createElement("canvas"); violetCv.className = "pulse"; cv.after(violetCv);
   let lastDraw = 0;
-  function drawDots(now) {
-    dotMat.uniforms.a.value = 1; renderer.clear(); over(3);
-    dotCv.width = cv.width; dotCv.height = cv.height; dotCv.getContext("2d").drawImage(cv, 0, 0);
-    dotCv.style.animationDelay = `${-(now % PULSE)}ms`; dotCv.hidden = false; draw();
+  function violet(strength) { for (const m of violetMats) m.opacity = strength; over(3); }
+  const withViolet = (now) => { draw(); violet(CALM.matches ? 1 : 0.5 - 0.5 * Math.cos(now / PULSE * 2 * Math.PI)); };
+  function drawViolet(now) {
+    renderer.clear(); violet(1);
+    violetCv.width = cv.width; violetCv.height = cv.height; violetCv.getContext("2d").drawImage(cv, 0, 0);
+    violetCv.style.animationDelay = `${-(now % PULSE)}ms`; violetCv.hidden = false; draw();
   }
   const loop = (now = 0) => {
     if (S.dirty && root.offsetParent !== null) {
       if (S.moved) { updateCamera(); follow(); S.moved = false; }
-      const dots = shown.some((f) => f.dots); dotCv.hidden = true; lastDraw = dots ? now : 0;
-      draw(); if (dots) { dotMat.uniforms.a.value = strength(now); over(3); } S.dirty = false;
+      const on = shown.some((f) => f.violet); violetCv.hidden = true; lastDraw = on ? now : 0;
+      if (on) withViolet(now); else draw(); S.dirty = false;
     } else if (lastDraw && root.offsetParent !== null) {
-      if (now - lastDraw > 250) { lastDraw = 0; drawDots(now); }
-      else { draw(); dotMat.uniforms.a.value = strength(now); over(3); }
+      if (now - lastDraw > 250) { lastDraw = 0; drawViolet(now); } else withViolet(now);
     }
     requestAnimationFrame(loop);
   };
